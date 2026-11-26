@@ -6,6 +6,8 @@ test = "test"
 script = "script"
 solc = "0.8.30"
 evm_version = "cancun"
+# Coinbase B20 stock tokens are precompiles; Base fork calls to them need this (LIUM Own PARTNERS.md).
+hardfork = "base:Cobalt"
 optimizer = true
 optimizer_runs = 200
 auto_detect_remappings = false

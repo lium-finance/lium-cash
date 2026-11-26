@@ -33,14 +33,22 @@ bash script/demo.sh                     # four plans, four endings (needs a fres
 
 Keys live in `.env` and `keys/` (gitignored, test keys only).
 
+## Mainnet market: AeroMarket
+
+[`src/AeroMarket.sol`](src/AeroMarket.sol) buys Coinbase stock tokens through the Aero Slipstream USDC pools (tick spacing 10, USDC is token0 in all 12 checked on 26 Nov 2026). No admin; routes are fixed at deployment and must be the factory's canonical pool with at least 301 stored observations. Before every buy it refuses a Coinbase corporate-action pause, paused transfers, a pool that already moved in this second, and a spot more than 50 ticks (about 0.5%) dearer than the 5-minute TWAP. StrikeBook's Chainlink band (0.5% on mainnet) sets the minimum units on top. Checks and window come from LIUM Own's fork-tested PriceGuard.
+
+```bash
+FORK_TESTS=true forge test --match-path "test/fork/*"   # 10 tests on a Base mainnet fork (block 62,602,036)
+```
+
+The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run StrikeBook end to end on real pools and B20 transfers.
+
 ## Mainnet: not deployed
 
-`script/DeployMainnet.s.sol` deploys StrikeBook owned by the admin Safe, from a Ledger. It does not list any stock. Before mainnet:
+`script/DeployMainnet.s.sol` deploys AeroMarket (12 routes) and StrikeBook owned by the admin Safe, from a Ledger, and prints the Safe transactions that list 11 stocks (SPCX is routed but not listed). It checks the chain, that the owner is a contract and that the router's factory is Aero's. It was simulated on a Base fork on 26 Nov 2026; nothing was broadcast. Before mainnet:
 
-1. An `IStockMarket` adapter for the Aero Slipstream stock pools with a TWAP guard (wrap LIUM Own's `SwapAdapter` and `PriceGuard`).
-2. A market-holiday calendar; today only the weekend window and the 25-hour feed age stop pricing.
-3. Fork tests on Base mainnet against the real Coinbase stock tokens (B20), feeds and pools.
-4. An external review, small caps, and the admin Safe.
-5. Legal: notes only to professional investors; buyers geofenced (no US persons).
+1. A market-holiday calendar; today only the weekend window and the 25-hour feed age stop pricing (on US holidays the feed is frozen but under 25 hours old).
+2. An external review, small caps (1,000 USDC per note in the script), and the admin Safe.
+3. Legal: notes only to professional investors; buyers geofenced (no US persons).
 
 Known design limits: the issuer can pause, blocklist or seize the pooled stock; the oracle can lag a fast drop when an owner walks away; noteholders receive stock, not USDC, on a default.
