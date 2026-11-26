@@ -1,0 +1,10 @@
+{
+  "AeroMarket": "0x2021ccFA97d34149dC2BC07C6F50408f6c267805",
+  "MarketCalendar": "0x1bef51984182C993Ff4C1F3CaFA249D143E4df7c",
+  "StrikeBook": "0x91c4BdfECcaB70B8608E1ad55B7502a87590b3cE",
+  "USDC": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "chainId": 8453,
+  "closures": 22,
+  "deployBlock": 62622738,
+  "owner": "0xe647e700Eacb603F36e59111e4485E209FEb52e6"
+}
