@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {Script, console2} from "forge-std/Script.sol";
+import {VmSafe} from "forge-std/Vm.sol";
 import {StrikeBook} from "../src/StrikeBook.sol";
 import {AeroMarket} from "../src/AeroMarket.sol";
 import {MarketCalendar} from "../src/MarketCalendar.sol";
@@ -62,7 +63,8 @@ contract DeployMainnetTest is Script {
         vm.serializeUint(json, "closures", starts.length);
         vm.serializeUint(json, "chainId", block.chainid);
         string memory out = vm.serializeUint(json, "deployBlock", block.number);
-        vm.writeJson(out, "./deployed/base-mainnet.json");
+        // Only a real broadcast writes the record; a simulation must never look like a deployment.
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) vm.writeJson(out, "./deployed/base-mainnet.json");
 
         console2.log("AeroMarket", address(market));
         console2.log("MarketCalendar", address(calendar), "closures", calendar.closureCount());

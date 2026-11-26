@@ -11,13 +11,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
-RPCS=(${DEMO_RPC:-https://sepolia.base.org} https://base-sepolia-rpc.publicnode.com)
+# NETWORK=base-sepolia (default) or arc-testnet. Arc amounts are 1/200 of Sepolia's: its faucet gives 20 USDC.
+NETWORK=${NETWORK:-base-sepolia}
+case "$NETWORK" in
+  base-sepolia) RPCS=(https://sepolia.base.org https://base-sepolia-rpc.publicnode.com); D=deployed/base-sepolia.json
+                EXPLORER=https://sepolia.basescan.org/tx; USDC_KEY=TestUSDC; SCALE=1; LOG=deployed/demo-base-sepolia.log ;;
+  arc-testnet)  RPCS=(https://rpc.testnet.arc.io); D=deployed/arc-testnet.json
+                EXPLORER=https://explorer.testnet.arc.io/tx; USDC_KEY=USDC; SCALE=200; LOG=deployed/demo-arc-testnet.log ;;
+  *) echo "unknown NETWORK $NETWORK"; exit 1 ;;
+esac
 R=${RPCS[0]}
-D=deployed/base-sepolia.json
 j() { python3 -c "import json; print(json.load(open('$D'))['$1'])"; }
-BOOK=$(j StrikeBook); USDC=$(j TestUSDC)
+amt() { echo $(( $1 / SCALE )); }
+BOOK=$(j StrikeBook); USDC=$(j $USDC_KEY)
 NVDA=$(j tNVDAc); AAPL=$(j tAAPLc); TSLA=$(j tTSLAc); TSLA_FEED=$(j tTSLAc_feed)
-LOG=deployed/demo-base-sepolia.log
 MAX=$(cast max-uint)
 PLAN_T='getPlan(uint256)((address,uint8,uint16,uint16,uint16,uint32,uint32,address,uint64,uint32,uint8,uint8,address,address,uint128,uint128,uint128,uint128,uint128,uint128,uint256))'
 
@@ -41,7 +48,7 @@ send() { # label key target sig args... ; one attempt per RPC, returns non-zero 
     if out=$(cast send "$@" --private-key "$key" --rpc-url "$r" --json 2>&1); then
       hash=$(echo "$out" | python3 -c "import json,sys; r=json.load(sys.stdin); r=r.get('data') or r; print(r.get('transactionHash',''))")
       status=$(echo "$out" | python3 -c "import json,sys; r=json.load(sys.stdin); r=r.get('data') or r; print(r.get('status',''))")
-      if [ "$status" = "0x1" ]; then echo "$label https://sepolia.basescan.org/tx/$hash" | tee -a "$LOG"; return 0; fi
+      if [ "$status" = "0x1" ]; then echo "$label $EXPLORER/$hash" | tee -a "$LOG"; return 0; fi
       echo "REVERTED: $label $hash" | tee -a "$LOG"; return 1
     fi
     echo "send failed on $r for '$label'; re-checking state before any retry" >&2
@@ -75,14 +82,14 @@ step "buyer approves StrikeBook" buyer_approved "$BUYER_KEY" "$USDC" "approve(ad
 
 echo "== noteholder posts four notes (3 instalments, 3-minute periods, 1-minute grace)"
 o1() { offers_at_least 1; }; o2() { offers_at_least 2; }; o3() { offers_at_least 3; }; o4() { offers_at_least 4; }
-step "offer 1: 650 tUSDC on tNVDAc, 35% down, 1.00%/period" o1 "$NOTEHOLDER_KEY" "$BOOK" \
-  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$NVDA" 650000000 3500 100 3 180 60
-step "offer 2: 750 tUSDC on tAAPLc, 25% down, 0.50%/period" o2 "$NOTEHOLDER_KEY" "$BOOK" \
-  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$AAPL" 750000000 2500 50 3 180 60
-step "offer 3: 700 tUSDC on tTSLAc, 30% down, 0.80%/period" o3 "$NOTEHOLDER_KEY" "$BOOK" \
-  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$TSLA" 700000000 3000 80 3 180 60
-step "offer 4: 750 tUSDC on tAAPLc, 25% down, 0.50%/period" o4 "$NOTEHOLDER_KEY" "$BOOK" \
-  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$AAPL" 750000000 2500 50 3 180 60
+step "offer 1: $(amt 650000000) units of USDC on tNVDAc, 35% down, 1.00%/period" o1 "$NOTEHOLDER_KEY" "$BOOK" \
+  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$NVDA" "$(amt 650000000)" 3500 100 3 180 60
+step "offer 2: $(amt 750000000) units of USDC on tAAPLc, 25% down, 0.50%/period" o2 "$NOTEHOLDER_KEY" "$BOOK" \
+  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$AAPL" "$(amt 750000000)" 2500 50 3 180 60
+step "offer 3: $(amt 700000000) units of USDC on tTSLAc, 30% down, 0.80%/period" o3 "$NOTEHOLDER_KEY" "$BOOK" \
+  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$TSLA" "$(amt 700000000)" 3000 80 3 180 60
+step "offer 4: $(amt 750000000) units of USDC on tAAPLc, 25% down, 0.50%/period" o4 "$NOTEHOLDER_KEY" "$BOOK" \
+  "createOffer(address,uint128,uint16,uint16,uint16,uint32,uint32)" "$AAPL" "$(amt 750000000)" 2500 50 3 180 60
 
 echo "== buyer takes all four"
 p1() { plans_at_least 1; }; p2() { plans_at_least 2; }; p3() { plans_at_least 3; }; p4() { plans_at_least 4; }
@@ -137,7 +144,7 @@ for p in 1 2 3 4; do
 done
 for who in NOTEHOLDER BUYER; do
   a=${who}_ADDRESS
-  echo "$who tUSDC $(call "$USDC" 'balanceOf(address)(uint256)' "${!a}") tNVDAc $(call "$NVDA" 'balanceOf(address)(uint256)' "${!a}") tAAPLc $(call "$AAPL" 'balanceOf(address)(uint256)' "${!a}") tTSLAc $(call "$TSLA" 'balanceOf(address)(uint256)' "${!a}")" | tee -a "$LOG"
+  echo "$who USDC $(call "$USDC" 'balanceOf(address)(uint256)' "${!a}") tNVDAc $(call "$NVDA" 'balanceOf(address)(uint256)' "${!a}") tAAPLc $(call "$AAPL" 'balanceOf(address)(uint256)' "${!a}") tTSLAc $(call "$TSLA" 'balanceOf(address)(uint256)' "${!a}")" | tee -a "$LOG"
 done
-echo "StrikeBook holds tUSDC $(call "$USDC" 'balanceOf(address)(uint256)' "$BOOK"), tNVDAc $(call "$NVDA" 'balanceOf(address)(uint256)' "$BOOK"), tAAPLc $(call "$AAPL" 'balanceOf(address)(uint256)' "$BOOK"), tTSLAc $(call "$TSLA" 'balanceOf(address)(uint256)' "$BOOK") (all should be 0)" | tee -a "$LOG"
+echo "StrikeBook holds USDC $(call "$USDC" 'balanceOf(address)(uint256)' "$BOOK"), tNVDAc $(call "$NVDA" 'balanceOf(address)(uint256)' "$BOOK"), tAAPLc $(call "$AAPL" 'balanceOf(address)(uint256)' "$BOOK"), tTSLAc $(call "$TSLA" 'balanceOf(address)(uint256)' "$BOOK") (all should be 0)" | tee -a "$LOG"
 echo "DONE" | tee -a "$LOG"

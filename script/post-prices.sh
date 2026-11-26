@@ -5,8 +5,12 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 set -a; . ./.env; set +a
 MAINNET=${MAINNET_RPC:-https://mainnet.base.org}
-R=${DEMO_RPC:-https://base-sepolia-rpc.publicnode.com}
-D=deployed/base-sepolia.json
+NETWORK=${NETWORK:-base-sepolia}
+case "$NETWORK" in
+  base-sepolia) R=${DEMO_RPC:-https://sepolia.base.org}; D=deployed/base-sepolia.json ;;
+  arc-testnet)  R=${DEMO_RPC:-https://rpc.testnet.arc.io}; D=deployed/arc-testnet.json ;;
+  *) echo "unknown NETWORK $NETWORK"; exit 1 ;;
+esac
 j() { python3 -c "import json; print(json.load(open('$D'))['$1'])"; }
 
 post() { # symbol mainnetFeed testFeed

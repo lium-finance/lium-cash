@@ -2,6 +2,7 @@
 pragma solidity 0.8.30;
 
 import {Script, console2} from "forge-std/Script.sol";
+import {VmSafe} from "forge-std/Vm.sol";
 import {StrikeBook} from "../src/StrikeBook.sol";
 import {TestUSDC} from "../src/testnet/TestUSDC.sol";
 import {TestStock} from "../src/testnet/TestStock.sol";
@@ -71,7 +72,8 @@ contract DeploySepolia is Script {
         vm.serializeAddress(json, "admin", admin);
         vm.serializeUint(json, "chainId", block.chainid);
         string memory out = vm.serializeUint(json, "deployBlock", block.number);
-        vm.writeJson(out, "./deployed/base-sepolia.json");
+        // Only a real broadcast writes the record; a simulation must never look like a deployment.
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) vm.writeJson(out, "./deployed/base-sepolia.json");
 
         console2.log("StrikeBook", address(book));
         console2.log("MarketCalendar", address(calendar), "closures", calendar.closureCount());
