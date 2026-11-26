@@ -1,0 +1,36 @@
+noteholder approves StrikeBook https://sepolia.basescan.org/tx/0x98fe9d8d7c80886b84adb84d6a491bdb292a0a732962700034025c3d53208cee
+buyer approves StrikeBook https://sepolia.basescan.org/tx/0xde7e8e639b9d880f72f99d73a3bf7cbe00d266854dc6460c18417b10dda05ec6
+offer 1: 650 tUSDC on tNVDAc, 35% down, 1.00%/period https://sepolia.basescan.org/tx/0xb924e7ac65469e586b21f9294a898fbaf5d695d8f50292ee99cae7641c8c12ed
+offer 2: 750 tUSDC on tAAPLc, 25% down, 0.50%/period https://sepolia.basescan.org/tx/0x5a7f7beb993af905dd293211d4dda3c55a7be88261d40d6f3d3e21183c61c7f3
+offer 3: 700 tUSDC on tTSLAc, 30% down, 0.80%/period https://sepolia.basescan.org/tx/0x4485df9f94a59307ccf70c804cb2ec8b874424e8ecf1e22adaeb787d1bb92cd6
+offer 4: 750 tUSDC on tAAPLc, 25% down, 0.50%/period https://sepolia.basescan.org/tx/0xaea29c9333a3052872c6e948a8442afcc2fcda3830c843830ac399db26f18d9c
+plan from offer 1 opened https://sepolia.basescan.org/tx/0xbd77ed81486f19d21cfc59d7c432bea0f3e01bbfa69e2ddb57100307e91799e6
+plan from offer 2 opened https://sepolia.basescan.org/tx/0xa4bfe7461867001cd86098f64220255660de01b310775f744ca53e7b37b271da
+plan from offer 3 opened https://sepolia.basescan.org/tx/0x35da9a842c1c1d1c64bcaa8acf5b3c6859fbc9fa849ebecef155eb1fe0e7b23c
+plan from offer 4 opened https://sepolia.basescan.org/tx/0x2eacb32b3eb06937a6a1c6a7dfe3de9cdbccef5f894bdaec3bdc23cc45b44787
+plans: 4
+plan 1 instalment 1 https://sepolia.basescan.org/tx/0xf874affeaa7b86c5089f5bf63f6b9365313162dfeeb238f55add4af77525733d
+plan 1 instalment 2 https://sepolia.basescan.org/tx/0x59542e2b34d4de3ebef5286b4fb16c0dacb31ee8f2b5d488028be078fd9770eb
+FAILED to send: plan 1 instalment 3: {"schema_version":1,"success":false,"data":null,"errors":[{"level":"error","code":"cast.error","message":"MPP HTTP request to https://base-sepolia-rpc.publicnode.com/ failed: HTTP request failed: error sending request: error sending request: operation timed out"},{"level":"error","code":"cast.error.context","message":"MPP HTTP request to https://base-sepolia-rpc.publicnode.com/ failed: HTTP request failed: error sending request: error sending request: operation timed out"}],"warnings":[]}
+== run started 2026-11-26T16:05:12Z
+plan 1 instalment 3 (final) https://sepolia.basescan.org/tx/0x37d72a0aabbcd270b03ce804cd0f74de341ec2c9d177c0e1242e6852eae5442c
+plan 2 instalment 1 https://sepolia.basescan.org/tx/0x1362c9d80d50fd5e1f6ce513d615c99c019c75702ac8c0fe7d78477206d8ddcf
+plan 2 paid off early https://sepolia.basescan.org/tx/0xc2f3ca17c50f2639ed394ae3d8519e1857d0741e1cbfd1afd5b39081602dc20f
+plan 4 walk-away (settle by owner) https://sepolia.basescan.org/tx/0x9e76d63b30a9069e97b738a8fc3d5310a09be208724149a6ccac2151d56a68b0
+DEMO ONLY: test feed tTSLAc set to 60% of live (22909500000, live 38182500000) https://sepolia.basescan.org/tx/0x25ea1b00cc4f80d1ff921584c594988e34ffdf73766ac58d896e208ad5b17ce0
+plan 3 settled by noteholder after default https://sepolia.basescan.org/tx/0x9fb989cda6f4e27364200c53f6bc12d7152fc7248081fbe3506f4ad2a2b4ebdc
+test feed tTSLAc restored to live (38182500000) https://sepolia.basescan.org/tx/0x739f1c1b9832e677aa9e6404ea9a546d4091c59091960b5ec44cf893688399dc
+noteholder claims 0x330bFa4a8630861D5c5865Ab84a425c5853B60ea https://sepolia.basescan.org/tx/0xd769258d15672f9ea05d8d0e5dbd2d97f57daaf6f281a3fe82d494082e7d8f8c
+noteholder claims 0xb14F7Ae5cA5e483E2d31ca8CFda327302F212BE8 https://sepolia.basescan.org/tx/0x528f5345229296667559e7f1b015d57bf30b43004bebbcddcf24420447fff2f2
+noteholder claims 0x8e5195318c5De4d5599E6b673ebca37a33838130 https://sepolia.basescan.org/tx/0x62b3fa51499bc69179542775cb55a12b7c405e4c54ec2ace6826f419bde4e00d
+buyer claims 0xd6eB29Cf97BCa8eE6a393A5e5916E9A082Ed841D https://sepolia.basescan.org/tx/0xe053a6fdd436fa212327520611ed06e328b29d9489a1899fa457bb83174b9f2d
+buyer claims 0x8e5195318c5De4d5599E6b673ebca37a33838130 https://sepolia.basescan.org/tx/0x1a574e5a2bd64353b00ff1891c646fd1d17811e596d25d4d9bcc25c408b94312
+== final state
+plan 1: Repaid, instalments paid 3
+plan 2: Repaid, instalments paid 1
+plan 3: Settled, instalments paid 0
+plan 4: Settled, instalments paid 0
+NOTEHOLDER tUSDC 98569299346 tNVDAc 0 tAAPLc 212273960 tTSLAc 261900085
+BUYER tUSDC 17430700654 tNVDAc 659933277 tAAPLc 350973694 tTSLAc 0
+StrikeBook holds tUSDC 0, tNVDAc 0, tAAPLc 0, tTSLAc 0 (all should be 0)
+DONE
