@@ -7,9 +7,12 @@ import {TestUSDC} from "../src/testnet/TestUSDC.sol";
 import {TestStock} from "../src/testnet/TestStock.sol";
 import {TestFeed} from "../src/testnet/TestFeed.sol";
 import {OracleMarket} from "../src/testnet/OracleMarket.sol";
+import {MarketCalendar} from "../src/MarketCalendar.sol";
+import {Closures} from "./Closures.sol";
 
 /// @notice Base Sepolia demo: test venue (tUSDC, test stocks, feeds mirrored from Base mainnet Chainlink, an
-///         oracle-priced market) plus StrikeBook. Testnet only: refuses any other chain.
+///         oracle-priced market) plus MarketCalendar (the same NYSE closures as mainnet) and StrikeBook.
+///         Testnet only: refuses any other chain.
 /// @dev Env: ADMIN_KEY, NOTEHOLDER_ADDRESS, BUYER_ADDRESS, NVDA_PRICE, AAPL_PRICE, TSLA_PRICE (8 decimals,
 ///      read from the Base mainnet feeds just before running).
 contract DeploySepolia is Script {
@@ -39,8 +42,9 @@ contract DeploySepolia is Script {
         vm.startBroadcast(adminKey);
         TestUSDC usdc = new TestUSDC(admin);
         OracleMarket market = new OracleMarket(address(usdc), admin);
+        MarketCalendar calendar = _calendar(admin);
         // 2-minute minimum period and 1-minute minimum grace so the demo can show a default within minutes.
-        StrikeBook book = new StrikeBook(address(usdc), address(0), address(0), admin, 120, 60);
+        StrikeBook book = new StrikeBook(address(usdc), address(0), address(calendar), admin, 120, 60);
 
         string memory json = "deploy";
         address[3] memory stocks;
@@ -55,6 +59,7 @@ contract DeploySepolia is Script {
         vm.stopBroadcast();
 
         vm.serializeAddress(json, "StrikeBook", address(book));
+        vm.serializeAddress(json, "MarketCalendar", address(calendar));
         vm.serializeAddress(json, "TestUSDC", address(usdc));
         vm.serializeAddress(json, "OracleMarket", address(market));
         vm.serializeAddress(json, "tNVDAc", stocks[0]);
@@ -69,8 +74,29 @@ contract DeploySepolia is Script {
         vm.writeJson(out, "./deployed/base-sepolia.json");
 
         console2.log("StrikeBook", address(book));
+        console2.log("MarketCalendar", address(calendar), "closures", calendar.closureCount());
         console2.log("TestUSDC", address(usdc));
         console2.log("OracleMarket", address(market));
+    }
+
+    /// @dev Lists every NYSE closure that starts at least 48 hours from now, as mainnet will.
+    function _calendar(address admin) internal returns (MarketCalendar calendar) {
+        calendar = new MarketCalendar(admin);
+        Closures.Closure[] memory all = Closures.all();
+        uint256 n;
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].start >= block.timestamp + 48 hours) ++n;
+        }
+        uint64[] memory starts = new uint64[](n);
+        uint64[] memory ends = new uint64[](n);
+        uint256 k;
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].start < block.timestamp + 48 hours) continue;
+            starts[k] = all[i].start;
+            ends[k] = all[i].end;
+            ++k;
+        }
+        calendar.addClosures(starts, ends);
     }
 
     function _list(Listing memory l, address admin, OracleMarket market, StrikeBook book)

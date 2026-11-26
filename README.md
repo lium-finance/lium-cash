@@ -10,18 +10,19 @@ Contract: [`src/StrikeBook.sol`](src/StrikeBook.sol). Test venue for Base Sepoli
 
 ## Base Sepolia demo (deployed 26 Nov 2026, chain 84532)
 
-Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
+Version 2 (deployed 26 Nov 2026, block 63,953,649) matches the current code: StrikeBook with MarketCalendar holding the same 22 NYSE closures as mainnet. Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
 
 | Contract | Address |
 |---|---|
-| StrikeBook | `0xd40B2666EDC549a0Bfa720B64dD829140433855a` |
-| TestUSDC (tUSDC, faucet) | `0x330bFa4a8630861D5c5865Ab84a425c5853B60ea` |
-| OracleMarket (test venue) | `0x9f6650B6Fc57fD914FFEb433F1366E7c616697C7` |
-| tNVDAc / feed | `0xd6eB29Cf97BCa8eE6a393A5e5916E9A082Ed841D` / `0x1EE8E7E34498314eCF59Be1C83bE1c254410E2E2` |
-| tAAPLc / feed | `0x8e5195318c5De4d5599E6b673ebca37a33838130` / `0x6A82EdD400f377DA778fd7D910FE0AeE33224739` |
-| tTSLAc / feed | `0xb14F7Ae5cA5e483E2d31ca8CFda327302F212BE8` / `0x14246dD2143FB2509B36A5f3E15B461e31cd4854` |
+| StrikeBook | `0x04292A3FE6818bf668285955C5eA9f91aB9ffD4a` |
+| MarketCalendar | `0x1434fB23fB2AbE299382290671f7Fe797f069786` |
+| TestUSDC (tUSDC, faucet) | `0x91071f789DF2DCf654EB5E6005E13Db824d0b635` |
+| OracleMarket (test venue) | `0x80B69d4A7846166c377b9A6cd844ec4be2aa3e3c` |
+| tNVDAc / feed | `0xb39C042F54C4360d08b4C1ae4708AEA19d32226f` / `0xCd66a54f9777bD3eEB44DD9801CD310760C59B51` |
+| tAAPLc / feed | `0xe619B21f2d13A7f7C6E5F420d5c4610d8d25Df8D` / `0xac815BEd59678ad74adD3a2fCB4F95b480a6970D` |
+| tTSLAc / feed | `0x8B611615F931580398EB77c6aC9E49Ea16f4d835` / `0x4A4345d425eb09b1EbcD832040E2dE374Cfc5F2F` |
 
-This deployment is the first build (26 Nov 2026), before MarketCalendar: its StrikeBook has no calendar and a 5-argument constructor. Redeploy to match the current code.
+Version 1 (the first build, no calendar, StrikeBook `0xd40B2666EDC549a0Bfa720B64dD829140433855a`) and its demo are kept in [`deployed/base-sepolia-v1.json`](deployed/base-sepolia-v1.json) and [`deployed/demo-base-sepolia-v1.log`](deployed/demo-base-sepolia-v1.log). Its contracts still work but no longer match the code.
 
 Demo settings: 2-minute minimum period and 1-minute minimum grace, so a default can be shown in minutes. Minimum down payments: NVDA 35%, TSLA 30%, AAPL 25%; price band 1%; cap 10,000 tUSDC per note. Test feeds mirror Base mainnet Chainlink (`script/post-prices.sh`, run at least daily); the demo's TSLA crash was set by hand and is marked in the log.
 
