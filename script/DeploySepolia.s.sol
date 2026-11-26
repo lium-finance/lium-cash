@@ -40,7 +40,7 @@ contract DeploySepolia is Script {
         TestUSDC usdc = new TestUSDC(admin);
         OracleMarket market = new OracleMarket(address(usdc), admin);
         // 2-minute minimum period and 1-minute minimum grace so the demo can show a default within minutes.
-        StrikeBook book = new StrikeBook(address(usdc), address(0), admin, 120, 60);
+        StrikeBook book = new StrikeBook(address(usdc), address(0), address(0), admin, 120, 60);
 
         string memory json = "deploy";
         address[3] memory stocks;

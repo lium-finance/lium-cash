@@ -385,7 +385,7 @@ contract StrikeBookTest is BaseTest {
 
     function test_sequencerFeed() public {
         TestFeed seq = new TestFeed("sequencer", admin);
-        StrikeBook b2 = new StrikeBook(address(usdc), address(seq), admin, 60, 0);
+        StrikeBook b2 = new StrikeBook(address(usdc), address(seq), address(0), admin, 60, 0);
         vm.prank(admin);
         b2.setStock(address(stock), true, address(feed), address(market), 25 hours, 1000, 100, 1_000_000e6);
         vm.prank(maker);
@@ -517,7 +517,7 @@ contract StrikeBookTest is BaseTest {
 
     function test_sequencerUninitialisedRoundIsDown() public {
         TestFeed seq = new TestFeed("sequencer", admin); // never set: startedAt == 0
-        StrikeBook b2 = new StrikeBook(address(usdc), address(seq), admin, 60, 0);
+        StrikeBook b2 = new StrikeBook(address(usdc), address(seq), address(0), admin, 60, 0);
         vm.prank(admin);
         b2.setStock(address(stock), true, address(feed), address(market), 25 hours, 1000, 100, 1_000_000e6);
         vm.prank(maker);

@@ -42,7 +42,7 @@ abstract contract BaseTest is Test {
         stock = new TestStock("Test NVIDIA", "tNVDAc", admin);
         feed = new TestFeed("tNVDA / USD", admin);
         market = new OracleMarket(address(usdc), admin);
-        book = new StrikeBook(address(usdc), address(0), admin, 60, 0);
+        book = new StrikeBook(address(usdc), address(0), address(0), admin, 60, 0);
 
         vm.startPrank(admin);
         stock.setMinter(address(market));

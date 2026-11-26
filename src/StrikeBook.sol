@@ -11,6 +11,7 @@ import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/Reentrancy
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IAggregatorV3} from "./interfaces/IAggregatorV3.sol";
 import {IStockMarket} from "./interfaces/IStockMarket.sol";
+import {IMarketCalendar} from "./interfaces/IMarketCalendar.sol";
 
 /// @title StrikeBook
 /// @notice Buy now, pay later for stock tokens, funded by autocallable-style notes.
@@ -42,6 +43,9 @@ import {IStockMarket} from "./interfaces/IStockMarket.sol";
 ///      Offers must leave the position worth at least one period's debt at the worst fill the band allows, so no
 ///      plan starts underwater. Within the band the buyer's fill decides how many units the noteholder's principal
 ///      buys; on mainnet the market adapter must also guard against a manipulated pool (TWAP check).
+///      Prices are read only while the market is open: outside the weekend window and outside every closure in the
+///      market calendar. An unscheduled closure announced less than 48 hours ahead cannot be listed and falls back
+///      to the 25-hour feed-age limit.
 contract StrikeBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
@@ -192,6 +196,8 @@ contract StrikeBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     uint8 public immutable usdcDecimals;
     /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets).
     IAggregatorV3 public immutable sequencerFeed;
+    /// @notice Listed exchange holidays and early closes, treated like the weekend; zero skips the check.
+    IMarketCalendar public immutable calendar;
 
     /// @notice Shortest period an offer may use.
     uint32 public minPeriod;
@@ -211,16 +217,28 @@ contract StrikeBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     /// @param usdc_ The dollar token plans are paid in.
     /// @param sequencerFeed_ The L2 sequencer uptime feed, or zero to skip the check.
+    /// @param calendar_ The market calendar, or zero to rely on the weekend window and feed age only.
     /// @param owner_ Admin (a Safe on mainnet).
     /// @param minPeriod_ Shortest period an offer may use.
     /// @param minGrace_ Shortest grace an offer may use.
-    constructor(address usdc_, address sequencerFeed_, address owner_, uint32 minPeriod_, uint32 minGrace_)
-        Ownable(owner_)
-    {
+    constructor(
+        address usdc_,
+        address sequencerFeed_,
+        address calendar_,
+        address owner_,
+        uint32 minPeriod_,
+        uint32 minGrace_
+    ) Ownable(owner_) {
         if (usdc_ == address(0)) revert ZeroAddress();
         usdc = IERC20(usdc_);
         usdcDecimals = IERC20Metadata(usdc_).decimals();
         sequencerFeed = IAggregatorV3(sequencerFeed_);
+        if (calendar_ != address(0)) {
+            // The address is immutable: refuse anything that cannot answer, or every priced call would revert forever.
+            if (calendar_.code.length == 0) revert BadConfig();
+            IMarketCalendar(calendar_).isClosed(block.timestamp);
+        }
+        calendar = IMarketCalendar(calendar_);
         _setBounds(minPeriod_, minGrace_);
     }
 
@@ -568,11 +586,13 @@ contract StrikeBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         return _valueOf(p.units, price, p.stockDecimals, p.feedDecimals);
     }
 
-    /// @notice True from Saturday 00:00 UTC to Monday 01:00 UTC, when US equity feeds are frozen.
-    function marketClosed(uint256 t) public pure returns (bool) {
+    /// @notice True when US equity feeds are frozen: from Saturday 00:00 UTC to Monday 01:00 UTC, and during any
+    ///         closure listed in the market calendar (exchange holidays and early closes).
+    function marketClosed(uint256 t) public view returns (bool) {
         uint256 weekday = (t / 1 days + 3) % 7; // Monday = 0; 1 Jan 1970 was a Thursday
         if (weekday == 5 || weekday == 6) return true;
-        return weekday == 0 && t % 1 days < MONDAY_REOPEN;
+        if (weekday == 0 && t % 1 days < MONDAY_REOPEN) return true;
+        return address(calendar) != address(0) && calendar.isClosed(t);
     }
 
     // ------------------------------------------------------------------ internal

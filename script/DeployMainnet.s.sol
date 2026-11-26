@@ -4,10 +4,13 @@ pragma solidity 0.8.30;
 import {Script, console2} from "forge-std/Script.sol";
 import {StrikeBook} from "../src/StrikeBook.sol";
 import {AeroMarket} from "../src/AeroMarket.sol";
+import {MarketCalendar} from "../src/MarketCalendar.sol";
+import {Closures} from "./Closures.sol";
 import {ISlipstreamRouter} from "../src/interfaces/IAero.sol";
 
-/// @notice Base mainnet: deploys AeroMarket (12 Coinbase stock routes) and StrikeBook owned by the admin Safe.
-///         It lists no stock: it prints the Safe transactions that would, for review and signing.
+/// @notice Base mainnet: deploys AeroMarket (12 Coinbase stock routes), MarketCalendar and StrikeBook, the last two
+///         owned by the admin Safe. It lists no stock and no closure: it prints the Safe transactions that would,
+///         for review and signing (closures first, so no stock is ever listed without its holidays).
 ///         A human runs it from a Ledger: `forge script script/DeployMainnet.s.sol --rpc-url base --ledger --broadcast`.
 /// @dev Env: OWNER_SAFE (the admin Safe). Simulate first without --broadcast (it forks Base and runs every check).
 contract DeployMainnet is Script {
@@ -43,12 +46,16 @@ contract DeployMainnet is Script {
 
         vm.startBroadcast();
         AeroMarket market = new AeroMarket(USDC, AERO_ROUTER, ORACLE_REGISTRY, stocks, spacings);
+        MarketCalendar calendar = new MarketCalendar(owner);
         // Monthly products: periods of at least 7 days, grace of at least 3 days.
-        StrikeBook book = new StrikeBook(USDC, SEQUENCER_UPTIME, owner, 7 days, 3 days);
+        StrikeBook book = new StrikeBook(USDC, SEQUENCER_UPTIME, address(calendar), owner, 7 days, 3 days);
         vm.stopBroadcast();
 
         console2.log("AeroMarket", address(market));
+        console2.log("MarketCalendar", address(calendar));
         console2.log("StrikeBook", address(book));
+
+        _printClosures(calendar);
         console2.log("Safe transactions to list stocks (to StrikeBook, value 0):");
         for (uint256 i; i < 12; ++i) {
             if (!ls[i].list) continue;
@@ -59,6 +66,30 @@ contract DeployMainnet is Script {
             console2.log(ls[i].symbol);
             console2.logBytes(data);
         }
+    }
+
+    /// @dev One Safe transaction listing every NYSE closure that starts at least 72 hours from now (48 hours' notice
+    ///      in the contract, plus a day for signing). Entries closer than that are skipped and printed.
+    function _printClosures(MarketCalendar calendar) internal view {
+        Closures.Closure[] memory all = Closures.all();
+        uint256 earliest = block.timestamp + 72 hours;
+        uint256 n;
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].start >= earliest) ++n;
+            else console2.log("Skipped, too soon:", all[i].label);
+        }
+        uint64[] memory starts = new uint64[](n);
+        uint64[] memory ends = new uint64[](n);
+        uint256 k;
+        for (uint256 i; i < all.length; ++i) {
+            if (all[i].start < earliest) continue;
+            starts[k] = all[i].start;
+            ends[k] = all[i].end;
+            ++k;
+        }
+        console2.log("Safe transaction to list closures (to MarketCalendar, value 0). Count:", n);
+        console2.logBytes(abi.encodeCall(MarketCalendar.addClosures, (starts, ends)));
+        console2.log("Execute it at least 48 hours before the first entry:", uint256(starts.length > 0 ? starts[0] : 0));
     }
 
     /// @dev Minimum down payments from the 26 Nov 2026 pricing (month one at 29-day implied volatility, 8% APR

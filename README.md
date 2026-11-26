@@ -21,12 +21,14 @@ Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all
 | tAAPLc / feed | `0x8e5195318c5De4d5599E6b673ebca37a33838130` / `0x6A82EdD400f377DA778fd7D910FE0AeE33224739` |
 | tTSLAc / feed | `0xb14F7Ae5cA5e483E2d31ca8CFda327302F212BE8` / `0x14246dD2143FB2509B36A5f3E15B461e31cd4854` |
 
+This deployment is the first build (26 Nov 2026), before MarketCalendar: its StrikeBook has no calendar and a 5-argument constructor. Redeploy to match the current code.
+
 Demo settings: 2-minute minimum period and 1-minute minimum grace, so a default can be shown in minutes. Minimum down payments: NVDA 35%, TSLA 30%, AAPL 25%; price band 1%; cap 10,000 tUSDC per note. Test feeds mirror Base mainnet Chainlink (`script/post-prices.sh`, run at least daily); the demo's TSLA crash was set by hand and is marked in the log.
 
 ## Run
 
 ```bash
-forge test                              # 41 unit and fuzz tests, 3 invariants
+forge test                              # 51 unit and fuzz tests, 3 invariants
 bash script/post-prices.sh              # refresh the Sepolia test feeds from mainnet
 bash script/demo.sh                     # four plans, four endings (needs a fresh deployment for plan ids 1-4)
 ```
@@ -38,17 +40,25 @@ Keys live in `.env` and `keys/` (gitignored, test keys only).
 [`src/AeroMarket.sol`](src/AeroMarket.sol) buys Coinbase stock tokens through the Aero Slipstream USDC pools (tick spacing 10, USDC is token0 in all 12 checked on 26 Nov 2026). No admin; routes are fixed at deployment and must be the factory's canonical pool with at least 301 stored observations. Before every buy it refuses a Coinbase corporate-action pause, paused transfers, a pool that already moved in this second, and a spot more than 50 ticks (about 0.5%) dearer than the 5-minute TWAP. StrikeBook's Chainlink band (0.5% on mainnet) sets the minimum units on top. Checks and window come from LIUM Own's fork-tested PriceGuard.
 
 ```bash
-FORK_TESTS=true forge test --match-path "test/fork/*"   # 10 tests on a Base mainnet fork (block 62,602,036)
+FORK_TESTS=true forge test --match-path "test/fork/*"   # 11 tests on a Base mainnet fork (block 62,602,036, Thanksgiving 2026)
 ```
 
 The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run StrikeBook end to end on real pools and B20 transfers.
 
+## Market holidays: MarketCalendar
+
+Chainlink's Coinbase equity feeds freeze on US exchange holidays but stay younger than the 25-hour limit (on Thanksgiving 2026 the NVDA feed was 16 hours old at 16:33 UTC). [`src/MarketCalendar.sol`](src/MarketCalendar.sol) lists scheduled closures, and StrikeBook treats them exactly like the weekend: no opening and no settling, while paying keeps working.
+
+- Owned by the admin Safe. Each closure needs 48 hours' notice, lasts at most 2 days and cannot overlap another; closures starting in one 365-day bucket add up to at most 21 days, so the market can never be held shut. Removing a closure only reopens the market.
+- [`script/Closures.sol`](script/Closures.sol) holds the 22 NYSE closures from 24 Dec 2026 to 25 Dec 2028 (NYSE calendar of 23 Dec 2025): a holiday runs 00:00 UTC to 01:00 UTC the next day; an early close runs from 1 p.m. ET. Thanksgiving 2026 and its early close are not listed (under 48 hours' notice on 26 Nov).
+- Emergency closures announced less than 48 hours ahead cannot be listed and fall back to the 25-hour feed-age limit. The Safe must list each new NYSE calendar when it is published (usually in December).
+
 ## Mainnet: not deployed
 
-`script/DeployMainnet.s.sol` deploys AeroMarket (12 routes) and StrikeBook owned by the admin Safe, from a Ledger, and prints the Safe transactions that list 11 stocks (SPCX is routed but not listed). It checks the chain, that the owner is a contract and that the router's factory is Aero's. It was simulated on a Base fork on 26 Nov 2026; nothing was broadcast. Before mainnet:
+`script/DeployMainnet.s.sol` deploys AeroMarket (12 routes), MarketCalendar and StrikeBook (the last two owned by the admin Safe), from a Ledger, and prints the Safe transactions that list the 22 closures and 11 stocks (SPCX is routed but not listed). It checks the chain, that the owner is a contract and that the router's factory is Aero's. It was simulated on a Base fork on 26 Nov 2026; nothing was broadcast. Before mainnet:
 
-1. A market-holiday calendar; today only the weekend window and the 25-hour feed age stop pricing (on US holidays the feed is frozen but under 25 hours old).
-2. An external review, small caps (1,000 USDC per note in the script), and the admin Safe.
+1. An external review, small caps (1,000 USDC per note in the script), and the admin Safe.
+2. The Safe signs the printed closure transaction at least 48 hours before 24 Dec 2026 18:00 UTC, then the stock listings.
 3. Legal: notes only to professional investors; buyers geofenced (no US persons).
 
 Known design limits: the issuer can pause, blocklist or seize the pooled stock; the oracle can lag a fast drop when an owner walks away; noteholders receive stock, not USDC, on a default.

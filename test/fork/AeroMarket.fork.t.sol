@@ -5,6 +5,7 @@ import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {AeroMarket} from "../../src/AeroMarket.sol";
 import {StrikeBook} from "../../src/StrikeBook.sol";
+import {MarketCalendar} from "../../src/MarketCalendar.sol";
 import {ISlipstreamPool, ISlipstreamRouter, IOracleRegistry} from "../../src/interfaces/IAero.sol";
 import {IAggregatorV3} from "../../src/interfaces/IAggregatorV3.sol";
 
@@ -143,7 +144,7 @@ contract AeroMarketForkTest is Test {
 
     function test_strikeBook_endToEnd() public forked {
         address owner = makeAddr("safe");
-        StrikeBook book = new StrikeBook(USDC, SEQUENCER, owner, 60, 0);
+        StrikeBook book = new StrikeBook(USDC, SEQUENCER, address(0), owner, 60, 0);
         _freshFeed(NVDA_FEED);
         vm.prank(owner);
         book.setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 3500, 100, 10_000e6);
@@ -195,6 +196,53 @@ contract AeroMarketForkTest is Test {
         book.claim(NVDA, noteholder);
         assertEq(IERC20(NVDA).balanceOf(noteholder), toNote, "noteholder holds the stock");
         assertEq(IERC20(NVDA).balanceOf(address(book)), toBuyer, "book holds only the buyer's unclaimed units");
+    }
+
+    // ---------------------------------------------------------------- the holiday this block falls on
+
+    /// @dev The pinned block is Thanksgiving 2026, 16:33 UTC. The NVDA feed last updated at 00:17 UTC, so it is
+    ///      16 hours old and passes the 25-hour limit although the market is shut. Without a calendar a plan opens
+    ///      on that frozen price; with Thanksgiving listed, it is refused.
+    function test_thanksgiving_calendarBlocksFrozenFeed() public forked {
+        uint256 pinned = block.timestamp;
+        (,,, uint256 updatedAt,) = IAggregatorV3(NVDA_FEED).latestRoundData();
+        assertGt(pinned - updatedAt, 12 hours, "feed frozen for the holiday");
+        assertLt(pinned - updatedAt, 25 hours, "but still inside the 25-hour limit");
+
+        address safe = makeAddr("safe");
+        vm.warp(pinned - 4 days); // list the closure with notice
+        MarketCalendar cal = new MarketCalendar(safe);
+        vm.prank(safe);
+        cal.addClosure(uint64(1795651200), uint64(1795651200 + 25 hours)); // Thu 26 Nov 00:00 to Fri 01:00 UTC
+        vm.warp(pinned);
+
+        StrikeBook plain = new StrikeBook(USDC, SEQUENCER, address(0), safe, 60, 0);
+        StrikeBook guarded = new StrikeBook(USDC, SEQUENCER, address(cal), safe, 60, 0);
+        address noteholder = makeAddr("noteholder");
+        address buyer = makeAddr("buyer");
+        _usdc(noteholder, 2_000e6);
+        _usdc(buyer, 2_000e6);
+        StrikeBook[2] memory books = [plain, guarded];
+        uint256[2] memory offers;
+        for (uint256 i; i < 2; ++i) {
+            vm.prank(safe);
+            books[i].setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 3500, 100, 10_000e6);
+            vm.startPrank(noteholder);
+            IERC20(USDC).approve(address(books[i]), type(uint256).max);
+            offers[i] = books[i].createOffer(NVDA, 650e6, 3500, 100, 3, 30 days, 5 days);
+            vm.stopPrank();
+            vm.prank(buyer);
+            IERC20(USDC).approve(address(books[i]), type(uint256).max);
+        }
+
+        assertFalse(plain.marketClosed(pinned));
+        assertTrue(guarded.marketClosed(pinned));
+        _freeSecond(NVDA_POOL);
+        vm.prank(buyer);
+        plain.openPlan(offers[0], 350e6, 0); // opens on the frozen holiday price
+        vm.prank(buyer);
+        vm.expectRevert(StrikeBook.MarketClosed.selector);
+        guarded.openPlan(offers[1], 350e6, 0);
     }
 
     // ---------------------------------------------------------------- helpers
