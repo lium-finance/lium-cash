@@ -54,9 +54,29 @@ Chainlink's Coinbase equity feeds freeze on US exchange holidays but stay younge
 - [`script/Closures.sol`](script/Closures.sol) holds the 22 NYSE closures from 24 Dec 2026 to 25 Dec 2028 (NYSE calendar of 23 Dec 2025): a holiday runs 00:00 UTC to 01:00 UTC the next day; an early close runs from 1 p.m. ET. Thanksgiving 2026 and its early close are not listed (under 48 hours' notice on 26 Nov).
 - Emergency closures announced less than 48 hours ahead cannot be listed and fall back to the 25-hour feed-age limit. The Safe must list each new NYSE calendar when it is published (usually in December).
 
-## Mainnet: not deployed
+## Base mainnet: test deployment (26 Nov 2026, block 62,622,738)
 
-`script/DeployMainnet.s.sol` deploys AeroMarket (12 routes), MarketCalendar and StrikeBook (the last two owned by the admin Safe), from a Ledger, and prints the Safe transactions that list the 22 closures and 11 stocks (SPCX is routed but not listed). It checks the chain, that the owner is a contract and that the router's factory is Aero's. It was simulated on a Base fork on 26 Nov 2026; nothing was broadcast. Before mainnet:
+A capped test instance with real USDC and real Coinbase stock tokens, deployed by `script/DeployMainnetTest.s.sol` from a fresh test key that is still the owner. Unaudited. All three contracts are Sourcify-verified; addresses in [`deployed/base-mainnet.json`](deployed/base-mainnet.json).
+
+| Contract | Address |
+|---|---|
+| StrikeBook | `0x91c4BdfECcaB70B8608E1ad55B7502a87590b3cE` |
+| AeroMarket | `0x2021ccFA97d34149dC2BC07C6F50408f6c267805` |
+| MarketCalendar | `0x1bef51984182C993Ff4C1F3CaFA249D143E4df7c` (22 NYSE closures) |
+
+11 stocks listed (0.5% band, 1,000 USDC per note); test bounds 1-hour period and 10-minute grace. Before public use: `setBounds(7 days, 3 days)`, then `transferOwnership` to the admin Safe and `acceptOwnership` from it. Thanksgiving 2026 and 27 Nov were too late to list: do not open or settle until US markets reopen on Mon 30 Nov 2026.
+
+## Website
+
+https://lium-strike.vercel.app (Vercel project `lium-strike`, source in [`web/`](web)): React and viem, reads Base mainnet and Base Sepolia (Arc testnet once deployed), and lets a wallet post and take notes, pay, pay off, walk away, settle and claim. Visitors from the US and UK are refused by `web/middleware.ts`. Regenerate addresses with `python3 web/scripts/gen.py` after a deployment, then `cd web && vercel deploy --prod`.
+
+## Arc testnet
+
+`script/DeployArc.s.sol` deploys the same stack settling in Arc's native USDC (`0x3600...`, 6 decimals); simulated on 26 Nov 2026. Arc has no equity feeds or tokenized stocks on testnet, so it uses the test venue. Fund the admin, noteholder and buyer keys at https://faucet.circle.com (20 USDC each), then deploy and run `NETWORK=arc-testnet bash script/demo.sh` (amounts are 1/200 of Sepolia's).
+
+## Mainnet: production path
+
+`script/DeployMainnet.s.sol` deploys AeroMarket (12 routes), MarketCalendar and StrikeBook (the last two owned by the admin Safe), from a Ledger, and prints the Safe transactions that list the 22 closures and 11 stocks (SPCX is routed but not listed). It checks the chain, that the owner is a contract and that the router's factory is Aero's. It was simulated on a Base fork on 26 Nov 2026; nothing was broadcast. Before production:
 
 1. An external review, small caps (1,000 USDC per note in the script), and the admin Safe.
 2. The Safe signs the printed closure transaction at least 48 hours before 24 Dec 2026 18:00 UTC, then the stock listings.
