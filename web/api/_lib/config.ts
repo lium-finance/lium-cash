@@ -1,0 +1,133 @@
+import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
+
+/** Thrown when the deployment is missing or has bad settings. Quotes are refused, never signed. */
+export class ConfigError extends Error {}
+
+export const BASE_MAINNET = 8453;
+export const BASE_SEPOLIA = 84532;
+
+export interface Config {
+  chainId: typeof BASE_MAINNET | typeof BASE_SEPOLIA;
+  rpcUrl: string;
+  planBook: Address;
+  signerKey: Hex;
+  menuUrl: string;
+  /** Seconds a signed quote stays valid. */
+  quoteTtl: number;
+  /** Oldest menu (seconds since `generatedAt`) that may still be quoted. */
+  menuMaxAge: number;
+  /** Seconds between due dates, and grace after each, written into every quote. */
+  period: number;
+  grace: number;
+  /** Smallest and largest position, in whole cents. */
+  minPositionCents: bigint;
+  maxPositionCents: bigint;
+  /** ISO 3166-1 alpha-2 codes refused both by IP and by Coinbase Verified Country. */
+  blockedCountries: Set<string>;
+  requireVerifications: boolean;
+  requireInvite: boolean;
+  upstash: { url: string; token: string } | null;
+}
+
+type Env = Record<string, string | undefined>;
+
+function need(env: Env, key: string): string {
+  const v = env[key]?.trim();
+  if (!v) throw new ConfigError(`${key} is not set`);
+  return v;
+}
+
+function int(env: Env, key: string, fallback: number, min: number, max: number): number {
+  const raw = env[key]?.trim();
+  if (!raw) return fallback;
+  if (!/^\d+$/.test(raw)) throw new ConfigError(`${key} must be a whole number`);
+  const v = Number(raw);
+  if (v < min || v > max) throw new ConfigError(`${key} must be between ${min} and ${max}`);
+  return v;
+}
+
+function flag(env: Env, key: string, fallback: boolean): boolean {
+  const raw = env[key]?.trim().toLowerCase();
+  if (!raw) return fallback;
+  if (raw === 'true' || raw === '1') return true;
+  if (raw === 'false' || raw === '0') return false;
+  throw new ConfigError(`${key} must be true or false`);
+}
+
+function dollarsToCents(env: Env, key: string, fallback: string): bigint {
+  const raw = env[key]?.trim() || fallback;
+  if (!/^\d{1,7}$/.test(raw)) throw new ConfigError(`${key} must be whole dollars`);
+  return BigInt(raw) * 100n;
+}
+
+/**
+ * Reads the quote service settings from the environment.
+ *
+ * On Base mainnet the Coinbase Verifications check and the invite check cannot be turned off, and the invite
+ * store must be configured.
+ */
+export function loadConfig(env: Env = process.env): Config {
+  const chainId = int(env, 'QUOTE_CHAIN_ID', 0, 0, 1e9);
+  if (chainId !== BASE_MAINNET && chainId !== BASE_SEPOLIA) {
+    throw new ConfigError('QUOTE_CHAIN_ID must be 8453 (Base) or 84532 (Base Sepolia)');
+  }
+  const mainnet = chainId === BASE_MAINNET;
+
+  const planBook = need(env, 'PLANBOOK_ADDRESS');
+  if (!isAddress(planBook)) throw new ConfigError('PLANBOOK_ADDRESS is not an address');
+  const signerKey = need(env, 'QUOTE_SIGNER_KEY');
+  if (!isHex(signerKey) || signerKey.length !== 66) throw new ConfigError('QUOTE_SIGNER_KEY must be a 32-byte hex key');
+
+  const rpcUrl = need(env, 'QUOTE_RPC_URL');
+  const menuUrl = need(env, 'MENU_URL');
+  for (const [k, u] of [['QUOTE_RPC_URL', rpcUrl], ['MENU_URL', menuUrl]] as const) {
+    if (!/^https:\/\//.test(u) && !(!mainnet && /^http:\/\/(localhost|127\.0\.0\.1)/.test(u))) {
+      throw new ConfigError(`${k} must be an https URL`);
+    }
+  }
+
+  const requireVerifications = flag(env, 'REQUIRE_COINBASE_VERIFICATIONS', mainnet);
+  const requireInvite = flag(env, 'REQUIRE_INVITE', mainnet);
+  if (mainnet && (!requireVerifications || !requireInvite)) {
+    throw new ConfigError('Coinbase Verifications and invites cannot be turned off on Base mainnet');
+  }
+
+  const url = env.UPSTASH_REDIS_REST_URL?.trim();
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  const upstash = url && token ? { url, token } : null;
+  if (requireInvite && !upstash) throw new ConfigError('REQUIRE_INVITE is on but the invite store is not configured');
+
+  const blocked = (env.BLOCKED_COUNTRIES?.trim() || 'US,GB').split(',').map((c) => c.trim().toUpperCase());
+  if (blocked.some((c) => !/^[A-Z]{2}$/.test(c))) throw new ConfigError('BLOCKED_COUNTRIES must be two-letter codes');
+  if (mainnet && (!blocked.includes('US') || !blocked.includes('GB'))) {
+    throw new ConfigError('BLOCKED_COUNTRIES must include US and GB on Base mainnet');
+  }
+
+  const minPositionCents = dollarsToCents(env, 'MIN_POSITION_USD', '50');
+  const maxPositionCents = dollarsToCents(env, 'MAX_POSITION_USD', '1000');
+  if (minPositionCents < 100n || minPositionCents > maxPositionCents) {
+    throw new ConfigError('MIN_POSITION_USD must be at least 1 and at most MAX_POSITION_USD');
+  }
+
+  const period = int(env, 'PLAN_PERIOD_SECONDS', 30 * 86400, 60, 366 * 86400);
+  const grace = int(env, 'PLAN_GRACE_SECONDS', 3 * 86400, 0, 366 * 86400);
+  if (grace > period) throw new ConfigError('PLAN_GRACE_SECONDS cannot be longer than PLAN_PERIOD_SECONDS');
+
+  return {
+    chainId,
+    rpcUrl,
+    planBook: getAddress(planBook),
+    signerKey: signerKey as Hex,
+    menuUrl,
+    quoteTtl: int(env, 'QUOTE_TTL_SECONDS', 120, 30, 600),
+    menuMaxAge: int(env, 'MENU_MAX_AGE_SECONDS', 48 * 3600, 3600, 7 * 86400),
+    period,
+    grace,
+    minPositionCents,
+    maxPositionCents,
+    blockedCountries: new Set(blocked),
+    requireVerifications,
+    requireInvite,
+    upstash,
+  };
+}

@@ -11,7 +11,7 @@ hardfork = "base:Cobalt"
 optimizer = true
 optimizer_runs = 200
 auto_detect_remappings = false
-fs_permissions = [{ access = "read-write", path = "./deployed" }]
+fs_permissions = [{ access = "read-write", path = "./deployed" }, { access = "read", path = "./test/fixtures" }]
 remappings = [
   "forge-std/=lib/forge-std/src/",
   "@openzeppelin/contracts/=lib/openzeppelin-contracts/contracts/",

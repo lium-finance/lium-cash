@@ -1,0 +1,87 @@
+import { getAddress, isAddress, type Address } from 'viem';
+
+/**
+ * The daily menu the pricing job (T5) publishes as menu.json. Schema: docs/lium-cash/menu.schema.json, example:
+ * docs/lium-cash/menu.example.json. The quote service takes every term from here, never from the request.
+ */
+export interface MenuTerm {
+  /** Number of monthly payments (3 or 6 at launch). */
+  periods: number;
+  /** Down payment, basis points of the position. */
+  downBps: number;
+  /** Interest per period, parts per billion of what is owed (12% APR over 30 days = 9,863,014). */
+  ratePpb: number;
+  /** Opening fee, basis points of the position (0 at launch). */
+  feeBps: number;
+}
+
+export interface MenuStock {
+  symbol: string;
+  address: Address;
+  terms: MenuTerm[];
+}
+
+export interface Menu {
+  version: 1;
+  chainId: number;
+  /** When the pricing job produced this menu (ISO 8601, UTC). */
+  generatedAt: string;
+  stocks: MenuStock[];
+}
+
+export class MenuError extends Error {}
+
+const isInt = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
+
+/** Validates a parsed menu.json. Throws MenuError on anything unexpected. */
+export function parseMenu(raw: unknown): Menu {
+  if (typeof raw !== 'object' || raw === null) throw new MenuError('menu is not an object');
+  const m = raw as Record<string, unknown>;
+  if (m.version !== 1) throw new MenuError('unknown menu version');
+  if (!isInt(m.chainId, 1, 2 ** 32)) throw new MenuError('bad chainId');
+  if (typeof m.generatedAt !== 'string' || Number.isNaN(Date.parse(m.generatedAt))) {
+    throw new MenuError('bad generatedAt');
+  }
+  if (!Array.isArray(m.stocks) || m.stocks.length === 0) throw new MenuError('no stocks');
+  const seen = new Set<string>();
+  const stocks = m.stocks.map((s): MenuStock => {
+    const x = s as Record<string, unknown>;
+    if (typeof x.symbol !== 'string' || !/^[A-Za-z0-9.]{1,16}$/.test(x.symbol)) throw new MenuError('bad symbol');
+    if (typeof x.address !== 'string' || !isAddress(x.address, { strict: false })) throw new MenuError(`bad address for ${x.symbol}`);
+    const address = getAddress(x.address);
+    if (seen.has(address)) throw new MenuError(`${x.symbol} listed twice`);
+    seen.add(address);
+    if (!Array.isArray(x.terms) || x.terms.length === 0) throw new MenuError(`no terms for ${x.symbol}`);
+    const periodsSeen = new Set<number>();
+    const terms = x.terms.map((t): MenuTerm => {
+      const y = t as Record<string, unknown>;
+      if (!isInt(y.periods, 1, 24) || !isInt(y.downBps, 1, 9000) || !isInt(y.ratePpb, 0, 100_000_000) || !isInt(y.feeBps, 0, 1000)) {
+        throw new MenuError(`bad terms for ${x.symbol}`);
+      }
+      if (periodsSeen.has(y.periods)) throw new MenuError(`${x.symbol} lists ${y.periods} payments twice`);
+      periodsSeen.add(y.periods);
+      return { periods: y.periods, downBps: y.downBps, ratePpb: y.ratePpb, feeBps: y.feeBps };
+    });
+    return { symbol: x.symbol, address, terms };
+  });
+  return { version: 1, chainId: m.chainId, generatedAt: m.generatedAt, stocks };
+}
+
+/** Seconds since the menu was generated; negative if it claims to come from the future. */
+export function menuAge(menu: Menu, nowSec: number): number {
+  return nowSec - Math.floor(Date.parse(menu.generatedAt) / 1000);
+}
+
+export function findTerm(menu: Menu, stock: Address, periods: number): { stock: MenuStock; term: MenuTerm } | null {
+  const s = menu.stocks.find((x) => x.address === stock);
+  const term = s?.terms.find((t) => t.periods === periods);
+  return s && term ? { stock: s, term } : null;
+}
+
+/** Fetches and validates the published menu. Throws on any failure. */
+export async function fetchMenu(url: string, fetchImpl: typeof fetch = fetch): Promise<Menu> {
+  const res = await fetchImpl(url, { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+  if (!res.ok) throw new MenuError(`menu fetch failed: HTTP ${res.status}`);
+  return parseMenu(await res.json());
+}
