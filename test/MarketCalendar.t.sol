@@ -3,7 +3,7 @@ pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {MarketCalendar} from "../src/MarketCalendar.sol";
-import {StrikeBook} from "../src/StrikeBook.sol";
+import {PlanBook} from "../src/PlanBook.sol";
 import {Closures} from "../script/Closures.sol";
 import {BaseTest} from "./Base.t.sol";
 
@@ -161,48 +161,43 @@ contract MarketCalendarTest is Test {
     }
 }
 
-/// @dev StrikeBook with a calendar: listed closures act like the weekend.
-contract StrikeBookCalendarTest is BaseTest {
+/// @dev PlanBook with a calendar: listed closures act like the weekend.
+contract PlanBookCalendarTest is BaseTest {
     function test_constructor_refusesBadCalendar() public {
-        vm.expectRevert(StrikeBook.BadConfig.selector);
-        new StrikeBook(address(usdc), address(0), makeAddr("not a contract"), admin, 60, 0);
+        PlanBook.Terms memory t = _wideTerms();
+        vm.expectRevert(PlanBook.BadConfig.selector);
+        new PlanBook(address(usdc), address(0), makeAddr("not a contract"), address(0), admin, signer, funder, t);
         vm.expectRevert(); // a contract without isClosed
-        new StrikeBook(address(usdc), address(0), address(usdc), admin, 60, 0);
+        new PlanBook(address(usdc), address(0), address(usdc), address(0), admin, signer, funder, t);
     }
 
     function test_listedClosure_blocksPricingNotPaying() public {
         // A closure on Friday 27 Nov 2026 00:00 to Saturday 01:00 UTC, listed with more than 48 hours' notice.
         uint256 fri = WEDNESDAY_1500 + 2 days - 15 hours; // Fri 00:00 UTC
         MarketCalendar c2 = new MarketCalendar(admin);
-        StrikeBook b3 = new StrikeBook(address(usdc), address(0), address(c2), admin, 60, 0);
+        PlanBook b3 = _newBook(address(0), address(c2));
         vm.warp(fri - 49 hours);
         _setPrice(PRICE);
         vm.startPrank(admin);
         c2.addClosure(uint64(fri), uint64(fri + 25 hours));
-        b3.setStock(address(stock), true, address(feed), address(market), 25 hours, 1000, 100, 1_000_000e6);
+        b3.setStock(address(stock), true, address(feed), address(market), 25 hours, 1000, 100, MAX_PRINCIPAL, MAX_OPEN);
         vm.stopPrank();
-        vm.prank(maker);
-        usdc.approve(address(b3), type(uint256).max);
-        vm.prank(buyer);
-        usdc.approve(address(b3), type(uint256).max);
+        _approveAll(address(b3));
 
-        vm.prank(maker);
-        uint256 o = b3.createOffer(address(stock), PRINCIPAL, DOWN_BPS, RATE_BPS, PERIODS, 1 days, 1 hours);
-        vm.prank(buyer);
-        uint256 p = b3.openPlan(o, type(uint256).max, 0); // Wednesday: open
+        uint256 p = _openQuote(b3, _quoteFor(buyer, PRINCIPAL, DOWN_BPS, RATE_PPB, PERIODS, 1 days, 1 hours)); // Wednesday: open
 
         vm.warp(fri + 12 hours); // inside the closure, feed only minutes old
         _setPrice(PRICE);
         assertTrue(b3.marketClosed(block.timestamp));
         assertFalse(book.marketClosed(block.timestamp), "the same moment is open for a book without a calendar");
 
-        vm.prank(maker);
-        uint256 o2 = b3.createOffer(address(stock), PRINCIPAL, DOWN_BPS, RATE_BPS, PERIODS, 1 days, 1 hours);
+        PlanBook.Quote memory q2 = _quoteFor(buyer, PRINCIPAL, DOWN_BPS, RATE_PPB, PERIODS, 1 days, 1 hours);
+        bytes memory sig2 = _sign(b3, q2);
         vm.prank(buyer);
-        vm.expectRevert(StrikeBook.MarketClosed.selector);
-        b3.openPlan(o2, type(uint256).max, 0);
+        vm.expectRevert(PlanBook.MarketClosed.selector);
+        b3.openPlan(q2, sig2, type(uint256).max, 0);
         vm.prank(buyer);
-        vm.expectRevert(StrikeBook.MarketClosed.selector);
+        vm.expectRevert(PlanBook.MarketClosed.selector);
         b3.settle(p);
         vm.prank(buyer);
         b3.pay(p); // paying needs no price
