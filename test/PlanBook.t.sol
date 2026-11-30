@@ -971,22 +971,25 @@ contract PlanBookTest is BaseTest {
     // ---------------------------------------------------------------- maths
 
     function test_instalment_knownValue() public view {
-        // 700 at 1% for 3 periods: 700 * 0.01 * 1.030301 / 0.030301 = 238.0154780..., rounded up
-        assertEq(book.instalmentFor(700e6, 10_000_000, 3), 238_015_479);
-        assertEq(book.instalmentFor(700e6, 0, 3), 233_333_334);
+        // 700 at 1% for 3 periods: 700 * 0.01 * 1.030301 / 0.030301 = 238.0154780..., rounded up to the cent
+        assertEq(book.cent(), 10_000);
+        assertEq(book.instalmentFor(700e6, 10_000_000, 3), 238_020_000);
+        assertEq(book.instalmentFor(700e6, 0, 3), 233_340_000);
+        assertEq(book.instalmentFor(600e6, 0, 3), 200_000_000, "already whole cents stay put");
         assertEq(book.quoteDown(700e6, 3000), 300e6);
         assertEq(book.quoteDown(1e6, 2500), 333_334);
     }
 
     /// @dev The worked example on lium.cash: $1,000 of NVIDIA, 35% down, Pay in 6 at 12% a year
-    ///      (0.98630137% a period, 9,863,014 parts per billion). Instalments round up to the micro-dollar, so a
-    ///      payment is $112.103645 (shown $112.11 if rounded up to the cent) and the last is $112.103639.
+    ///      (0.98630137% a period, 9,863,014 parts per billion). Each payment rounds up to the cent ($112.11); the
+    ///      last is the exact remainder ($112.070912, shown $112.07).
     function test_workedExample_payIn6At12Apr() public {
         assertEq(book.quoteDown(650e6, 3500), 350e6, "$350 today");
-        assertEq(book.instalmentFor(650e6, 9_863_014, 6), 112_103_645, "$112.103645 a payment");
+        assertEq(book.instalmentFor(650e6, 9_863_014, 6), 112_110_000, "$112.11 a payment");
 
         uint256 p = _openQuote(book, _quoteFor(buyer, 650e6, 3500, 9_863_014, 6, 30 days, 3 days));
-        assertEq(book.owedNow(p), 656_410_959, "pay off before the first payment: $656.41");
+        assertEq(book.owedNow(p), 656_410_959, "pay off in the first period: $656.41");
+        assertEq(book.owedNow(p) / 1e4, 65_641, "$656.41 to the cent");
 
         uint256 total;
         uint256 last;
@@ -994,10 +997,14 @@ contract PlanBookTest is BaseTest {
             vm.prank(buyer);
             last = book.pay(p);
             total += last;
+            if (i < 5) assertEq(last, 112_110_000, "every payment but the last is $112.11");
         }
-        assertEq(last, 112_103_639, "last payment is the remainder");
-        assertEq(total - 650e6, 22_621_864, "interest $22.62");
-        assertEq(total + 350e6, 1_022_621_864, "total $1,022.62");
+        assertEq(last, 112_070_912, "last payment is the exact remainder");
+        assertEq(last / 1e4, 11_207, "$112.07");
+        assertEq(total - 650e6, 22_620_912, "interest");
+        assertEq((total - 650e6) / 1e4, 2_262, "$22.62");
+        assertEq(total + 350e6, 1_022_620_912, "total");
+        assertEq((total + 350e6) / 1e4, 102_262, "$1,022.62");
     }
 
     function testFuzz_amortisation(uint128 principal, uint32 ratePpb, uint16 periods) public {
@@ -1007,13 +1014,16 @@ contract PlanBookTest is BaseTest {
         vm.prank(admin);
         usdc.mint(buyer, 100_000_000e6);
         uint256 p = _openQuote(book, _quoteFor(buyer, principal, DOWN_BPS, ratePpb, periods, PERIOD, GRACE));
+        assertEq(book.getPlan(p).instalment % 1e4, 0, "whole cents");
         uint256 total;
-        for (uint256 i; i < periods; ++i) {
+        // Cent rounding pays principal down a little faster, so a tiny plan with many periods can end early.
+        for (uint256 i; i < periods && book.getPlan(p).status == PlanBook.Status.Active; ++i) {
             vm.prank(buyer);
             total += book.pay(p);
         }
         PlanBook.Plan memory plan = book.getPlan(p);
         assertEq(uint8(plan.status), uint8(PlanBook.Status.Repaid));
+        if (principal >= 10e6 && periods <= 6) assertEq(plan.paid, periods, "launch-sized plans run every period");
         assertEq(plan.balance, 0);
         assertGe(total, principal);
         assertLe(total - principal, uint256(principal) * ratePpb * periods / 1e9 + periods);

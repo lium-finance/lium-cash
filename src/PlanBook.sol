@@ -227,6 +227,8 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     IERC20 public immutable usdc;
     /// @notice Decimals of `usdc`.
     uint8 public immutable usdcDecimals;
+    /// @notice One cent of `usdc` in token units (10,000 for 6 decimals); instalments are whole cents.
+    uint256 public immutable cent;
     /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets).
     IAggregatorV3 public immutable sequencerFeed;
     /// @notice Listed exchange holidays and early closes, treated like the weekend; zero skips the check.
@@ -274,6 +276,7 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         usdc = IERC20(usdc_);
         usdcDecimals = IERC20Metadata(usdc_).decimals();
         if (usdcDecimals > 18) revert BadConfig();
+        cent = usdcDecimals > 2 ? 10 ** (uint256(usdcDecimals) - 2) : 1;
         sequencerFeed = IAggregatorV3(sequencerFeed_);
         if (calendar_ != address(0)) {
             // The address is immutable: refuse anything that cannot answer, or every priced call would revert forever.
@@ -540,16 +543,22 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         return Math.mulDiv(principal + quoteDown(principal, downBps), feeBps, BPS, Math.Rounding.Ceil);
     }
 
-    /// @notice Level instalment that repays `principal` over `periods` at `ratePpb` per period, rounded up.
-    ///         The last instalment is the exact remainder, so rounding never leaves a balance behind.
-    function instalmentFor(uint256 principal, uint256 ratePpb, uint256 periods) public pure returns (uint256) {
-        if (ratePpb == 0) return Math.ceilDiv(principal, periods);
-        uint256 r = ratePpb * (WAD / RATE_SCALE); // parts per billion to WAD
-        uint256 growth = WAD;
-        for (uint256 i; i < periods; ++i) {
-            growth = Math.mulDiv(growth, WAD + r, WAD);
+    /// @notice Level instalment that repays `principal` over `periods` at `ratePpb` per period, rounded up to a
+    ///         whole cent. The last instalment is the exact remainder, so rounding never leaves a balance behind.
+    ///         Rounding up only pays principal down faster: a tiny plan with many periods can finish a payment early.
+    function instalmentFor(uint256 principal, uint256 ratePpb, uint256 periods) public view returns (uint256) {
+        uint256 exact;
+        if (ratePpb == 0) {
+            exact = Math.ceilDiv(principal, periods);
+        } else {
+            uint256 r = ratePpb * (WAD / RATE_SCALE); // parts per billion to WAD
+            uint256 growth = WAD;
+            for (uint256 i; i < periods; ++i) {
+                growth = Math.mulDiv(growth, WAD + r, WAD);
+            }
+            exact = Math.mulDiv(principal, Math.mulDiv(r, growth, WAD), growth - WAD, Math.Rounding.Ceil);
         }
-        return Math.mulDiv(principal, Math.mulDiv(r, growth, WAD), growth - WAD, Math.Rounding.Ceil);
+        return Math.ceilDiv(exact, cent) * cent;
     }
 
     /// @notice Due date of the next unpaid instalment.
