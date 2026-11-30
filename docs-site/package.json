@@ -1,0 +1,7 @@
+{
+  "name": "lium-cash-docs",
+  "private": true,
+  "type": "module",
+  "description": "Source of docs.lium.cash. GitBook Git Sync mirrors cash/ (project directory docs-site/cash).",
+  "scripts": { "check": "node scripts/check.mjs" }
+}

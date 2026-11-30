@@ -1,0 +1,25 @@
+{
+  "baseMainnet": {
+    "chainId": 8453,
+    "addresses": {
+      "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "aeroMarket": "0x2021ccFA97d34149dC2BC07C6F50408f6c267805",
+      "marketCalendar": "0x1bef51984182C993Ff4C1F3CaFA249D143E4df7c",
+      "coinbaseOracleRegistry": "0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD"
+    },
+    "stocks": {
+      "AAPLc": { "token": "0xb200000000000000000000C2e324d24d7eEcd1fb", "feed": "0x787f13dEa48Db0897CbCDD985de77809D837F988" },
+      "MSFTc": { "token": "0xB200000000000000000000Ab99cFa739E253872B", "feed": "0xeB10A6c9aa7E537aEd766C08c35Dae35B321b18c" },
+      "AMZNc": { "token": "0xb200000000000000000000d9192b6B456483C2E8", "feed": "0x06A8E4b3aBB3B7543d8396FB2B763d22820cB295" },
+      "GOOGLc": { "token": "0xb2000000000000000000002D0BA3164cc74f58B7", "feed": "0x5bF49E0ffA937CE2FfF033c739aD7C634c4D34F2" },
+      "METAc": { "token": "0xb2000000000000000000008bC8786B856E61707C", "feed": "0x6526aE6797A76123638b863AeE4dD27Ba4E4b27D" },
+      "TSLAc": { "token": "0xb2000000000000000000001e800a7f5189430cD0", "feed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4" },
+      "NVDAc": { "token": "0xb20000000000000000000078ee7ce2fE4908108C", "feed": "0x04689a41629776563E6822F76f2e57D148d28513" },
+      "INTCc": { "token": "0xB2000000000000000000004AFF16039bA04bdFBc", "feed": "0xAB657C39bac0D5886250D70849e2E3E008F2EECB" },
+      "CRCLc": { "token": "0xB20000000000000000000019f6E7C675b73C2e4D", "feed": "0x0231cF2635D1E17bB5c2462cc7504Ba1fBd61f33" },
+      "MSTRc": { "token": "0xb2000000000000000000004884b426556b92883d", "feed": "0xB3cE282CD188b35DA0E38D8Bc7d58e33173D202a" }
+    },
+    "source": "Coinbase token list and Chainlink Base equity feeds as read on 2026-11-26 (own/research/2026-11-26-autocallables/data); AeroMarket and MarketCalendar from deployed/base-mainnet.json"
+  },
+  "planBook": { "baseMainnet": null, "baseSepolia": null, "note_for_editors": "not deployed yet; add addresses here when they exist" }
+}

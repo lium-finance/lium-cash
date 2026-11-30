@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lium.cash design system</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400..600&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/inter@5.1.0/index.css" rel="stylesheet">
+<style>
+:root{
+  --font-display:'Instrument Serif', Georgia, serif;
+  --font-body:'Inter Variable', 'Inter', system-ui, sans-serif;
+  --font-mono:'Geist Mono', ui-monospace, monospace;
+
+  --ink:#0A0A0A; --graphite:#4A4A4A; --muted:#6B6B6B; --faint:#8F8F8F;
+  --line-strong:#B8B8B8; --line:#DADADA; --hairline:#E8E8E8;
+  --wash-top:#FFFFFF; --wash-bottom:#EDEDED; --surface:#FFFFFF; --surface-sunken:#F5F5F5;
+  --on-ink:#FFFFFF; --on-ink-muted:#C8C8C8;
+  --ink-grad-top:#2A2A2A; --ink-grad-bottom:#0A0A0A;
+  --danger:#C23B2E; --on-danger:#FFFFFF;
+  --focus-inner:#FFFFFF; --focus-outer:#0A0A0A;
+
+  --grad-ink:linear-gradient(180deg,var(--ink-grad-top) 0%,var(--ink-grad-bottom) 100%);
+  --grad-page:linear-gradient(180deg,var(--wash-top) 0%,var(--wash-bottom) 100%);
+  --grad-card:linear-gradient(180deg,#FFFFFF 0%,#F7F7F7 100%);
+  --grad-disc:linear-gradient(145deg,#3A3A3A 0%,#000000 100%);
+
+  --r-pill:999px; --r-input:12px; --r-card:16px; --r-sheet:24px;
+  --s1:4px; --s2:8px; --s3:12px; --s4:16px; --s5:20px; --s6:24px; --s8:32px; --s10:40px; --s14:56px; --s20:80px;
+  --t12:12px; --t13:13px; --t15:15px; --t17:17px; --t20:20px; --t28:28px; --t40:40px; --t56:56px; --t64:64px;
+  --press:150ms; --ease:cubic-bezier(.2,0,.2,1);
+}
+:root[data-theme="dark"]{
+  --ink:#F5F5F5; --graphite:#C8C8C8; --muted:#A3A3A3; --faint:#8F8F8F;
+  --line-strong:#5A5A5A; --line:#3A3A3A; --hairline:#262626;
+  --wash-top:#141414; --wash-bottom:#0A0A0A; --surface:#161616; --surface-sunken:#1C1C1C;
+  --on-ink:#0A0A0A; --on-ink-muted:#4A4A4A;
+  --ink-grad-top:#FFFFFF; --ink-grad-bottom:#E2E2E2;
+  --danger:#E0574A; --on-danger:#0A0A0A;
+  --focus-inner:#0A0A0A; --focus-outer:#F5F5F5;
+  --grad-card:linear-gradient(180deg,#1A1A1A 0%,#141414 100%);
+}
+*{box-sizing:border-box}
+html{background:var(--wash-bottom)}
+body{margin:0;background:var(--grad-page);color:var(--ink);font:400 var(--t15)/1.55 var(--font-body);-webkit-font-smoothing:antialiased}
+::selection{background:#0A0A0A;color:#FFFFFF}
+:focus-visible{outline:none;box-shadow:0 0 0 2px var(--focus-inner),0 0 0 4px var(--focus-outer)}
+.wrap{max-width:1200px;margin:0 auto;padding:0 var(--s6)}
+.num{font-family:var(--font-mono);font-weight:500;font-variant-numeric:tabular-nums}
+.label{font:600 var(--t12)/1 var(--font-mono);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.display{font-family:var(--font-display);font-weight:400;letter-spacing:-.01em;line-height:1.02}
+.display em{font-style:italic;color:inherit;opacity:.72}
+h2.section{font-family:var(--font-display);font-weight:400;font-size:var(--t40);margin:0 0 var(--s2);letter-spacing:-.01em}
+.section-sub{color:var(--graphite);margin:0 0 var(--s8);max-width:60ch}
+section{padding:var(--s20) 0 0}
+
+/* header + hero (always ink) */
+.topbar{background:var(--grad-ink);color:var(--on-ink)}
+.topbar .wrap{display:flex;align-items:center;justify-content:space-between;height:72px}
+.brand{display:flex;align-items:center;gap:var(--s3);font:400 28px/1 var(--font-display);color:var(--on-ink)}
+.brand svg{width:28px;height:28px}
+.hero{background:var(--grad-ink);color:var(--on-ink);padding:var(--s14) 0 var(--s20)}
+.hero .wrap{display:grid;grid-template-columns:1.2fr 1fr;gap:var(--s14);align-items:end}
+.hero h1{font-size:var(--t64);margin:0 0 var(--s6)}
+.hero p{color:var(--on-ink-muted);font-size:var(--t17);max-width:46ch;margin:0 0 var(--s8)}
+.hero .meta{font-family:var(--font-mono);font-size:var(--t13);color:var(--on-ink-muted)}
+
+/* buttons */
+.btn{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;padding:0 var(--s6);border-radius:var(--r-pill);font:600 var(--t15)/1 var(--font-body);border:1px solid transparent;cursor:pointer;transition:transform var(--press) var(--ease),background var(--press) var(--ease)}
+.btn:active{transform:scale(.985)}
+.btn-primary{background:var(--grad-ink);color:var(--on-ink)}
+.btn-primary:hover{background:linear-gradient(180deg,#3A3A3A 0%,#1A1A1A 100%)}
+:root[data-theme="dark"] .btn-primary:hover{background:linear-gradient(180deg,#FFFFFF 0%,#D0D0D0 100%)}
+.btn-inverse{background:#FFFFFF;color:#0A0A0A}
+.btn-outline{background:transparent;color:var(--ink);border-color:var(--ink)}
+.btn-outline-light{background:transparent;color:#FFFFFF;border-color:rgba(255,255,255,.55)}
+.btn-danger{background:var(--danger);color:var(--on-danger)}
+.btn-danger-outline{background:transparent;color:var(--danger);border-color:var(--danger)}
+.btn[disabled]{background:var(--hairline);color:var(--faint);cursor:not-allowed;border-color:transparent}
+.btn-block{width:100%}
+.btn small{display:block;font:500 var(--t12)/1.2 var(--font-mono);opacity:.8;margin-top:3px}
+.btn.stack{flex-direction:column;gap:0;min-height:56px}
+
+/* chips, segmented, input */
+.chips{display:flex;gap:var(--s2);flex-wrap:wrap}
+.chip{min-height:44px;min-width:64px;padding:0 var(--s4);border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface);font:500 var(--t15)/1 var(--font-mono);color:var(--ink);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--grad-ink);color:var(--on-ink);border-color:transparent}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:var(--s1);padding:var(--s1);border:1px solid var(--line);border-radius:var(--r-card);background:var(--surface)}
+.seg label{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:56px;border-radius:12px;cursor:pointer;font:500 var(--t15)/1.2 var(--font-body);color:var(--graphite)}
+.seg label small{font:400 var(--t13)/1.2 var(--font-mono);color:var(--muted);margin-top:2px}
+.seg input{position:absolute;opacity:0;pointer-events:none}
+.seg input:checked+label{background:var(--grad-ink);color:var(--on-ink)}
+.seg input:checked+label small{color:var(--on-ink-muted)}
+.field{display:flex;flex-direction:column;gap:var(--s2)}
+.field label{font:500 var(--t13)/1 var(--font-body);color:var(--graphite)}
+.field input{height:48px;border-radius:var(--r-input);border:1px solid var(--line-strong);background:var(--surface);color:var(--ink);padding:0 var(--s4);font:500 var(--t17)/1 var(--font-mono)}
+.field .help{font-size:var(--t13);color:var(--graphite)}
+.field.error input{border-color:var(--danger)}
+.field.error .help{color:var(--danger)}
+
+/* cards & notices */
+.card{background:var(--grad-card);border:1px solid var(--hairline);border-radius:var(--r-card);padding:var(--s5)}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s4);padding:var(--s2) 0}
+.row + .row{border-top:1px solid var(--hairline)}
+.row .k{color:var(--graphite)}
+.row.total .k{color:var(--ink);font-weight:600}
+.notice{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);border-radius:var(--r-input);padding:var(--s4) var(--s5);font-size:var(--t15)}
+.notice.pending{background:var(--surface);border:1px solid var(--line)}
+.notice.success{background:var(--grad-ink);color:var(--on-ink)}
+.notice.error{background:var(--surface);border:1px solid var(--danger);color:var(--danger)}
+.notice.closed{background:var(--surface-sunken);border:1px solid var(--line);color:var(--ink)}
+.spinner{width:16px;height:16px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--ink);display:inline-block;vertical-align:-3px;margin-right:var(--s2)}
+
+/* swatches */
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:var(--s4)}
+.sw{border-radius:var(--r-card);overflow:hidden;border:1px solid var(--hairline);background:var(--surface)}
+.sw .chipc{height:72px}
+.sw div.t{padding:var(--s3) var(--s4);font-size:var(--t13)}
+.sw .t b{display:block;font-weight:600}
+.sw .t span{font-family:var(--font-mono);color:var(--graphite)}
+
+/* type specimen */
+.spec{display:grid;grid-template-columns:180px 1fr;gap:var(--s4) var(--s8);align-items:baseline}
+.spec .label{padding-top:6px}
+
+/* logo disc */
+.disc{width:44px;height:44px;border-radius:50%;background:var(--grad-disc);display:grid;place-items:center;flex-shrink:0}
+.disc img{width:20px;height:20px;filter:invert(1) brightness(.92)}
+.disc.lg{width:64px;height:64px}.disc.lg img{width:30px;height:30px}
+
+/* phone frames */
+.phones{display:grid;grid-template-columns:repeat(3,390px);gap:var(--s8);justify-content:center}
+.phone{width:390px;border-radius:40px;border:1px solid var(--line);background:var(--grad-page);overflow:hidden;box-shadow:0 24px 48px -24px rgba(0,0,0,.28)}
+.pin{padding:var(--s5) var(--s4) var(--s6)}
+.ptop{display:flex;justify-content:space-between;align-items:center;margin-bottom:var(--s6)}
+.pbrand{font:400 24px/1 var(--font-display);display:flex;align-items:center;gap:var(--s2)}
+.pbrand svg{width:22px;height:22px}
+.wallet{display:flex;align-items:center;gap:var(--s2);min-height:40px;padding:0 var(--s4);border-radius:var(--r-pill);border:1px solid var(--line);background:var(--surface);font:500 var(--t13)/1 var(--font-mono)}
+.stock{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--hairline);min-height:68px}
+.stock .n{flex:1}
+.stock .n b{display:block;font-weight:600;font-size:var(--t17)}
+.stock .n span{font:400 var(--t13)/1.3 var(--font-mono);color:var(--muted)}
+.stock .d{text-align:right}
+.stock .d b{display:block;font:500 var(--t15)/1.2 var(--font-mono)}
+.stock .d span{font-size:var(--t13);color:var(--muted)}
+.stock.full .d b{color:var(--muted)}
+.stock .chev{color:var(--faint);width:12px}
+.sched{display:flex;justify-content:space-between;padding:var(--s3) 0;border-top:1px solid var(--hairline);font-size:var(--t15)}
+.sched .dot{display:inline-block;width:8px;height:8px;border-radius:50%;border:1.5px solid var(--faint);margin-right:var(--s3);vertical-align:1px}
+.sched.next .dot{background:var(--ink);border-color:var(--ink)}
+.sched.next{font-weight:600}
+.legal{font-size:var(--t13);color:var(--graphite);line-height:1.5}
+.toggle{min-height:44px;padding:0 var(--s4);border-radius:var(--r-pill);border:1px solid rgba(255,255,255,.45);background:transparent;color:#FFFFFF;font:500 var(--t13)/1 var(--font-mono);cursor:pointer}
+footer{margin-top:var(--s20);background:#0A0A0A;color:#C8C8C8;padding:var(--s14) 0}
+footer .wrap{display:flex;justify-content:space-between;gap:var(--s8);flex-wrap:wrap}
+footer p{max-width:62ch;margin:0;font-size:var(--t13);line-height:1.6}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--s8)}
+.stack{display:flex;flex-direction:column;gap:var(--s3)}
+
+@media (max-width:1280px){.phones{grid-template-columns:repeat(2,390px)}}
+@media (max-width:860px){
+  .hero .wrap,.grid2{grid-template-columns:1fr}
+  .phones{grid-template-columns:390px}
+  .hero h1{font-size:var(--t40)}
+  .spec{grid-template-columns:1fr}
+}
+@media (max-width:430px){.phone{width:100%}.phones{grid-template-columns:1fr}.wrap{padding:0 var(--s4)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="mark" viewBox="0 0 32 32"><circle cx="16" cy="16" r="16" fill="currentColor"/><path d="M16 5c.9 6.1 4.9 10.1 11 11-6.1.9-10.1 4.9-11 11-.9-6.1-4.9-10.1-11-11 6.1-.9 10.1-4.9 11-11z" fill="var(--mark-fg,#0A0A0A)"/></symbol></svg>
+
+<div class="topbar"><div class="wrap">
+  <div class="brand" style="--mark-fg:#0A0A0A"><svg style="color:#fff"><use href="#mark"/></svg>lium.cash</div>
+  <button class="toggle" id="themeBtn" aria-pressed="false">Dark preview</button>
+</div></div>
+
+<header class="hero"><div class="wrap">
+  <div>
+    <h1 class="display">Buy it today.<br><em>Pay in 3 or 6.</em></h1>
+    <p>Put some down in USDC. LIUM buys the whole position at today's price and holds it for you while you pay the rest monthly. Stop paying and LIUM takes stock worth what you still owe; you keep the rest.</p>
+    <div style="display:flex;gap:var(--s3);flex-wrap:wrap"><a class="btn btn-inverse" href="#screens">Pick a stock</a><a class="btn btn-outline-light" href="#system">See the system</a></div>
+  </div>
+  <div class="meta">lium.cash design system · DESIGN.md preview · Instrument Serif · Inter · Geist Mono · gallery monochrome</div>
+</div></header>
+
+<main class="wrap" id="system">
+
+<section>
+  <h2 class="section">Type</h2>
+  <p class="section-sub">Instrument Serif carries headlines and single big money figures. Inter carries reading. Geist Mono carries every figure that sits in a row or column, and the small labels.</p>
+  <div class="spec">
+    <div class="label">Display 64 · serif</div><div class="display" style="font-size:var(--t64)">You own <em>6.5994 NVDAc</em></div>
+    <div class="label">Money 64 · serif</div><div class="display" style="font-size:var(--t64)">$1,000</div>
+    <div class="label">Heading 40 · serif</div><div class="display" style="font-size:var(--t40)">Walk away from this plan?</div>
+    <div class="label">Title 20 · Inter 600</div><div style="font:600 var(--t20)/1.3 var(--font-body)">Your plans</div>
+    <div class="label">Body 15 · Inter 400</div><div style="max-width:60ch">Pay off early any time. You pay this month's interest, nothing after. If you stop paying, LIUM takes stock worth what you still owe at today's price and you keep the rest.</div>
+    <div class="label">Legal 13 · Inter 400</div><div class="legal" style="max-width:62ch">Borrowing money costs money. Plans at 12% APR. Stock tokens are issued by Coinbase and may carry no shareholder rights. Not for US persons or UK residents.</div>
+    <div class="label">Figures · Geist Mono 500</div><div class="num" style="font-size:var(--t20)">$350.00 · $112.11 · $1,022.62 · 12% APR · 27 Dec 2026</div>
+    <div class="label">Label 12 · mono caps</div><div class="label" style="color:var(--graphite)">Left to pay</div>
+  </div>
+</section>
+
+<section>
+  <h2 class="section">Colour</h2>
+  <p class="section-sub">No accent. Black is the action colour, gradients give it depth, and red appears only when money is at risk: walk-away and errors.</p>
+  <div class="swatches">
+    <div class="sw"><div class="chipc" style="background:#0A0A0A"></div><div class="t"><b>Ink</b><span>#0A0A0A · 19.8:1</span></div></div>
+    <div class="sw"><div class="chipc" style="background:linear-gradient(180deg,#2A2A2A,#0A0A0A)"></div><div class="t"><b>Ink gradient</b><span>#2A2A2A → #0A0A0A</span></div></div>
+    <div class="sw"><div class="chipc" style="background:#4A4A4A"></div><div class="t"><b>Graphite</b><span>#4A4A4A · 7.6:1 on #EDEDED</span></div></div>
+    <div class="sw"><div class="chipc" style="background:#6B6B6B"></div><div class="t"><b>Muted</b><span>#6B6B6B · 5.3:1 on white</span></div></div>
+    <div class="sw"><div class="chipc" style="background:#DADADA"></div><div class="t"><b>Line</b><span>#DADADA</span></div></div>
+    <div class="sw"><div class="chipc" style="background:#E8E8E8"></div><div class="t"><b>Hairline</b><span>#E8E8E8</span></div></div>
+    <div class="sw"><div class="chipc" style="background:linear-gradient(180deg,#FFFFFF,#EDEDED)"></div><div class="t"><b>Page wash</b><span>#FFFFFF → #EDEDED</span></div></div>
+    <div class="sw"><div class="chipc" style="background:#C23B2E"></div><div class="t"><b>Danger</b><span>#C23B2E · 5.3:1</span></div></div>
+  </div>
+</section>
+
+<section>
+  <h2 class="section">Controls and notices</h2>
+  <p class="section-sub">Every tap target is at least 44px. Pills for actions and chips, 12px for inputs and notices, 16px for cards, 24px for the top of sheets.</p>
+  <div class="grid2">
+    <div class="stack">
+      <button class="btn btn-primary">Pay $350 USDC</button>
+      <div style="display:flex;gap:var(--s3);flex-wrap:wrap">
+        <button class="btn btn-outline stack">Pay off<small>$656.41 today</small></button>
+        <button class="btn btn-danger-outline stack">Walk away<small>about 2.29 NVDAc</small></button>
+      </div>
+      <button class="btn btn-danger">Walk away, get about 2.29 NVDAc</button>
+      <button class="btn" disabled>Full for now, try Apple</button>
+      <div class="chips" role="group" aria-label="Amount"><button class="chip" aria-pressed="false">$100</button><button class="chip" aria-pressed="false">$250</button><button class="chip" aria-pressed="false">$500</button><button class="chip" aria-pressed="true">$1,000</button></div>
+      <div class="field"><label for="amt">Or type an amount</label><input id="amt" value="$700"><span class="help">Up to $1,000 per plan during launch.</span></div>
+      <div class="field error"><label for="amt2">Amount</label><input id="amt2" value="$1,200"><span class="help">That's over the $1,000 launch limit.</span></div>
+    </div>
+    <div class="stack">
+      <div class="seg" role="radiogroup" aria-label="Plan length"><input type="radio" name="t" id="t3"><label for="t3">Pay in 3<small>40% down</small></label><input type="radio" name="t" id="t6" checked><label for="t6">Pay in 6<small>35% down</small></label></div>
+      <div class="notice pending" role="status"><span><span class="spinner"></span>Step 1 of 2: allow USDC in your wallet.</span></div>
+      <div class="notice success" role="status"><span>Plan started. 6.5994 NVDAc held for you.</span><span class="num" style="font-size:var(--t13)">View</span></div>
+      <div class="notice error" role="alert"><span>Price moved before you confirmed. Nothing was paid.</span><b style="color:var(--ink)">Try again</b></div>
+      <div class="notice closed"><span><span class="label" style="margin-right:var(--s3)">Market closed</span>Opens Mon 30 Nov, 01:00 UTC. Paying still works.</span></div>
+      <div class="card">
+        <div class="row"><span class="k">You pay today</span><span class="num" style="font-size:var(--t20)">$350.00</span></div>
+        <div class="row"><span class="k">Then 6 payments, every 30 days</span><span class="num">$112.11</span></div>
+        <div class="row"><span class="k">Interest at 12% APR</span><span class="num">$22.62</span></div>
+        <div class="row total"><span class="k">Total you pay</span><span class="num">$1,022.62</span></div>
+        <p class="legal" style="margin:var(--s3) 0 0">Borrowing money costs money. Last payment $112.07.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="screens">
+  <h2 class="section">Screens</h2>
+  <p class="section-sub">Pick a stock, set your plan, your plan. Phone width 390, drawn with the tokens above.</p>
+  <div class="phones">
+
+    <div class="phone" aria-label="Pick a stock"><div class="pin">
+      <div class="ptop"><div class="pbrand" style="--mark-fg:#FFFFFF"><svg style="color:var(--ink)"><use href="#mark"/></svg>lium.cash</div><div class="wallet"><span class="disc" style="width:18px;height:18px"></span>1,250.00 USDC</div></div>
+      <h1 class="display" style="font-size:44px;margin:0 0 var(--s3)">Buy it today.<br><em>Pay in 3 or 6.</em></h1>
+      <p style="margin:0 0 var(--s6);color:var(--graphite)">Put some down, we buy the whole position at today's price and hold it for you. Worst case, you lose what you've paid in.</p>
+      <div class="stock"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/nvidia.svg"></span><span class="n"><b>NVIDIA</b><span>NVDAc · $151.53</span></span><span class="d"><b>35% down</b><span>then 6 payments</span></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></div>
+      <div class="stock"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/apple.svg"></span><span class="n"><b>Apple</b><span>AAPLc · $355.08</span></span><span class="d"><b>25% down</b><span>then 6 payments</span></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></div>
+      <div class="stock full"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/tesla.svg"></span><span class="n"><b>Tesla</b><span>TSLAc · $381.83</span></span><span class="d"><b>Full for now</b><span>try another stock</span></span><svg class="chev" viewBox="0 0 8 14"></svg></div>
+      <div class="stock"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/google.svg"></span><span class="n"><b>Alphabet</b><span>GOOGLc · $274.35</span></span><span class="d"><b>25% down</b><span>then 6 payments</span></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></div>
+      <div class="stock"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/meta.svg"></span><span class="n"><b>Meta</b><span>METAc · $611.74</span></span><span class="d"><b>25% down</b><span>then 6 payments</span></span><svg class="chev" viewBox="0 0 8 14"><path d="M1 1l6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></div>
+    </div></div>
+
+    <div class="phone" aria-label="Set your plan"><div class="pin">
+      <div class="ptop"><div style="display:flex;align-items:center;gap:var(--s3)"><span class="disc"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/nvidia.svg"></span><div><b style="display:block">NVIDIA</b><span class="num" style="font-size:var(--t13);color:var(--muted)">NVDAc · $151.53</span></div></div><span class="label" style="color:var(--ink)">● Market open</span></div>
+      <div style="text-align:center;margin-bottom:var(--s5)"><div class="label">How much NVIDIA?</div><div class="display" style="font-size:var(--t64);margin:var(--s2) 0 var(--s1)">$1,000</div><div class="num" style="color:var(--muted);font-size:var(--t13)">about 6.5994 NVDAc at today's price</div></div>
+      <div class="chips" style="justify-content:center;margin-bottom:var(--s4)"><button class="chip" aria-pressed="false">$100</button><button class="chip" aria-pressed="false">$250</button><button class="chip" aria-pressed="false">$500</button><button class="chip" aria-pressed="true">$1,000</button></div>
+      <div class="seg" style="margin-bottom:var(--s4)" role="radiogroup" aria-label="Plan length"><input type="radio" name="p" id="p3"><label for="p3">Pay in 3<small>40% down</small></label><input type="radio" name="p" id="p6" checked><label for="p6">Pay in 6<small>35% down</small></label></div>
+      <div class="card" style="margin-bottom:var(--s4)">
+        <div class="row"><span class="k" style="color:var(--ink);font-weight:600">You pay today</span><span class="num" style="font-size:var(--t28)">$350.00</span></div>
+        <div class="row"><span class="k">Then 6 payments</span><span class="num">$112.11</span></div>
+        <div class="row"><span class="k">Interest, 12% APR</span><span class="num">$22.62</span></div>
+        <div class="row total"><span class="k">Total you pay</span><span class="num">$1,022.62</span></div>
+        <div class="row"><span class="k">First payment</span><span class="num">27 Dec 2026</span></div>
+      </div>
+      <p class="legal" style="margin:0 0 var(--s4)">Stop paying and LIUM takes stock worth what you still owe; you keep the rest. The most you can lose is what you've paid in. Borrowing money costs money.</p>
+      <button class="btn btn-primary btn-block">Pay $350 USDC</button>
+      <p class="legal" style="text-align:center;margin:var(--s3) 0 0">1 confirmation in your wallet. Network fee covered.</p>
+    </div></div>
+
+    <div class="phone" aria-label="Your plan"><div class="pin">
+      <div class="ptop" style="justify-content:center"><b style="font-size:var(--t17)">Your plan</b></div>
+      <div class="card" style="margin-bottom:var(--s6)">
+        <div style="display:flex;align-items:center;gap:var(--s4);margin-bottom:var(--s4)"><span class="disc lg"><img alt="" src="https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/nvidia.svg"></span><div><div class="label">Held for you</div><div class="display" style="font-size:var(--t40)">6.5994 NVDAc</div></div></div>
+        <div class="num" style="font-size:var(--t13);color:var(--muted);margin-bottom:var(--s4)">Worth $1,004.12 at 14:32 UTC · bought at $151.53</div>
+        <div style="display:flex;justify-content:space-between"><div><div class="label">You've paid</div><div class="num" style="font-size:var(--t20)">$350.00</div></div><div style="text-align:right"><div class="label">Left to pay</div><div class="num" style="font-size:var(--t20)">$672.62</div></div></div>
+      </div>
+      <div class="label" style="margin-bottom:var(--s2)">Schedule</div>
+      <div class="sched next"><span><span class="dot"></span>27 Dec 2026 · next</span><span class="num">$112.11</span></div>
+      <div class="sched"><span><span class="dot"></span>26 Jan 2027</span><span class="num">$112.11</span></div>
+      <div class="sched"><span><span class="dot"></span>25 Feb 2027</span><span class="num">$112.11</span></div>
+      <div class="sched"><span><span class="dot"></span>27 Mar 2027</span><span class="num">$112.11</span></div>
+      <div class="sched"><span><span class="dot"></span>26 Apr 2027</span><span class="num">$112.11</span></div>
+      <div class="sched" style="margin-bottom:var(--s5)"><span><span class="dot"></span>26 May 2027 · last</span><span class="num">$112.07</span></div>
+      <button class="btn btn-primary btn-block" style="margin-bottom:var(--s3)">Pay $112.11 now</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)"><button class="btn btn-outline stack">Pay off<small>$656.41 today</small></button><button class="btn btn-danger-outline stack">Walk away<small>about 2.29 NVDAc</small></button></div>
+    </div></div>
+
+  </div>
+</section>
+</main>
+
+<footer><div class="wrap">
+  <div><div style="font:400 28px/1 var(--font-display);color:#FFFFFF;margin-bottom:var(--s3)">lium.cash</div><p>Borrowing money costs money. Credit from LIUM Finance at 12% APR. If you stop paying, LIUM takes stock worth what you owe and you keep the rest; you can lose all you paid in. Stock tokens are issued by Coinbase and may carry no shareholder rights. Not for US persons or UK residents.</p></div>
+  <div class="num" style="font-size:var(--t13)">Preview generated 30 Nov 2026 · tokens = DESIGN.md</div>
+</div></footer>
+
+<script>
+(function(){
+  var b=document.getElementById('themeBtn'),r=document.documentElement;
+  b.addEventListener('click',function(){var d=r.getAttribute('data-theme')==='dark';if(d){r.removeAttribute('data-theme');b.textContent='Dark preview';b.setAttribute('aria-pressed','false')}else{r.setAttribute('data-theme','dark');b.textContent='Light preview';b.setAttribute('aria-pressed','true')}});
+  document.querySelectorAll('.chips').forEach(function(g){g.addEventListener('click',function(e){var t=e.target.closest('.chip');if(!t)return;g.querySelectorAll('.chip').forEach(function(c){c.setAttribute('aria-pressed','false')});t.setAttribute('aria-pressed','true')})});
+})();
+</script>
+</body>
+</html>
