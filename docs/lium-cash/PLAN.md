@@ -535,6 +535,7 @@ Docs at docs.lium.cash (F8): product, risks, fees, how settlement works, operati
 - External audit, Coinbase vesting, licence path: before raising caps or public marketing.
 - (Moved into scope by design review D10: opt-in email/Telegram reminders ship in this build.)
 - Base Verify onchain gating: Sepolia-only today (F3).
+- Pooled basket plans (one plan secured by several stocks): modelled 30 Nov 2026 in own/research/2026-11-30-baskets; the user decided after launch. Pooled MEGA5 at 25% down first, with the audit. A bundle of single-stock plans opened in one click needs no contract change.
 
 ## What already exists
 - src/StrikeBook.sol pay/payoff/settle/claim and maths (reused in place); src/AeroMarket.sol and the deployed mainnet AeroMarket (reused, immutable); src/MarketCalendar.sol (reused); OZ `EIP712`, `ECDSA`, `SignatureChecker` in lib/ (reused); `own/research/2026-11-27-lium-funded-bnpl/menu.py` (reused by the pricing job); web/scripts/gen.py and web/middleware.ts (reused, matcher narrowed).

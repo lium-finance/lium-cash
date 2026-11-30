@@ -8,7 +8,7 @@ import {IMarketCalendar} from "./interfaces/IMarketCalendar.sol";
 /// @title MarketCalendar
 /// @notice Scheduled US equity market closures (exchange holidays and early closes), for contracts that must not
 ///         price a stock token while its Chainlink feed is frozen but still younger than its 25-hour limit.
-///         Weekends are not listed here; StrikeBook covers them with its own fixed window.
+///         Weekends are not listed here; PlanBook covers them with its own fixed window.
 /// @dev The owner (the admin Safe) lists closures [start, end) in UTC. Rules that bound what a wrong or hostile
 ///      owner can do:
 ///      - every closure starts at least NOTICE after the transaction that lists it, so users see it coming;

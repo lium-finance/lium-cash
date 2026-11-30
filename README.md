@@ -6,11 +6,15 @@ Buy now, pay later for stock tokens, funded by autocallable-style notes.
 - **Buyer:** pays a down payment, and the whole position is bought and locked at once. Pays level monthly instalments and gets the stock when the balance reaches zero. Can walk away at any time and keep any units above what is owed.
 - Nothing is ever sold on price: a default or walk-away splits the locked units at the Chainlink price, noteholder first.
 
-Contract: [`src/StrikeBook.sol`](src/StrikeBook.sol). Test venue for Base Sepolia (no stock tokens or equity feeds exist there): [`src/testnet/`](src/testnet).
+## PlanBook (lium.cash, in development)
+
+[`src/PlanBook.sol`](src/PlanBook.sol) replaces StrikeBook for lium.cash, where LIUM is the only funder. A buyer opens a plan with a quote signed by LIUM's quote signer (EIP-712); the funder (LIUM's treasury Safe) puts up the principal through its USDC allowance. Offers are gone. The owner sets an envelope every quote must fit (periods, a 30-day period, grace, rate, fee), and each stock has a cap that counts open principal plus the stock the funder already holds. Rates are in parts per billion per period (12% a year over 30 days is 9,863,014). Settlement waits while Coinbase's oracle registry reports a corporate-action pause; settling without a price needs the feed silent for 7 days (30 during a pause). Design and decisions: [`docs/lium-cash/PLAN.md`](docs/lium-cash/PLAN.md). Not deployed yet.
+
+The sections below describe StrikeBook, the two-sided first build. Its source and deploy scripts are at commit `30cd798` (`src/StrikeBook.sol`, `script/Deploy*.s.sol`); its deployments below are still live. Test venue for Base Sepolia (no stock tokens or equity feeds exist there): [`src/testnet/`](src/testnet).
 
 ## Base Sepolia demo (deployed 26 Nov 2026, chain 84532)
 
-Version 2 (deployed 26 Nov 2026, block 63,953,649) matches the current code: StrikeBook with MarketCalendar holding the same 22 NYSE closures as mainnet. Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
+Version 2 (deployed 26 Nov 2026, block 63,953,649) matches StrikeBook at commit `30cd798`: StrikeBook with MarketCalendar holding the same 22 NYSE closures as mainnet. Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
 
 | Contract | Address |
 |---|---|
@@ -29,7 +33,7 @@ Demo settings: 2-minute minimum period and 1-minute minimum grace, so a default 
 ## Run
 
 ```bash
-forge test                              # 51 unit and fuzz tests, 3 invariants
+forge test                              # PlanBook: 78 unit and fuzz tests, 6 invariants
 bash script/post-prices.sh              # refresh the Sepolia test feeds from mainnet
 bash script/demo.sh                     # four plans, four endings (needs a fresh deployment for plan ids 1-4)
 ```
@@ -41,10 +45,10 @@ Keys live in `.env` and `keys/` (gitignored, test keys only).
 [`src/AeroMarket.sol`](src/AeroMarket.sol) buys Coinbase stock tokens through the Aero Slipstream USDC pools (tick spacing 10, USDC is token0 in all 12 checked on 26 Nov 2026). No admin; routes are fixed at deployment and must be the factory's canonical pool with at least 301 stored observations. Before every buy it refuses a Coinbase corporate-action pause, paused transfers, a pool that already moved in this second, and a spot more than 50 ticks (about 0.5%) dearer than the 5-minute TWAP. StrikeBook's Chainlink band (0.5% on mainnet) sets the minimum units on top. Checks and window come from LIUM Own's fork-tested PriceGuard.
 
 ```bash
-FORK_TESTS=true forge test --match-path "test/fork/*"   # 11 tests on a Base mainnet fork (block 62,602,036, Thanksgiving 2026)
+FORK_TESTS=true forge test --match-path "test/fork/*"   # 14 tests on a Base mainnet fork (block 62,602,036, Thanksgiving 2026)
 ```
 
-The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run StrikeBook end to end on real pools and B20 transfers.
+The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run PlanBook end to end on real pools and B20 transfers: a quote-signed open, payments, a payoff, a walk-away, a default settle, the per-stock cap, the corporate-action block and a real USDC permit.
 
 ## Market holidays: MarketCalendar
 
@@ -56,7 +60,7 @@ Chainlink's Coinbase equity feeds freeze on US exchange holidays but stay younge
 
 ## Base mainnet: test deployment (26 Nov 2026, block 62,622,738)
 
-A capped test instance with real USDC and real Coinbase stock tokens, deployed by `script/DeployMainnetTest.s.sol` from a fresh test key that is still the owner. Unaudited. All three contracts are Sourcify-verified; addresses in [`deployed/base-mainnet.json`](deployed/base-mainnet.json).
+A capped test instance with real USDC and real Coinbase stock tokens, deployed by `script/DeployMainnetTest.s.sol` (now only in git history) from a fresh test key that is still the owner. Unaudited. All three contracts are Sourcify-verified; addresses in [`deployed/base-mainnet.json`](deployed/base-mainnet.json).
 
 | Contract | Address |
 |---|---|

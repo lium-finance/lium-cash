@@ -3,8 +3,9 @@ pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {AeroMarket} from "../../src/AeroMarket.sol";
-import {StrikeBook} from "../../src/StrikeBook.sol";
+import {PlanBook} from "../../src/PlanBook.sol";
 import {MarketCalendar} from "../../src/MarketCalendar.sol";
 import {ISlipstreamPool, ISlipstreamRouter, IOracleRegistry} from "../../src/interfaces/IAero.sol";
 import {IAggregatorV3} from "../../src/interfaces/IAggregatorV3.sol";
@@ -60,7 +61,9 @@ contract AeroMarketForkTest is Test {
         address[] memory s = new address[](1);
         s[0] = NVDA;
         int24[] memory ts = _spacings(1, 1); // the tick-spacing-1 NVDA pool keeps one observation
-        vm.expectRevert(abi.encodeWithSelector(AeroMarket.LowCardinality.selector, 0x14251C616cC0Dbba04436c3fBEd901779EFeCB8f, 1));
+        vm.expectRevert(
+            abi.encodeWithSelector(AeroMarket.LowCardinality.selector, 0x14251C616cC0Dbba04436c3fBEd901779EFeCB8f, 1)
+        );
         new AeroMarket(USDC, ROUTER, ORACLE_REGISTRY, s, ts);
     }
 
@@ -140,62 +143,200 @@ contract AeroMarketForkTest is Test {
         market.buy(NVDA, 1e6, 0, address(this));
     }
 
-    // ---------------------------------------------------------------- StrikeBook on real pools
+    // ---------------------------------------------------------------- PlanBook on real pools
 
-    function test_strikeBook_endToEnd() public forked {
-        address owner = makeAddr("safe");
-        StrikeBook book = new StrikeBook(USDC, SEQUENCER, address(0), owner, 60, 0);
+    uint256 internal constant SIGNER_KEY = 0xA11CE;
+
+    function _planBook(address owner, address calendar, address funder) internal returns (PlanBook book) {
+        PlanBook.Terms memory t = PlanBook.Terms({
+            minPeriods: 1,
+            maxPeriods: 6,
+            minPeriod: 30 days,
+            maxPeriod: 30 days,
+            minGrace: 3 days,
+            maxGrace: 7 days,
+            minRatePpb: 5_000_000,
+            maxRatePpb: 20_000_000,
+            maxFeeBps: 200
+        });
+        book = new PlanBook(USDC, SEQUENCER, calendar, ORACLE_REGISTRY, owner, vm.addr(SIGNER_KEY), funder, t);
+    }
+
+    /// @dev The launch quote: $1,000 of NVIDIA, 35% down, Pay in 3 at 12% a year.
+    function _launchQuote(address buyer, uint256 nonce) internal view returns (PlanBook.Quote memory) {
+        return PlanBook.Quote({
+            buyer: buyer,
+            stock: NVDA,
+            principal: 650e6,
+            downBps: 3500,
+            ratePpb: 9_863_014,
+            feeBps: 0,
+            periods: 3,
+            period: 30 days,
+            grace: 3 days,
+            expiry: uint64(block.timestamp + 120),
+            nonce: nonce
+        });
+    }
+
+    function _signed(PlanBook book, PlanBook.Quote memory q) internal view returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_KEY, book.hashQuote(q));
+        return abi.encodePacked(r, s, v);
+    }
+
+    address internal safeOwner = makeAddr("safe");
+    address internal treasury = makeAddr("treasury");
+    address internal planBuyer = makeAddr("buyer");
+
+    /// @dev A PlanBook funded by `treasury` with NVDA listed, and the buyer's approval in place.
+    function _fundedBook(address calendar, uint128 maxOpen) internal returns (PlanBook book) {
+        book = _planBook(safeOwner, calendar, treasury);
         _freshFeed(NVDA_FEED);
-        vm.prank(owner);
-        book.setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 3500, 100, 10_000e6);
-
-        address noteholder = makeAddr("noteholder");
-        address buyer = makeAddr("buyer");
-        _usdc(noteholder, 10_000e6);
-        _usdc(buyer, 10_000e6);
-        vm.prank(noteholder);
+        vm.prank(safeOwner);
+        book.setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 2500, 100, 1_000e6, maxOpen);
+        _usdc(treasury, 10_000e6);
+        _usdc(planBuyer, 10_000e6);
+        vm.prank(treasury);
+        IERC20(USDC).approve(address(book), 10_000e6); // the treasury's allowance is the launch limit
+        vm.prank(planBuyer);
         IERC20(USDC).approve(address(book), type(uint256).max);
-        vm.prank(buyer);
-        IERC20(USDC).approve(address(book), type(uint256).max);
+    }
 
-        vm.startPrank(noteholder);
-        uint256 o1 = book.createOffer(NVDA, 650e6, 3500, 100, 3, 30 days, 5 days);
-        uint256 o2 = book.createOffer(NVDA, 650e6, 3500, 100, 3, 30 days, 5 days);
-        vm.stopPrank();
+    /// @dev Open the launch quote for the buyer in a fresh second, with the feed dated now.
+    function _openLaunch(PlanBook book, uint256 nonce) internal returns (uint256) {
+        _nextSecond();
+        _freeSecond(NVDA_POOL);
+        _freshFeed(NVDA_FEED);
+        PlanBook.Quote memory q = _launchQuote(planBuyer, nonce);
+        bytes memory sig = _signed(book, q);
+        vm.prank(planBuyer);
+        return book.openPlan(q, sig, 350e6, 0);
+    }
+
+    function test_planBook_endToEnd() public forked {
+        PlanBook book = _fundedBook(address(0), 1_300e6);
 
         // Plan 1: paid in full, the buyer receives real NVDAc.
-        _freeSecond(NVDA_POOL);
         uint256 fair = _fairUnits(NVDA_FEED, 1000e6);
-        vm.prank(buyer);
-        uint256 p1 = book.openPlan(o1, 350e6, 0);
+        uint256 p1 = _openLaunch(book, 1);
         uint256 units1 = book.getPlan(p1).units;
         assertGe(units1, fair * 99 / 100, "never fewer units than the 1% band allows");
-        // On this block the pool was about 1.2% cheaper than the (holiday-frozen) feed, so more units came back.
+        assertEq(book.openPrincipal(NVDA), 650e6);
         for (uint256 i; i < 3; ++i) {
-            vm.prank(buyer);
+            vm.prank(planBuyer);
             book.pay(p1);
         }
-        vm.prank(buyer);
-        book.claim(NVDA, buyer);
-        assertEq(IERC20(NVDA).balanceOf(buyer), units1, "buyer holds the stock");
+        vm.prank(makeAddr("keeper"));
+        book.claimFor(planBuyer, NVDA);
+        assertEq(IERC20(NVDA).balanceOf(planBuyer), units1, "buyer holds the stock");
+        assertEq(book.openPrincipal(NVDA), 0);
 
         // Plan 2: the buyer walks away at once; units split at the Chainlink price.
-        _nextSecond();
-        _freshFeed(NVDA_FEED);
-        vm.prank(buyer);
-        uint256 p2 = book.openPlan(o2, 350e6, 0);
+        uint256 p2 = _openLaunch(book, 2);
         uint256 units2 = book.getPlan(p2).units;
-        vm.prank(buyer);
+        vm.prank(planBuyer);
         book.settle(p2);
-        uint256 toNote = book.claimable(noteholder, NVDA);
-        uint256 toBuyer = book.claimable(buyer, NVDA);
-        assertEq(toNote + toBuyer, units2);
+        uint256 toFunder = book.claimable(treasury, NVDA);
+        assertEq(toFunder + book.claimable(planBuyer, NVDA), units2);
         (, int256 answer,,,) = IAggregatorV3(NVDA_FEED).latestRoundData();
-        assertApproxEqAbs(toNote * uint256(answer) / 1e10, 656.5e6, 0.01e6, "note gets 650 + 1% in stock");
-        vm.prank(noteholder);
-        book.claim(NVDA, noteholder);
-        assertEq(IERC20(NVDA).balanceOf(noteholder), toNote, "noteholder holds the stock");
-        assertEq(IERC20(NVDA).balanceOf(address(book)), toBuyer, "book holds only the buyer's unclaimed units");
+        assertApproxEqAbs(toFunder * uint256(answer) / 1e10, 656.41e6, 0.01e6, "funder gets 650 + one period in stock");
+
+        // Plan 3: the treasury's NVDAc counts against the 1,300 cap, so a third 650 plan is refused.
+        vm.expectPartialRevert(PlanBook.CapExceeded.selector);
+        this.openLaunchExternal(book, 3);
+
+        vm.startPrank(makeAddr("keeper"));
+        book.claimFor(treasury, NVDA);
+        book.claimFor(treasury, USDC);
+        vm.stopPrank();
+        assertEq(IERC20(NVDA).balanceOf(treasury), toFunder, "treasury holds the stock");
+        assertEq(IERC20(NVDA).balanceOf(address(book)), units2 - toFunder, "book holds only the buyer's units");
+        assertGt(IERC20(USDC).balanceOf(treasury), 10_000e6 - 1_300e6, "repayments swept to the treasury");
+    }
+
+    /// @dev External so a test can expect its revert.
+    function openLaunchExternal(PlanBook book, uint256 nonce) external returns (uint256) {
+        return _openLaunch(book, nonce);
+    }
+
+    function test_planBook_payoffAndDefaultSettle() public forked {
+        PlanBook book = _fundedBook(address(0), 10_000e6);
+
+        // Pay off after one payment: the buyer gets every unit.
+        uint256 p1 = _openLaunch(book, 1);
+        uint256 units1 = book.getPlan(p1).units;
+        vm.startPrank(planBuyer);
+        book.pay(p1);
+        book.payoff(p1);
+        vm.stopPrank();
+        assertEq(book.claimable(planBuyer, NVDA), units1, "paid off: all units to the buyer");
+
+        // Default: nothing paid; after the due date and 3 days' grace anyone settles at the Chainlink price.
+        uint256 p2 = _openLaunch(book, 2);
+        uint256 units2 = book.getPlan(p2).units;
+        vm.warp(book.defaultAt(p2) + 1); // a Tuesday, 33 days on
+        _freshFeed(NVDA_FEED);
+        vm.prank(makeAddr("keeper"));
+        book.settle(p2);
+        uint256 toFunder = book.claimable(treasury, NVDA);
+        assertEq(toFunder + book.claimable(planBuyer, NVDA) - units1, units2, "units conserved");
+        (, int256 answer,,,) = IAggregatorV3(NVDA_FEED).latestRoundData();
+        assertApproxEqAbs(toFunder * uint256(answer) / 1e10, 656.41e6, 0.01e6, "funder gets 650 + one period in stock");
+        assertEq(book.openPrincipal(NVDA), 0);
+    }
+
+    /// @dev Real USDC on Base (FiatToken) accepts the EIP-2612 permit PlanBook applies, so the buyer never approves.
+    function test_planBook_openWithRealUsdcPermit() public forked {
+        PlanBook book = _fundedBook(address(0), 10_000e6);
+        (address pb, uint256 key) = makeAddrAndKey("permit buyer");
+        _usdc(pb, 1_000e6);
+        _nextSecond();
+        _freeSecond(NVDA_POOL);
+        _freshFeed(NVDA_FEED);
+        PlanBook.Quote memory q = _launchQuote(pb, 1);
+        bytes memory sig = _signed(book, q);
+        PlanBook.Permit memory pm = _realPermit(key, pb, address(book), 350e6);
+        vm.prank(pb);
+        uint256 p = book.openPlanWithPermit(q, sig, 350e6, 0, pm);
+        assertEq(book.getPlan(p).owner, pb);
+        assertEq(IERC20(USDC).balanceOf(pb), 650e6, "paid the down payment without an approve");
+        assertEq(IERC20(USDC).allowance(pb, address(book)), 0);
+    }
+
+    function _realPermit(uint256 key, address owner, address spender, uint256 value)
+        internal
+        view
+        returns (PlanBook.Permit memory pm)
+    {
+        IERC20Permit token = IERC20Permit(USDC);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                owner,
+                spender,
+                value,
+                token.nonces(owner),
+                deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(key, keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), structHash)));
+        pm = PlanBook.Permit({value: value, deadline: deadline, v: v, r: r, s: s});
+    }
+
+    function test_planBook_corporateActionBlocksWalkAway() public forked {
+        PlanBook book = _fundedBook(address(0), 10_000e6);
+        uint256 p = _openLaunch(book, 1);
+        vm.mockCall(
+            ORACLE_REGISTRY, abi.encodeCall(IOracleRegistry.getOracleParams, (NVDA)), abi.encode(uint256(1e18), true)
+        );
+        vm.prank(planBuyer);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.CorporateActionPause.selector, NVDA));
+        book.settle(p);
+        vm.prank(planBuyer);
+        book.pay(p); // paying needs no price
+        assertEq(book.getPlan(p).paid, 1);
     }
 
     // ---------------------------------------------------------------- the holiday this block falls on
@@ -216,21 +357,18 @@ contract AeroMarketForkTest is Test {
         cal.addClosure(uint64(1795651200), uint64(1795651200 + 25 hours)); // Thu 26 Nov 00:00 to Fri 01:00 UTC
         vm.warp(pinned);
 
-        StrikeBook plain = new StrikeBook(USDC, SEQUENCER, address(0), safe, 60, 0);
-        StrikeBook guarded = new StrikeBook(USDC, SEQUENCER, address(cal), safe, 60, 0);
-        address noteholder = makeAddr("noteholder");
+        address funder = makeAddr("treasury");
         address buyer = makeAddr("buyer");
-        _usdc(noteholder, 2_000e6);
+        PlanBook plain = _planBook(safe, address(0), funder);
+        PlanBook guarded = _planBook(safe, address(cal), funder);
+        _usdc(funder, 2_000e6);
         _usdc(buyer, 2_000e6);
-        StrikeBook[2] memory books = [plain, guarded];
-        uint256[2] memory offers;
+        PlanBook[2] memory books = [plain, guarded];
         for (uint256 i; i < 2; ++i) {
             vm.prank(safe);
-            books[i].setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 3500, 100, 10_000e6);
-            vm.startPrank(noteholder);
+            books[i].setStock(NVDA, true, NVDA_FEED, address(market), 25 hours, 2500, 100, 1_000e6, 10_000e6);
+            vm.prank(funder);
             IERC20(USDC).approve(address(books[i]), type(uint256).max);
-            offers[i] = books[i].createOffer(NVDA, 650e6, 3500, 100, 3, 30 days, 5 days);
-            vm.stopPrank();
             vm.prank(buyer);
             IERC20(USDC).approve(address(books[i]), type(uint256).max);
         }
@@ -238,11 +376,14 @@ contract AeroMarketForkTest is Test {
         assertFalse(plain.marketClosed(pinned));
         assertTrue(guarded.marketClosed(pinned));
         _freeSecond(NVDA_POOL);
+        PlanBook.Quote memory q = _launchQuote(buyer, 1);
+        bytes memory sig = _signed(plain, q);
         vm.prank(buyer);
-        plain.openPlan(offers[0], 350e6, 0); // opens on the frozen holiday price
+        plain.openPlan(q, sig, 350e6, 0); // opens on the frozen holiday price
+        bytes memory sig2 = _signed(guarded, q);
         vm.prank(buyer);
-        vm.expectRevert(StrikeBook.MarketClosed.selector);
-        guarded.openPlan(offers[1], 350e6, 0);
+        vm.expectRevert(PlanBook.MarketClosed.selector);
+        guarded.openPlan(q, sig2, 350e6, 0);
     }
 
     // ---------------------------------------------------------------- helpers
@@ -269,7 +410,9 @@ contract AeroMarketForkTest is Test {
 
     function _spacings(uint256 n, int24 ts) internal pure returns (int24[] memory a) {
         a = new int24[](n);
-        for (uint256 i; i < n; ++i) a[i] = ts;
+        for (uint256 i; i < n; ++i) {
+            a[i] = ts;
+        }
     }
 
     function _usdc(address who, uint256 amount) internal {
@@ -306,18 +449,19 @@ contract AeroMarketForkTest is Test {
         _usdc(trader, usdcIn);
         vm.startPrank(trader);
         IERC20(USDC).approve(ROUTER, usdcIn);
-        ISlipstreamRouter(ROUTER).exactInputSingle(
-            ISlipstreamRouter.ExactInputSingleParams({
-                tokenIn: USDC,
-                tokenOut: NVDA,
-                tickSpacing: 10,
-                recipient: trader,
-                deadline: block.timestamp,
-                amountIn: usdcIn,
-                amountOutMinimum: 0,
-                sqrtPriceLimitX96: 0
-            })
-        );
+        ISlipstreamRouter(ROUTER)
+            .exactInputSingle(
+                ISlipstreamRouter.ExactInputSingleParams({
+                    tokenIn: USDC,
+                    tokenOut: NVDA,
+                    tickSpacing: 10,
+                    recipient: trader,
+                    deadline: block.timestamp,
+                    amountIn: usdcIn,
+                    amountOutMinimum: 0,
+                    sqrtPriceLimitX96: 0
+                })
+            );
         vm.stopPrank();
     }
 }
