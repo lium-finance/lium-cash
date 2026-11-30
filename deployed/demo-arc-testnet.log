@@ -1,0 +1,34 @@
+== run started 2026-11-26T18:10:13Z
+noteholder approves StrikeBook https://explorer.testnet.arc.io/tx/0xfdf57ad5b87ebaa7c4c40fe86a83cd00e8f1e2e13ef7cdb82062fdec71b8870d
+buyer approves StrikeBook https://explorer.testnet.arc.io/tx/0xd6b4b932e9588c980c1965d001c5a40049f0f5cf3d4e22c90b81ef2a255553bd
+offer 1: 3250000 units of USDC on tNVDAc, 35% down, 1.00%/period https://explorer.testnet.arc.io/tx/0x108da621eddbf45958474f10b1eede8b53dfa7edc1417501a5044905033139b7
+offer 2: 3750000 units of USDC on tAAPLc, 25% down, 0.50%/period https://explorer.testnet.arc.io/tx/0x203bf88d0a8efe392df2dcb6501faf197afc6c59a18f7248e4876f96b4424133
+offer 3: 3500000 units of USDC on tTSLAc, 30% down, 0.80%/period https://explorer.testnet.arc.io/tx/0x4931bc895b8a2aa26cee0d984ffd934e36a5a5771b38e3fbb57c7652895e565d
+offer 4: 3750000 units of USDC on tAAPLc, 25% down, 0.50%/period https://explorer.testnet.arc.io/tx/0x988a143a0e1b34f36404981ff30c49720e3cd8476aa15fc0e5fba41d308b6c5f
+plan from offer 1 opened https://explorer.testnet.arc.io/tx/0x0fc024dc1aead649b505c96fa5a1308e11bccee52a52360e1dc12396c7999f1f
+plan from offer 2 opened https://explorer.testnet.arc.io/tx/0xcc5c0ed82684b5f36d0fbdf087d5df2d98cb20ff9c1ccc6e36f1de8a99f4a9f6
+plan from offer 3 opened https://explorer.testnet.arc.io/tx/0x909446e24a840da39c68443582996251e2286fb4e728352d323a65a4d2f14ddd
+plan from offer 4 opened https://explorer.testnet.arc.io/tx/0xcb99304bd651d92bf5edc64c00c9936c98a3fe4faacb8d01d986917794086679
+plan 1 instalment 1 https://explorer.testnet.arc.io/tx/0xfad40fe16e6481ad9ae5ad8f625dcd6dbb9c1f49c360ddaf61f057370589e4a9
+plan 1 instalment 2 https://explorer.testnet.arc.io/tx/0xf8518195c07024fb0a8a8ab287a5de4e060a9afb5f2fc0a38d6980831babc512
+plan 1 instalment 3 (final) https://explorer.testnet.arc.io/tx/0xcdfd5153d5a9585cf28ae2224ddcbcf8689630bef54c6364a7196470516ae4d1
+plan 2 instalment 1 https://explorer.testnet.arc.io/tx/0xb0526b3ebe47c1e65576e2f7075c12cea22257c3b2b4a7c828723592ed1fda6a
+plan 2 paid off early https://explorer.testnet.arc.io/tx/0xbab19000f68c88208d93334cabb6b6e208e8a0efe267fbe6dcc514ab510896c1
+plan 4 walk-away (settle by owner) https://explorer.testnet.arc.io/tx/0x031876ec92963afc218bf23a81ef4d289fbc818a882c81d41bc8b9111f7dcc80
+DEMO ONLY: test feed tTSLAc set to 60% of live (22909500000, live 38182500000) https://explorer.testnet.arc.io/tx/0xf9040e3e36712d4ecdb616c6f3dfcb0eb9ae7df5011a2a0ee7cf85b41da7b3eb
+plan 3 settled by noteholder after default https://explorer.testnet.arc.io/tx/0x2b47d6efef6494505b787767d52870407d1f514d1b3467c05edb380e490ca54d
+test feed tTSLAc restored to live (38182500000) https://explorer.testnet.arc.io/tx/0x43ac0309ab4589b2b55f637f47e2bf33556ee2d927d0f33e443d008b5b283508
+noteholder claims 0x3600000000000000000000000000000000000000 https://explorer.testnet.arc.io/tx/0x88a19c0eda3f87a1e7217e246138fb7333f266f6c4553a43b538e196ac7120a0
+noteholder claims 0x14246dD2143FB2509B36A5f3E15B461e31cd4854 https://explorer.testnet.arc.io/tx/0xbf767e519698ac57c2e188943859dfc10f74885ab1da139e0abf29bea6db3560
+noteholder claims 0x6A82EdD400f377DA778fd7D910FE0AeE33224739 https://explorer.testnet.arc.io/tx/0xab8574641e80f81a5934a3aa81ec615724df1938ad681d6440d6f157446d706d
+buyer claims 0x1EE8E7E34498314eCF59Be1C83bE1c254410E2E2 https://explorer.testnet.arc.io/tx/0x6c8f12509270be7414406636853172d15a098e4efa57069dbc94f44602742032
+buyer claims 0x6A82EdD400f377DA778fd7D910FE0AeE33224739 https://explorer.testnet.arc.io/tx/0x26e9ebf1754c40e2aed897b208efdd0c15b38fea27bd1f4bdf2c013d433265b3
+== final state
+plan 1: Repaid, instalments paid 3
+plan 2: Repaid, instalments paid 1
+plan 3: Settled, instalments paid 0
+plan 4: Settled, instalments paid 0
+NOTEHOLDER USDC 12758357 tNVDAc 0 tAAPLc 1061370 tTSLAc 1309500
+BUYER USDC 7042573 tNVDAc 3299666 tAAPLc 1754868 tTSLAc 0
+StrikeBook holds USDC 0, tNVDAc 0, tAAPLc 0, tTSLAc 0 (all should be 0)
+DONE
