@@ -3,6 +3,7 @@ pragma solidity 0.8.30;
 
 import {Test} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {IERC20Permit} from "@openzeppelin/contracts/token/ERC20/extensions/IERC20Permit.sol";
 import {AeroMarket} from "../../src/AeroMarket.sol";
 import {PlanBook} from "../../src/PlanBook.sol";
 import {MarketCalendar} from "../../src/MarketCalendar.sol";
@@ -256,6 +257,72 @@ contract AeroMarketForkTest is Test {
     /// @dev External so a test can expect its revert.
     function openLaunchExternal(PlanBook book, uint256 nonce) external returns (uint256) {
         return _openLaunch(book, nonce);
+    }
+
+    function test_planBook_payoffAndDefaultSettle() public forked {
+        PlanBook book = _fundedBook(address(0), 10_000e6);
+
+        // Pay off after one payment: the buyer gets every unit.
+        uint256 p1 = _openLaunch(book, 1);
+        uint256 units1 = book.getPlan(p1).units;
+        vm.startPrank(planBuyer);
+        book.pay(p1);
+        book.payoff(p1);
+        vm.stopPrank();
+        assertEq(book.claimable(planBuyer, NVDA), units1, "paid off: all units to the buyer");
+
+        // Default: nothing paid; after the due date and 3 days' grace anyone settles at the Chainlink price.
+        uint256 p2 = _openLaunch(book, 2);
+        uint256 units2 = book.getPlan(p2).units;
+        vm.warp(book.defaultAt(p2) + 1); // a Tuesday, 33 days on
+        _freshFeed(NVDA_FEED);
+        vm.prank(makeAddr("keeper"));
+        book.settle(p2);
+        uint256 toFunder = book.claimable(treasury, NVDA);
+        assertEq(toFunder + book.claimable(planBuyer, NVDA) - units1, units2, "units conserved");
+        (, int256 answer,,,) = IAggregatorV3(NVDA_FEED).latestRoundData();
+        assertApproxEqAbs(toFunder * uint256(answer) / 1e10, 656.41e6, 0.01e6, "funder gets 650 + one period in stock");
+        assertEq(book.openPrincipal(NVDA), 0);
+    }
+
+    /// @dev Real USDC on Base (FiatToken) accepts the EIP-2612 permit PlanBook applies, so the buyer never approves.
+    function test_planBook_openWithRealUsdcPermit() public forked {
+        PlanBook book = _fundedBook(address(0), 10_000e6);
+        (address pb, uint256 key) = makeAddrAndKey("permit buyer");
+        _usdc(pb, 1_000e6);
+        _nextSecond();
+        _freeSecond(NVDA_POOL);
+        _freshFeed(NVDA_FEED);
+        PlanBook.Quote memory q = _launchQuote(pb, 1);
+        bytes memory sig = _signed(book, q);
+        PlanBook.Permit memory pm = _realPermit(key, pb, address(book), 350e6);
+        vm.prank(pb);
+        uint256 p = book.openPlanWithPermit(q, sig, 350e6, 0, pm);
+        assertEq(book.getPlan(p).owner, pb);
+        assertEq(IERC20(USDC).balanceOf(pb), 650e6, "paid the down payment without an approve");
+        assertEq(IERC20(USDC).allowance(pb, address(book)), 0);
+    }
+
+    function _realPermit(uint256 key, address owner, address spender, uint256 value)
+        internal
+        view
+        returns (PlanBook.Permit memory pm)
+    {
+        IERC20Permit token = IERC20Permit(USDC);
+        uint256 deadline = block.timestamp + 1 hours;
+        bytes32 structHash = keccak256(
+            abi.encode(
+                keccak256("Permit(address owner,address spender,uint256 value,uint256 nonce,uint256 deadline)"),
+                owner,
+                spender,
+                value,
+                token.nonces(owner),
+                deadline
+            )
+        );
+        (uint8 v, bytes32 r, bytes32 s) =
+            vm.sign(key, keccak256(abi.encodePacked("\x19\x01", token.DOMAIN_SEPARATOR(), structHash)));
+        pm = PlanBook.Permit({value: value, deadline: deadline, v: v, r: r, s: s});
     }
 
     function test_planBook_corporateActionBlocksWalkAway() public forked {

@@ -14,7 +14,7 @@ The sections below describe StrikeBook, the two-sided first build. Its source an
 
 ## Base Sepolia demo (deployed 26 Nov 2026, chain 84532)
 
-Version 2 (deployed 26 Nov 2026, block 63,953,649) matches the current code: StrikeBook with MarketCalendar holding the same 22 NYSE closures as mainnet. Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
+Version 2 (deployed 26 Nov 2026, block 63,953,649) matches StrikeBook at commit `30cd798`: StrikeBook with MarketCalendar holding the same 22 NYSE closures as mainnet. Addresses are in [`deployed/base-sepolia.json`](deployed/base-sepolia.json); all contracts are source-verified on Sourcify. The four-plan demo and its transactions are in [`deployed/demo-base-sepolia.log`](deployed/demo-base-sepolia.log).
 
 | Contract | Address |
 |---|---|
@@ -45,10 +45,10 @@ Keys live in `.env` and `keys/` (gitignored, test keys only).
 [`src/AeroMarket.sol`](src/AeroMarket.sol) buys Coinbase stock tokens through the Aero Slipstream USDC pools (tick spacing 10, USDC is token0 in all 12 checked on 26 Nov 2026). No admin; routes are fixed at deployment and must be the factory's canonical pool with at least 301 stored observations. Before every buy it refuses a Coinbase corporate-action pause, paused transfers, a pool that already moved in this second, and a spot more than 50 ticks (about 0.5%) dearer than the 5-minute TWAP. StrikeBook's Chainlink band (0.5% on mainnet) sets the minimum units on top. Checks and window come from LIUM Own's fork-tested PriceGuard.
 
 ```bash
-FORK_TESTS=true forge test --match-path "test/fork/*"   # 12 tests on a Base mainnet fork (block 62,602,036, Thanksgiving 2026)
+FORK_TESTS=true forge test --match-path "test/fork/*"   # 14 tests on a Base mainnet fork (block 62,602,036, Thanksgiving 2026)
 ```
 
-The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run PlanBook end to end on real pools and B20 transfers: a quote-signed open, payments, a walk-away, the per-stock cap and the corporate-action block.
+The fork tests buy real NVDAc, reject a same-second move and a 400k-USDC push (150k moved the pool 49 ticks, just inside the limit), reject a corporate-action pause and bad routes, and run PlanBook end to end on real pools and B20 transfers: a quote-signed open, payments, a payoff, a walk-away, a default settle, the per-stock cap, the corporate-action block and a real USDC permit.
 
 ## Market holidays: MarketCalendar
 
