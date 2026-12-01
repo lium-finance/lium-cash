@@ -1,0 +1,273 @@
+from dataclasses import replace
+
+from lium_keeper.chain import ACTIVE, REPAID, SETTLED, Plan, SendResult
+from lium_keeper.notify import Ops
+from lium_keeper.tasks import Keeper, dollars, next_payment
+
+USDC = "0xUSDC"
+NVDA = "0xNVDA"
+FUNDER = "0xFUNDER"
+BUYER = "0xBUYER"
+DAY = 86_400
+T0 = 1_796_126_400  # Tue 1 Dec 2026 12:00 UTC
+
+
+def plan(i=1, **kw) -> Plan:
+    base = dict(id=i, owner=BUYER, status=ACTIVE, periods=6, paid=0, rate_ppb=9_863_014, funder=FUNDER, period=30 * DAY,
+                grace=3 * DAY, stock=NVDA, start=T0, units=10**18, balance=650_000_000, instalment=112_110_000)
+    base.update(kw)
+    return Plan(**base)
+
+
+class FakeBook:
+    def __init__(self, plans):
+        self.plans = {p.id: p for p in plans}
+        self.closed = False
+        self.paused_stock = False
+        self.dead = False
+        self.claims: dict[tuple[str, str], int] = {}
+        self.fail: dict[str, str] = {}
+        self.sent: list[tuple] = []
+        self.usdc = USDC
+        self.usdc_decimals = 6
+        self.fallback_delay = 7 * DAY
+        self.address = "0xBOOK"
+        self.account = None
+        self.dry_run = False
+
+    def plan_count(self):
+        return max(self.plans) if self.plans else 0
+
+    def get_plan(self, i):
+        return self.plans[i]
+
+    def default_at(self, i):
+        p = self.plans[i]
+        return p.start + (p.paid + 1) * p.period + p.grace
+
+    def next_due(self, i):
+        p = self.plans[i]
+        return p.start + (p.paid + 1) * p.period
+
+    def market_closed(self, t):
+        return self.closed
+
+    def registry_paused(self, s):
+        return self.paused_stock
+
+    def feed_dead(self, i):
+        return self.dead
+
+    def funder(self):
+        return FUNDER
+
+    def claimable(self, a, t):
+        return self.claims.get((a, t), 0)
+
+    def symbol(self, t):
+        return {NVDA: "NVDAc", USDC: "USDC"}.get(t, t)
+
+    def send(self, fn, *args):
+        if fn in self.fail:
+            return SendResult(False, error=self.fail[fn])
+        self.sent.append((fn, *args))
+        if fn == "settle" or fn == "settleWithoutPrice":
+            self.plans[args[0]] = replace(self.plans[args[0]], status=SETTLED)
+        if fn == "claimFor":
+            self.claims[(args[0], args[1])] = 0
+        return SendResult(True, tx="0xabc")
+
+    # report helpers
+    def open_principal(self, s):
+        return 650_000_000
+
+    def max_open(self, s):
+        return 216_000_000_000
+
+    def balance_of(self, t, a):
+        return 5_000_000_000
+
+    def allowance(self, t, o, s):
+        return 10_000_000_000
+
+    def paused(self):
+        return False
+
+
+class Posts(Ops):
+    def __init__(self):
+        super().__init__(None, None, None)
+        self.posts = []
+
+    def post(self, text):
+        self.posts.append(text)
+
+
+class FakeStore:
+    def __init__(self, subs):
+        self.subs = subs
+        self.marked = set()
+
+    def subscription(self, w):
+        return self.subs.get(w)
+
+    def sent(self, key):
+        return key in self.marked
+
+    def mark(self, key, ttl):
+        self.marked.add(key)
+
+
+def keeper(book, store=None):
+    return Keeper(book=book, ops=Posts(), store=store, telegram_token="t", resend_key="k", reminder_from="LIUM <hi@lium.cash>")
+
+
+# ------------------------------------------------------------------ maths
+
+
+def test_next_payment_mirrors_planbook():
+    p = plan()
+    assert next_payment(p) == 112_110_000
+    last = plan(paid=5, balance=110_976_349)
+    assert next_payment(last) == 110_976_349 + 110_976_349 * 9_863_014 // 10**9
+    assert dollars(112_110_000, 6) == "$112.11"
+    assert dollars(112_070_912, 6) == "$112.07"  # the docs' last payment
+    assert dollars(1_022_620_912, 6) == "$1,022.62"  # the docs' total
+    assert dollars(5_000, 6) == "$0.01" and dollars(4_999, 6) == "$0.00"
+
+
+# ------------------------------------------------------------------ settle
+
+
+def test_settles_only_after_grace_and_only_while_the_market_is_open():
+    b = FakeBook([plan()])
+    k = keeper(b)
+    due_default = b.default_at(1)
+    assert k.settle_due(k.plans(), due_default) == []  # at the deadline itself: not yet
+    b.closed = True
+    assert k.settle_due(k.plans(), due_default + 1) == []
+    assert b.sent == []
+    b.closed = False
+    ev = k.settle_due(k.plans(), due_default + 1)
+    assert ev and "settled plan 1" in ev[0]
+    assert b.sent == [("settle", 1)]
+
+
+def test_corporate_action_pause_waits_and_alerts_once():
+    b = FakeBook([plan()])
+    b.paused_stock = True
+    k = keeper(b)
+    t = b.default_at(1) + 1
+    k.settle_due(k.plans(), t)
+    k.settle_due(k.plans(), t + 300)
+    assert b.sent == []
+    assert len(k.ops.posts) == 1 and "corporate action" in k.ops.posts[0]
+
+
+def test_falls_back_to_settle_without_price_only_when_the_feed_is_dead_after_the_delay():
+    b = FakeBook([plan()])
+    b.fail["settle"] = "StalePrice"
+    k = keeper(b)
+    t = b.default_at(1) + 1
+    k.settle_due(k.plans(), t)
+    assert b.sent == [] and "StalePrice" in k.ops.posts[0]
+    b.dead = True
+    k.settle_due(k.plans(), t)  # still inside FALLBACK_DELAY
+    assert b.sent == []
+    ev = k.settle_due(k.plans(), b.default_at(1) + 7 * DAY + 1)
+    assert b.sent == [("settleWithoutPrice", 1)] and "without a price" in ev[0]
+
+
+def test_repaid_and_settled_plans_are_left_alone():
+    b = FakeBook([plan(1, status=REPAID), plan(2, status=SETTLED)])
+    k = keeper(b)
+    assert k.settle_due(k.plans(), T0 + 400 * DAY) == []
+
+
+# ------------------------------------------------------------------ sweeps
+
+
+def test_sweeps_funder_usdc_above_the_threshold_and_buyer_stock():
+    b = FakeBook([plan(1, status=SETTLED), plan(2)])
+    b.claims = {(FUNDER, USDC): 9_999_999, (FUNDER, NVDA): 5, (BUYER, NVDA): 7}
+    k = keeper(b)
+    k.sweep(k.plans())
+    assert ("claimFor", FUNDER, USDC) not in b.sent  # under $10
+    assert ("claimFor", FUNDER, NVDA) in b.sent
+    assert ("claimFor", BUYER, NVDA) in b.sent
+    assert 1 in k.done and 2 not in k.done  # the settled plan is fully swept; never read again
+    b.claims[(FUNDER, USDC)] = 10_000_000
+    k.sweep(k.plans())
+    assert ("claimFor", FUNDER, USDC) in b.sent
+
+
+def test_a_failed_claim_is_alerted_once_and_the_plan_stays_watched():
+    b = FakeBook([plan(1, status=REPAID)])
+    b.claims = {(BUYER, NVDA): 7}
+    b.fail["claimFor"] = "blocklisted"
+    k = keeper(b)
+    k.sweep(k.plans())
+    k.sweep(k.plans())
+    assert len(k.ops.posts) == 1 and "blocklisted" in k.ops.posts[0]
+    assert 1 not in k.done
+
+
+# ------------------------------------------------------------------ reminders
+
+
+def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
+    sent = []
+    monkeypatch.setattr("lium_keeper.tasks.telegram", lambda tok, chat, text: sent.append(("tg", chat, text)) or True)
+    monkeypatch.setattr("lium_keeper.tasks.email", lambda key, frm, to, subj, text: sent.append(("mail", to, text)) or True)
+    b = FakeBook([plan()])
+    store = FakeStore({BUYER: {"telegram": "42", "email": "buyer@example.com"}})
+    k = keeper(b, store)
+    due = b.next_due(1)
+    assert k.remind(k.plans(), due - 4 * DAY) == []
+    ev = k.remind(k.plans(), due - 3 * DAY + 60)
+    assert ev == ["reminder 3d plan 1: telegram, email"]
+    assert k.remind(k.plans(), due - 2 * DAY) == []  # already sent for this payment
+    ev = k.remind(k.plans(), due - DAY + 60)
+    assert ev == ["reminder 1d plan 1: telegram, email"]
+    text = sent[0][2]
+    assert "payment 1 of 6, $112.11" in text and "/plans/1" in text
+    for word in ("loan", "note", "leverage", "option", "collateral", "liquidat"):
+        assert word not in text.lower()
+
+
+def test_a_failed_reminder_is_retried_and_dry_runs_send_nothing(monkeypatch):
+    calls = []
+    ok = {"value": False}
+    monkeypatch.setattr("lium_keeper.tasks.telegram", lambda *a: calls.append(a) or ok["value"])
+    b = FakeBook([plan()])
+    store = FakeStore({BUYER: {"telegram": "42"}})
+    k = keeper(b, store)
+    t = b.next_due(1) - DAY + 60
+    assert k.remind(k.plans(), t) == ["reminder 1d plan 1: not delivered, will retry"]
+    ok["value"] = True
+    assert k.remind(k.plans(), t + 300) == ["reminder 1d plan 1: telegram"]
+    assert k.remind(k.plans(), t + 600) == []
+    b2 = FakeBook([plan()])
+    b2.dry_run = True
+    calls.clear()
+    assert keeper(b2, FakeStore({BUYER: {"telegram": "42"}})).remind([plan()], t) == ["reminder 1d plan 1: dry run, not sent"]
+    assert calls == []
+
+
+def test_no_reminders_without_an_opt_in_or_a_store():
+    b = FakeBook([plan()])
+    due = b.next_due(1)
+    assert keeper(b, FakeStore({})).remind([plan()], due - DAY) == []
+    assert keeper(b, None).remind([plan()], due - DAY) == []
+
+
+# ------------------------------------------------------------------ report
+
+
+def test_daily_report_lists_exposure_and_funding():
+    # plan 2: due a day ago, still inside its 3 grace days; plan 3: past grace.
+    b = FakeBook([plan(1), plan(2, start=T0 - 31 * DAY), plan(3, start=T0 - 40 * DAY)])
+    k = keeper(b)
+    text = k.report(k.plans(), T0 + 60)
+    assert "NVDAc: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
+    assert "allowance to PlanBook $10,000.00" in text

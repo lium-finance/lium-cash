@@ -1,0 +1,208 @@
+"""The keeper's jobs: settle plans past grace, sweep claimable balances to their owners (R10, design D8), send opt-in
+payment reminders (design D10), and the daily book report. Every on-chain step is simulated before it is sent."""
+from __future__ import annotations
+
+import datetime as dt
+import logging
+from dataclasses import dataclass, field
+
+from .chain import ACTIVE, REPAID, SETTLED, Book, Plan
+from .notify import Ops, Store, email, telegram
+
+log = logging.getLogger(__name__)
+
+RATE_SCALE = 1_000_000_000
+DAY = 86_400
+
+
+def next_payment(p: Plan) -> int:
+    """What PlanBook.pay will take next, mirroring PlanBook._pay."""
+    interest = p.balance * p.rate_ppb // RATE_SCALE
+    if p.paid + 1 >= p.periods:
+        return p.balance + interest
+    part = p.instalment - interest
+    return p.balance + interest if part >= p.balance else p.instalment
+
+
+def dollars(units: int, decimals: int) -> str:
+    """To the nearest cent, half up, as the docs show amounts ($112.070912 -> $112.07)."""
+    scale = 10**decimals
+    cents = (units * 100 + scale // 2) // scale
+    return f"${cents // 100:,}.{cents % 100:02d}"
+
+
+@dataclass
+class Keeper:
+    book: Book
+    ops: Ops
+    store: Store | None = None
+    resend_key: str | None = None
+    reminder_from: str | None = None
+    telegram_token: str | None = None
+    app_url: str = "https://lium.cash"
+    min_sweep_usdc: float = 10.0
+    min_keeper_eth: float = 0.002
+    done: set[int] = field(default_factory=set)  # plans closed and fully swept: never read again
+
+    # ------------------------------------------------------------------ plans
+
+    def plans(self) -> list[Plan]:
+        n = self.book.plan_count()
+        return [self.book.get_plan(i) for i in range(1, n + 1) if i not in self.done]
+
+    # ------------------------------------------------------------------ settle
+
+    def settle_due(self, plans: list[Plan], now: int) -> list[str]:
+        events: list[str] = []
+        closed = None
+        for p in plans:
+            if p.status != ACTIVE:
+                continue
+            at = self.book.default_at(p.id)
+            if now <= at:
+                continue
+            if closed is None:
+                closed = self.book.market_closed(now)
+            if closed:
+                continue  # prices are frozen; settle would revert. Try again when the market opens.
+            if self.book.registry_paused(p.stock):
+                self.ops.once(f"ca:{p.id}", f"Plan {p.id} is past grace, but {self.book.symbol(p.stock)} is paused for a corporate action. Settlement waits.")
+                continue
+            r = self.book.send("settle", p.id)
+            if r.ok:
+                events.append(f"settled plan {p.id}" + (f" ({r.tx})" if r.tx else f" [{r.error}]"))
+                continue
+            reason = r.error
+            if now > at + self.book.fallback_delay and self.book.feed_dead(p.id):
+                r2 = self.book.send("settleWithoutPrice", p.id)
+                if r2.ok:
+                    events.append(f"settled plan {p.id} without a price (feed dead)" + (f" ({r2.tx})" if r2.tx else f" [{r2.error}]"))
+                    continue
+                reason = f"{reason}; without price: {r2.error}"
+            self.ops.once(f"stuck:{p.id}:{reason}", f"Plan {p.id} is past grace but could not be settled: {reason}")
+        return events
+
+    # ------------------------------------------------------------------ sweeps
+
+    def sweep(self, plans: list[Plan]) -> list[str]:
+        """Pushes claimable balances to their own accounts (claimFor never sends anywhere else):
+        - the funder's USDC (instalments, payoffs, fees) once it reaches MIN_SWEEP_USDC, and any stock it took;
+        - each buyer's stock from repaid or settled plans."""
+        events: list[str] = []
+        book = self.book
+        usdc = book.usdc
+        min_usdc = int(self.min_sweep_usdc * 10**book.usdc_decimals)
+        funders = {book.funder()} | {p.funder for p in plans}
+        stocks = {p.stock for p in plans}
+        for f in sorted(funders):
+            for token in [usdc, *sorted(stocks)]:
+                amt = book.claimable(f, token)
+                if amt == 0 or (token == usdc and amt < min_usdc):
+                    continue
+                events += self._claim_for(f, token, amt, f"funder:{f}:{token}")
+        seen: set[tuple[str, str]] = set()
+        for p in plans:
+            if p.status not in (REPAID, SETTLED):
+                continue
+            key = (p.owner, p.stock)
+            if key not in seen:
+                seen.add(key)
+                amt = book.claimable(p.owner, p.stock)
+                if amt:
+                    events += self._claim_for(p.owner, p.stock, amt, f"buyer:{p.owner}:{p.stock}")
+            if book.claimable(p.owner, p.stock) == 0 and book.claimable(p.funder, p.stock) == 0:
+                self.done.add(p.id)
+        return events
+
+    def _claim_for(self, account: str, token: str, amount: int, key: str) -> list[str]:
+        r = self.book.send("claimFor", account, token)
+        if r.ok:
+            return [f"claimFor {self.book.symbol(token)} {amount} -> {account}" + (f" ({r.tx})" if r.tx else f" [{r.error}]")]
+        self.ops.once(f"claim:{key}:{r.error}", f"claimFor {self.book.symbol(token)} to {account} failed: {r.error}")
+        return []
+
+    # ------------------------------------------------------------------ reminders
+
+    def remind(self, plans: list[Plan], now: int) -> list[str]:
+        """Opt-in reminders 3 days and 1 day before each due date, each sent once per payment. A reminder counts as
+        sent only once a channel delivered it, so a failed send is retried next loop. Dry runs send nothing."""
+        if not self.store:
+            return []
+        events: list[str] = []
+        for p in plans:
+            if p.status != ACTIVE:
+                continue
+            due = self.book.next_due(p.id)
+            left = due - now
+            if left <= 0:
+                continue
+            window = "1d" if left <= DAY else "3d" if left <= 3 * DAY else None
+            if not window:
+                continue
+            sub = self.store.subscription(p.owner)
+            if not sub:
+                continue
+            key = f"reminded:{p.id}:{p.paid}:{window}"
+            if self.store.sent(key):
+                continue
+            text = self.reminder_text(p, due)
+            if self.book.dry_run:
+                events.append(f"reminder {window} plan {p.id}: dry run, not sent")
+                continue
+            sent = []
+            if sub.get("telegram") and self.telegram_token and telegram(self.telegram_token, str(sub["telegram"]), text):
+                sent.append("telegram")
+            if sub.get("email") and self.resend_key and self.reminder_from and email(self.resend_key, self.reminder_from, sub["email"], "Your lium.cash payment is coming up", text):
+                sent.append("email")
+            if sent:
+                self.store.mark(key, 10 * DAY)
+            events.append(f"reminder {window} plan {p.id}: {', '.join(sent) or 'not delivered, will retry'}")
+        return events
+
+    def reminder_text(self, p: Plan, due: int) -> str:
+        amount = dollars(next_payment(p), self.book.usdc_decimals)
+        day = dt.datetime.fromtimestamp(due, dt.timezone.utc).strftime("%a %-d %b %Y")
+        name = self.book.symbol(p.stock)
+        return (
+            f"Your {name} plan: payment {p.paid + 1} of {p.periods}, {amount}, is due {day}.\n"
+            f"Pay at {self.app_url}/plans/{p.id}\n"
+            f"If it is still unpaid {p.grace // DAY} days after the due date, the plan can be ended and the stock split at that day's price."
+        )
+
+    # ------------------------------------------------------------------ report and health
+
+    def report(self, plans: list[Plan], now: int, menu_note: str = "") -> str:
+        book = self.book
+        lines = [f"lium.cash daily report, {dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
+        dec = book.usdc_decimals
+        by_stock: dict[str, list[Plan]] = {}
+        for p in plans:
+            by_stock.setdefault(p.stock, []).append(p)
+        for stock, ps in sorted(by_stock.items(), key=lambda kv: book.symbol(kv[0])):
+            active = [p for p in ps if p.status == ACTIVE]
+            in_grace = [p for p in active if book.next_due(p.id) < now <= book.default_at(p.id)]
+            past = [p for p in active if now > book.default_at(p.id)]
+            lines.append(
+                f"{book.symbol(stock)}: {len(active)} active, open {dollars(book.open_principal(stock), dec)} of {dollars(book.max_open(stock), dec)}, "
+                f"{len(in_grace)} in grace, {len(past)} past grace"
+            )
+        f = book.funder()
+        lines.append(
+            f"Funder: claimable {dollars(book.claimable(f, book.usdc), dec)}, wallet {dollars(book.balance_of(book.usdc, f), dec)}, "
+            f"allowance to PlanBook {dollars(book.allowance(book.usdc, f, book.address), dec)}"
+        )
+        if book.account:
+            lines.append(f"Keeper gas: {book.eth_balance(book.account.address) / 1e18:.4f} ETH")
+        if book.paused():
+            lines.append("PlanBook is PAUSED: new plans are stopped.")
+        if menu_note:
+            lines.append(menu_note)
+        return "\n".join(lines)
+
+    def health(self, now: int) -> None:
+        """Low keeper gas: alerted at most once a day."""
+        book = self.book
+        if book.account:
+            eth = book.eth_balance(book.account.address) / 1e18
+            if eth < self.min_keeper_eth:
+                self.ops.once(f"gas:{now // DAY}", f"Keeper gas is low: {eth:.4f} ETH. Top up {book.account.address}.")

@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lium.cash/schemas/menu.v1.json",
+  "title": "lium.cash menu (v1)",
+  "description": "Published daily by the pricing job (T5) as menu.json. The quote service (web/api) takes every term from it and refuses quotes when generatedAt is older than MENU_MAX_AGE_SECONDS (48 hours). Validated in web/api/_lib/menu.ts; example in menu.example.json.",
+  "type": "object",
+  "required": ["version", "chainId", "generatedAt", "stocks"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "chainId": { "type": "integer", "description": "8453 (Base) or 84532 (Base Sepolia); must match QUOTE_CHAIN_ID." },
+    "generatedAt": { "type": "string", "format": "date-time", "description": "When the pricing job produced the menu, UTC." },
+    "stocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["symbol", "address", "terms"],
+        "additionalProperties": false,
+        "properties": {
+          "symbol": { "type": "string", "pattern": "^[A-Za-z0-9.]{1,16}$", "description": "Token symbol, e.g. NVDAc." },
+          "address": { "type": "string", "pattern": "^0x[0-9a-fA-F]{40}$", "description": "Stock token address; unique in the menu." },
+          "terms": {
+            "type": "array",
+            "minItems": 1,
+            "description": "One entry per plan length; each `periods` value at most once.",
+            "items": {
+              "type": "object",
+              "required": ["periods", "downBps", "ratePpb", "feeBps"],
+              "additionalProperties": false,
+              "properties": {
+                "periods": { "type": "integer", "minimum": 1, "maximum": 24, "description": "Monthly payments: 3 or 6 at launch." },
+                "downBps": { "type": "integer", "minimum": 1, "maximum": 9000, "description": "Down payment, basis points of the position." },
+                "ratePpb": { "type": "integer", "minimum": 0, "maximum": 100000000, "description": "Interest per 30-day period, parts per billion of what is owed. 12% APR = 12% x 30/365 = 9863014." },
+                "feeBps": { "type": "integer", "minimum": 0, "maximum": 1000, "description": "Opening fee, basis points of the position. 0 at launch." }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
