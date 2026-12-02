@@ -4,3 +4,4 @@ web3==7.16.0
 vercel==0.13.2
 requests==2.34.2
 jsonschema==4.26.0
+tzdata==2026.5

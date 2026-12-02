@@ -1,8 +1,9 @@
 import { geolocation } from '@vercel/functions';
 
-// Vercel Routing Middleware: refuse visitors from the United States and the United Kingdom.
-// The contracts themselves cannot be geo-blocked; this only keeps the site from serving those countries.
-export const config = { matcher: '/:path*' };
+// Vercel Routing Middleware (R18): new plans are not offered in the United States or the United Kingdom, so the
+// landing page and the stock pages are blocked there. Your plans (/plans, /plans/:id) stay reachable everywhere so
+// existing buyers can pay, pay off, walk away and collect. The APIs check the country themselves and answer in JSON.
+export const config = { matcher: ['/', '/plan/:path*'] };
 
 const BLOCKED = new Set(['US', 'GB']);
 
@@ -10,8 +11,11 @@ export default function middleware(request: Request) {
   const { country } = geolocation(request);
   if (country && BLOCKED.has(country)) {
     return new Response(
-      '<!doctype html><meta charset="utf-8"><title>Not available</title><body style="font-family:system-ui;padding:40px;max-width:560px">' +
-        '<h1>Not available in your country</h1><p>LIUM Strike is not offered to persons in the United States or the United Kingdom.</p></body>',
+      '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Not available where you are</title>' +
+        '<body style="font-family:system-ui;padding:40px 16px;max-width:560px;margin:0 auto;color:#0a0a0a">' +
+        '<h1 style="font-weight:600">Not available where you are</h1>' +
+        '<p>lium.cash does not offer new plans in the United States or the United Kingdom.</p>' +
+        '<p><a href="/plans">Have a plan? Manage it</a></p></body>',
       { status: 451, headers: { 'content-type': 'text/html; charset=utf-8' } },
     );
   }

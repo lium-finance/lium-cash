@@ -9,3 +9,6 @@ broadcast/*/*/dry-run/
 keeper/.venv/
 __pycache__/
 .pytest_cache/
+
+# Vercel CLI link
+.vercel

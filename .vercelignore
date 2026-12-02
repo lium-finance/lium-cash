@@ -1,0 +1,16 @@
+# The Vercel project (lium-strike) builds web/ (Root Directory "web"). Upload nothing else. Paths are anchored to
+# the repo root, so web/src is kept.
+/keeper
+/lib
+/out
+/cache
+/broadcast
+/deployed
+/docs
+/docs-site
+/script
+/src
+/test
+/web/node_modules
+/web/dist
+/web/.vercel

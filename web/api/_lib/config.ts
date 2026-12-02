@@ -92,8 +92,9 @@ export function loadConfig(env: Env = process.env): Config {
     throw new ConfigError('Coinbase Verifications and invites cannot be turned off on Base mainnet');
   }
 
-  const url = env.UPSTASH_REDIS_REST_URL?.trim();
-  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim();
+  // Upstash's own names first; the Vercel Upstash integration names them KV_REST_API_URL / KV_REST_API_TOKEN.
+  const url = env.UPSTASH_REDIS_REST_URL?.trim() || env.KV_REST_API_URL?.trim();
+  const token = env.UPSTASH_REDIS_REST_TOKEN?.trim() || env.KV_REST_API_TOKEN?.trim();
   const upstash = url && token ? { url, token } : null;
   if (requireInvite && !upstash) throw new ConfigError('REQUIRE_INVITE is on but the invite store is not configured');
 

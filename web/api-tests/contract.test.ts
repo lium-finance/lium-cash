@@ -3,6 +3,7 @@ import { formatAbiParameters, type Abi, type AbiError, type AbiFunction, type Ab
 import { getAddress, hashTypedData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { planBookAbi, quoteTypes } from '../api/_lib/abi.js';
+import { planBookClientAbi } from '../src/lib/abi.js';
 import type { Quote } from '../api/_lib/quote.js';
 import { envSigner, quoteDomain, quoteMessage } from '../api/_lib/signer.js';
 import { SIGNER, SIGNER_KEY } from './helpers.js';
@@ -20,7 +21,7 @@ describe('the service matches the compiled PlanBook', () => {
   const shape = (i: AbiFunction | AbiError) =>
     i.type === 'function' ? `${i.name}(${fmt(i.inputs)}) ${i.stateMutability} returns (${fmt(i.outputs)})` : `${i.name}(${fmt(i.inputs)})`;
 
-  for (const item of planBookAbi) {
+  for (const item of [...planBookAbi, ...planBookClientAbi]) {
     if (item.type !== 'function' && item.type !== 'error') continue;
     it(`${item.type} ${item.name} exists with the same inputs and outputs`, () => {
       const match = compiled.filter((c) => c.type === item.type && 'name' in c && c.name === item.name) as (AbiFunction | AbiError)[];

@@ -271,3 +271,14 @@ def test_daily_report_lists_exposure_and_funding():
     text = k.report(k.plans(), T0 + 60)
     assert "NVDAc: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
     assert "allowance to PlanBook $10,000.00" in text
+
+
+def test_grace_in_words_for_monthly_and_test_plans():
+    from lium_keeper.tasks import span
+    assert [span(3 * DAY), span(DAY), span(600), span(7200), span(90), span(30)] == ["3 days", "1 day", "10 minutes", "2 hours", "2 minutes", "1 minute"]
+
+
+def test_the_reminder_store_is_found_under_the_vercel_names():
+    from lium_keeper import config as cfgmod
+    c = cfgmod.load({"KEEPER_CHAIN_ID": "84532", "KV_REST_API_URL": "https://kv.example", "KV_REST_API_TOKEN": "t"}, need_chain=False)
+    assert (c.upstash_url, c.upstash_token) == ("https://kv.example", "t")

@@ -25,6 +25,12 @@ colors:
   disc-bottom: "#000000"
   danger: "#C23B2E"
   on-danger: "#FFFFFF"
+  up: "#0B7D3E"            # price direction only (Paper, 30 Nov 2026)
+  down: "#C23B2E"          # price direction only
+  on-move: "#FFFFFF"
+  spark-baseline: "#BDBDBD"
+  chart-baseline: "#9A9A9A"
+  tab-track: "#EBEBEB"
   focus-inner: "#FFFFFF"
   focus-outer: "#0A0A0A"
   dark-page-top: "#141414"
@@ -226,7 +232,7 @@ All are kept because the owner chose them.
 
 ## Colors
 
-**Strategy:** Restrained, with no accent hue. Black is the action colour, and gradients give it depth. `{colors.danger}` is the only hue. It appears only on walk-away controls and errors, so it works as an alarm, never as decoration. Success stays black (`notice-success`); there is no green.
+**Strategy:** Restrained, with no accent hue. Black is the action colour, and gradients give it depth. `{colors.danger}` is the only hue. It appears only on walk-away controls and errors, so it works as an alarm, never as decoration. Success stays black (`notice-success`); there is no green. **Exception, price direction only (Paper, 30 Nov 2026):** a price move is green when up (`#0B7D3E`, `--up`) and red when down (`#C23B2E`, `--down`): the stock-row sparkline and day-change pill, the plan chart, and a plan's move today. Nothing else uses these colours, and success states stay black.
 
 **Light or dark:** Light. Buyers check a plan on a phone, in daylight, between other things, so the app is white-to-grey. The header, the pitch and the primary button are ink, which frames the light content. A dark theme (the `dark-*` tokens) exists for buyers whose OS prefers dark. It is not inverted lightness: surfaces step from `{colors.dark-page-bottom}` up to `{colors.dark-surface}`, and the primary button turns white with ink text.
 
@@ -360,8 +366,8 @@ Every interactive component has these states:
 - **Do** write the reason and the next step on any disabled control.
 - **Do** keep muted text on backgrounds at least as light as #EDEDED; use graphite for legal text.
 - **Do** say "about" for stock amounts that settle at the confirmation price ("about 2.29 NVDAc").
-- **Don't** use red for anything except walk-away and errors: no red badges, prices or charts.
-- **Don't** add an accent colour, green success states, coloured logos or charts.
+- **Don't** use red for anything except walk-away, errors and a falling price (`--down`): no red badges or decoration.
+- **Don't** add an accent colour, green success states or coloured logos. The only colour in charts is price direction (`--up`, `--down`).
 - **Don't** nest cards, add drop shadows to cards, or use frosted glass.
 - **Don't** put notes, options, loans, leverage, certificates or serial numbers in buyer UI.
 - **Don't** animate numbers, add entrance animations or use a countdown timer.

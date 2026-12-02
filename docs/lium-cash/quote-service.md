@@ -99,7 +99,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `PLANBOOK_ADDRESS` | `0x…` | After the T8 deploy |
 | `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
 | `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
 | `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on, and forced on, for mainnet. Can be off on Base Sepolia |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
 | `MIN_POSITION_USD`, `MAX_POSITION_USD` | `50`, `1000` | Launch limits |

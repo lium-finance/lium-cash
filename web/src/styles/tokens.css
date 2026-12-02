@@ -1,0 +1,79 @@
+/* lium.cash design tokens: docs/lium-cash/DESIGN.md. No raw hex values outside this file (DT10). */
+:root {
+  --ink: #0a0a0a;
+  --on-ink: #ffffff;
+  --on-ink-muted: #c8c8c8;
+  --ink-gradient-top: #2a2a2a;
+  --ink-gradient-bottom: #0a0a0a;
+  --ink-hover-top: #3a3a3a;
+  --ink-hover-bottom: #1a1a1a;
+  --graphite: #4a4a4a;
+  --muted: #6b6b6b;
+  --faint: #8f8f8f;
+  --line-strong: #b8b8b8;
+  --line: #dadada;
+  --hairline: #e8e8e8;
+  --surface: #ffffff;
+  --surface-sunken: #f5f5f5;
+  --card-wash-bottom: #f7f7f7;
+  --page-wash-top: #ffffff;
+  --page-wash-bottom: #ededed;
+  --disc-top: #3a3a3a;
+  --disc-bottom: #000000;
+  --danger: #c23b2e;
+  /* Price direction (Paper, 30 Nov 2026): only for price moves (sparklines, day-change pills, the chart, "today"). */
+  --up: #0b7d3e;
+  --down: #c23b2e;
+  --on-move: #ffffff;
+  --spark-baseline: #bdbdbd;
+  --chart-baseline: #9a9a9a;
+  --tab-track: #ebebeb;
+  --on-danger: #ffffff;
+  --focus-inner: #ffffff;
+  --focus-outer: #0a0a0a;
+  --backdrop: rgba(10, 10, 10, 0.6);
+  --sheet-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.28);
+
+  --ink-gradient: linear-gradient(180deg, var(--ink-gradient-top) 0%, var(--ink-gradient-bottom) 100%);
+  --ink-hover-gradient: linear-gradient(180deg, var(--ink-hover-top) 0%, var(--ink-hover-bottom) 100%);
+  --card-wash: linear-gradient(180deg, var(--surface) 0%, var(--card-wash-bottom) 100%);
+  --page-wash: linear-gradient(180deg, var(--page-wash-top) 0%, var(--page-wash-bottom) 100%);
+  --disc: linear-gradient(145deg, var(--disc-top) 0%, var(--disc-bottom) 100%);
+
+  --font-display: 'Instrument Serif', Georgia, serif;
+  --font-body: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-mono: 'Geist Mono', ui-monospace, monospace;
+
+  --text-legal: 13px;
+  --text-label: 12px;
+  --text-body: 15px;
+  --text-body-lg: 17px;
+  --text-title: 20px;
+  --text-figure-lg: 28px;
+  --text-heading: 40px;
+  --text-display-phone: 44px;
+  --text-display: 64px;
+
+  --radius-input: 12px;
+  --radius-card: 16px;
+  --radius-sheet: 24px;
+  --radius-full: 9999px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-14: 56px;
+  --space-20: 80px;
+  --touch-min: 44px;
+  --button-height: 52px;
+  --header-height: 72px;
+  --container-max: 1200px;
+  --tablet-column: 560px;
+
+  --focus-ring: 0 0 0 2px var(--focus-inner), 0 0 0 4px var(--focus-outer);
+}

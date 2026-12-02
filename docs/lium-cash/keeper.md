@@ -104,17 +104,43 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 
 **Stocks priced:** listed per chain in `keeper/stocks.json`. Base mainnet comes from `docs-site/facts.json`; Base Sepolia is filled in by the T8 deploy.
 
-## Reminder opt-ins (for the app, T6)
+## Chart prices (for the app, T6)
 
-The app writes the opt-in to the same Upstash Redis store as the invites:
+The app's sparklines, day-change pills, plan chart (1D, 1W, 1M, 1Y) and each plan's "today" move read `lium-cash/prices.json` from the same public Blob store as the menu. The browser needs no market-data key.
+
+- **Source:** Nasdaq, no key. The quote chart gives today's 1-minute points; the historical table gives daily closes.
+- **1D:** 9:30 to 16:00 ET, one point per 5 minutes. The baseline is the close before that session.
+- **Before the open:** the last full session stays. After a restart, the keeper reads the published file (`PRICES_URL`) to get it back.
+- **1W, 1M, 1Y:** daily closes. The last point is the latest price.
+- **Schedule:** every 5 minutes from 9:25 to 16:10 ET on weekdays, hourly otherwise.
+- **Failures:** one ticker failing keeps its last entry.
+- **Who publishes:** one service per Blob store (`PRICES_ENABLED=true`). The file is keyed by exchange ticker (NVDA), so it serves Base and Base Sepolia.
+
+The shape is documented in `keeper/lium_keeper/pricing/series.py`.
+
+## Reminder opt-ins (DT9)
+
+The app writes the opt-in through `/api/reminders` (`web/api/_lib/reminders.ts`), into the same Upstash store as the invites. The keeper reads it and sends reminders 3 days and 1 day before each due date. On the test network, where periods are an hour, it sends one reminder in the hour before each payment.
 
 ```
-SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>"}'
+remind:<wallet in lower case>  {"email": "<address>", "telegram": "<chat id>"}   verified channels only
 ```
 
-- Either field may be left out.
-- Deleting the key stops reminders.
-- How the app gets a Telegram chat id (a bot `/start` link) is part of T6.
+- **Signed:** every change except the code check is signed by the wallet. The message text is in `web/api/_lib/reminderMessage.ts`, and smart wallets work through ERC-1271 and ERC-6492.
+- **Email:** stored only after the 6-digit code from the email comes back (15 minutes, 5 tries, one code a minute).
+- **Telegram:** stored when the buyer presses Start in the bot. The link is one-use and lasts 15 minutes, and `/stop` in the bot turns it off.
+- **Off:** removing a channel deletes it. With no channel left, the key is deleted.
+- **Privacy:** `GET /api/reminders?wallet=` answers with booleans only.
+
+**To turn the channels on (Vercel env, and the keeper's Railway env for sending):**
+- **Email:** `RESEND_API_KEY` and `REMINDER_FROM_EMAIL` (a sender on a domain verified in Resend).
+- **Telegram:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_NAME` (the bot's username), plus `TELEGRAM_WEBHOOK_SECRET` on Vercel only. Register the webhook once:
+  ```bash
+  curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d url=https://lium-strike.vercel.app/api/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET -d 'allowed_updates=["message"]'
+  ```
+- **Store:** the keeper needs the store too: `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the `KV_REST_API_*` names.
+
+A channel without its settings stays hidden in the app.
 
 ## Settings (Railway environment variables)
 
@@ -126,6 +152,8 @@ SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>
 | `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |
 | `PRICING_ENABLED` | `true` | `false` runs the keeper without pricing |
+| `PRICES_ENABLED` | `false` | `true` publishes `lium-cash/prices.json` (chart prices). Turn it on for one service per Blob store |
+| `PRICES_URL` | | The published `prices.json`. Read at startup so a restart keeps the last session |
 | `PRICING_FUNDING_RATE` | `0.043` | LIUM's cost of money in the model |
 | `PRICING_HOUR_UTC`, `REPORT_HOUR_UTC` | `15`, `22` | |
 | `LOOP_SECONDS` | `300` | |
@@ -143,6 +171,11 @@ SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>
 cd keeper && python -m lium_keeper pricing --out menu.json
 ```
 Prices now and writes the file. Add `--publish` to upload it.
+
+```bash
+cd keeper && python -m lium_keeper prices --out prices.json
+```
+Builds the chart prices and writes the file. Add `--publish` to upload it.
 
 ```bash
 cd keeper && python -m lium_keeper once
