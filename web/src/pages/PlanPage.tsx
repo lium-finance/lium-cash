@@ -183,10 +183,12 @@ export function PlanPage() {
 
       {active ? (
         <div className="card section stack">
-          <p className="label" style={{ margin: 0 }}>{inGrace ? `Late: ${timeLeft(Number(p.defaultAt - now))} to pay` : 'Next payment'}</p>
+          <p className="label" style={{ margin: 0 }}>{!inGrace ? 'Next payment' : p.defaultAt > now ? `Late: ${timeLeft(Number(p.defaultAt - now))} to pay` : 'Late: the grace has ended'}</p>
           <p className="money" style={{ margin: 0 }}>{usd(due)}</p>
           <p className={inGrace ? 'danger-text' : 'muted'} style={{ margin: 0 }}>
-            {inGrace ? `Grace ends ${dateTime(p.defaultAt)}. After that the plan can be ended and the stock split at that day's price.` : `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.`}
+            {!inGrace ? `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.`
+              : p.defaultAt > now ? `Grace ends ${dateTime(p.defaultAt)}. After that the plan can be ended and the stock split at that day's price.`
+                : `The grace ended ${dateTime(p.defaultAt)}. Until someone ends it, paying now keeps your plan going.`}
           </p>
           {mine ? (
             <>

@@ -49,7 +49,7 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
     ? planMoveToday(series, held, liveFor(series, live, now) ?? series.last, Number(p.start), Number(p.startPrice) / 10 ** p.feedDecimals)
     : undefined;
   return (
-    <Link to={`/plans/${p.id}`} className="card" style={{ display: 'block', textDecoration: 'none' }}>
+    <Link to={`/plans/${p.id}`} className="card plan-card" style={{ display: 'block', textDecoration: 'none' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
         <StockLogo symbol={symbol} size={40} />
         <div className="row-main">
@@ -60,7 +60,7 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
         {active && (
           <div className="row-end">
             <span className="fig">{usd(leftToPay(p))} left</span>
-            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{inGrace ? `late: ${timeLeft(Number(p.defaultAt) - now)}` : `next ${nextShort(p.nextDue)}`}</span>
+            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{!inGrace ? `next ${nextShort(p.nextDue)}` : Number(p.defaultAt) > now ? `late: ${timeLeft(Number(p.defaultAt) - now)}` : 'grace ended'}</span>
           </div>
         )}
       </div>
