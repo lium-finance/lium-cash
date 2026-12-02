@@ -102,3 +102,23 @@ def test_dry_run_pricing_is_reported_as_not_published():
     loop(cfg(), max_passes=1, sleep=lambda s: None, clock=lambda: next(times), keeper=k,
          pricer=lambda c, publish_it, out, min_stocks: PricingOutcome(10, 10, None, "ok"))
     assert k.ops.posts == ["report: Menu: priced 01 Dec 22:00 UTC, 10 of 10 stocks (dry run, not published)."]
+
+
+def test_pricing_only_mode_runs_without_planbook_or_keeper_key():
+    """Before PlanBook is deployed the service only prices; with DRY_RUN=false it publishes."""
+    c = cfgmod.load({"KEEPER_CHAIN_ID": "8453", "DRY_RUN": "false", "BLOB_READ_WRITE_TOKEN": "tok"})
+    assert not c.keeper_enabled
+    calls = []
+    ops = Posts()
+    times = iter([at(15), at(22)])
+    loop(c, max_passes=2, sleep=lambda s: None, clock=lambda: next(times), ops=ops,
+         pricer=lambda cfg_, publish_it, out, min_stocks: calls.append(publish_it) or PricingOutcome(10, 10, "https://blob/menu-8453.json", "ok"))
+    assert calls == [True]  # priced once, asked to publish; no keeper pass, no report
+    assert ops.posts == []
+
+
+def test_pricing_only_still_needs_a_blob_token_to_go_live():
+    import pytest
+
+    with pytest.raises(cfgmod.ConfigError):
+        cfgmod.load({"KEEPER_CHAIN_ID": "8453", "DRY_RUN": "false"})

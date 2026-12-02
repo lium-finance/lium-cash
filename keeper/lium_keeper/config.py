@@ -43,6 +43,11 @@ class Config:
     def mainnet(self) -> bool:
         return self.chain_id == 8453
 
+    @property
+    def keeper_enabled(self) -> bool:
+        """False until PlanBook is deployed: the service then only prices and publishes the menu."""
+        return bool(self.planbook)
+
 
 def _flag(env, key: str, default: bool) -> bool:
     v = (env.get(key) or "").strip().lower()
@@ -84,15 +89,19 @@ def load(env=None, need_chain: bool = True) -> Config:
         raise ConfigError("KEEPER_CHAIN_ID must be 8453 (Base), 84532 (Base Sepolia) or 31337 (local)")
     rpc = (env.get("KEEPER_RPC_URL") or "").strip()
     planbook = (env.get("PLANBOOK_ADDRESS") or "").strip()
-    if need_chain and (not rpc or not planbook):
-        raise ConfigError("KEEPER_RPC_URL and PLANBOOK_ADDRESS must be set")
+    # Without PLANBOOK_ADDRESS the service runs pricing only (before PlanBook is deployed).
+    keeper_on = need_chain and bool(planbook)
+    if keeper_on and not rpc:
+        raise ConfigError("KEEPER_RPC_URL must be set with PLANBOOK_ADDRESS")
     dry_run = _flag(env, "DRY_RUN", True)
     key = (env.get("KEEPER_PRIVATE_KEY") or "").strip() or None
-    if need_chain and not dry_run and not key:
+    if keeper_on and not dry_run and not key:
         raise ConfigError("KEEPER_PRIVATE_KEY must be set when DRY_RUN=false")
 
     pricing_enabled = _flag(env, "PRICING_ENABLED", True)
     blob_token = (env.get("BLOB_READ_WRITE_TOKEN") or "").strip() or None
+    if need_chain and not planbook and not pricing_enabled:
+        raise ConfigError("nothing to do: set PLANBOOK_ADDRESS, or leave PRICING_ENABLED on")
     if need_chain and pricing_enabled and not dry_run and not blob_token:
         raise ConfigError("BLOB_READ_WRITE_TOKEN must be set to publish the menu (or set PRICING_ENABLED=false)")
 

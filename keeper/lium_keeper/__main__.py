@@ -113,11 +113,17 @@ class PricingSchedule:
 
 
 def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, clock=lambda: dt.datetime.now(dt.timezone.utc),
-         keeper: Keeper | None = None, pricer=run_pricing) -> None:
-    k = keeper or make_keeper(cfg)
-    if not k.ops.configured:
+         keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None) -> None:
+    """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode, before PlanBook is deployed)."""
+    k = keeper or (make_keeper(cfg) if cfg.keeper_enabled else None)
+    ops = k.ops if k else (ops or Ops(cfg.alert_webhook, cfg.telegram_token, cfg.ops_chat_id))
+    dry_run = k.book.dry_run if k else cfg.dry_run
+    if not ops.configured:
         log.warning("no ops channel configured (ALERT_WEBHOOK_URL or TELEGRAM_BOT_TOKEN + OPS_TELEGRAM_CHAT_ID)")
-    log.info("keeper started: chain %s, PlanBook %s, %s", cfg.chain_id, cfg.planbook, "DRY RUN" if k.book.dry_run else "LIVE")
+    if k:
+        log.info("keeper started: chain %s, PlanBook %s, %s", cfg.chain_id, cfg.planbook, "DRY RUN" if dry_run else "LIVE")
+    else:
+        log.info("pricing-only mode (no PLANBOOK_ADDRESS): chain %s, menu %s", cfg.chain_id, "not published (dry run)" if dry_run else "published")
     schedule = PricingSchedule(cfg.pricing_hour_utc)
     reported_on: dt.date | None = None
     last_menu = "Menu: not published by this process yet."
@@ -126,31 +132,32 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
         passes += 1
         started = time.time()
         now = clock()
-        try:
-            for e in keeper_pass(k):
-                log.info(e)
-        except Exception as e:  # keep the loop alive; error text can hold RPC keys, so only the type goes out
-            log.error("keeper pass failed: %s: %s", type(e).__name__, redact(str(e)))
-            k.ops.once(f"pass:{now.date()}:{type(e).__name__}", f"Keeper pass failed: {type(e).__name__}. See the service logs.")
+        if k:
+            try:
+                for e in keeper_pass(k):
+                    log.info(e)
+            except Exception as e:  # keep the loop alive; error text can hold RPC keys, so only the type goes out
+                log.error("keeper pass failed: %s: %s", type(e).__name__, redact(str(e)))
+                ops.once(f"pass:{now.date()}:{type(e).__name__}", f"Keeper pass failed: {type(e).__name__}. See the service logs.")
         if cfg.pricing_enabled and schedule.due(now):
             outcome = None
             try:
-                outcome = pricer(cfg, publish_it=not k.book.dry_run, out=None, min_stocks=max(1, schedule.best))
+                outcome = pricer(cfg, publish_it=not dry_run, out=None, min_stocks=max(1, schedule.best))
                 if outcome.published:
                     last_menu = f"Menu: published {now:%d %b %H:%M} UTC, {outcome.priced} of {outcome.total} stocks."
-                elif k.book.dry_run and outcome.priced:
+                elif dry_run and outcome.priced:
                     last_menu = f"Menu: priced {now:%d %b %H:%M} UTC, {outcome.priced} of {outcome.total} stocks (dry run, not published)."
                 if outcome.priced == 0:
-                    k.ops.once(f"pricing-none:{now.date()}", f"Pricing failed: no stock could be priced. Retrying hourly; quotes stop once the last menu is 48 hours old.\n{outcome.text}")
+                    ops.once(f"pricing-none:{now.date()}", f"Pricing failed: no stock could be priced. Retrying hourly; quotes stop once the last menu is 48 hours old.\n{outcome.text}")
                 elif outcome.priced < outcome.total:
-                    k.ops.once(f"pricing-partial:{now.date()}", f"Pricing left out {outcome.total - outcome.priced} of {outcome.total} stocks; retrying hourly.\n{outcome.text}")
+                    ops.once(f"pricing-partial:{now.date()}", f"Pricing left out {outcome.total - outcome.priced} of {outcome.total} stocks; retrying hourly.\n{outcome.text}")
             except Exception as e:
                 log.error("pricing failed: %s: %s", type(e).__name__, redact(str(e)))
-                k.ops.once(f"pricing-error:{now.date()}", f"Pricing failed: {type(e).__name__}. Retrying hourly.")
-            schedule.record(now, outcome, k.book.dry_run)
-        if reported_on != now.date() and now.hour >= cfg.report_hour_utc:
+                ops.once(f"pricing-error:{now.date()}", f"Pricing failed: {type(e).__name__}. Retrying hourly.")
+            schedule.record(now, outcome, dry_run)
+        if k and reported_on != now.date() and now.hour >= cfg.report_hour_utc:
             try:
-                k.ops.post(k.report(k.plans(), k.book.now(), last_menu))
+                ops.post(k.report(k.plans(), k.book.now(), last_menu))
                 reported_on = now.date()
             except Exception as e:
                 log.error("report failed: %s: %s", type(e).__name__, redact(str(e)))
@@ -180,6 +187,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "run":
         loop(cfg)
         return 0
+    if not cfg.keeper_enabled:
+        print("PLANBOOK_ADDRESS is not set: nothing to do for this command")
+        return 1
     k = make_keeper(cfg)
     if args.cmd == "once":
         for e in keeper_pass(k):

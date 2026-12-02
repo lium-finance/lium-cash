@@ -12,6 +12,8 @@ The keeper:
 - sends opt-in payment reminders
 - posts a daily book report
 
+**Pricing-only mode:** with no `PLANBOOK_ADDRESS` set, the service only prices and publishes the menu. That is how it runs before PlanBook is deployed (T8), and no keeper key is needed.
+
 **Dry run is the default.** Until `DRY_RUN=false`:
 - every transaction is simulated and logged, and none is sent
 - no reminder goes out
@@ -103,7 +105,7 @@ SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>
 | Variable | Default | Notes |
 |---|---|---|
 | `KEEPER_CHAIN_ID` | | 8453, 84532, or 31337 for tests |
-| `KEEPER_RPC_URL`, `PLANBOOK_ADDRESS` | | Required for the keeper |
+| `KEEPER_RPC_URL`, `PLANBOOK_ADDRESS` | | Required for the keeper. Without them the service runs pricing only |
 | `KEEPER_PRIVATE_KEY` | | A key with no special rights, holding a little ETH for gas. Required when `DRY_RUN=false` |
 | `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |
@@ -149,7 +151,7 @@ Run `forge build` first, then:
 cd keeper && pip install -r requirements-dev.txt && pytest
 ```
 
-The suite has 38 tests:
+The suite has 40 tests:
 - **Model:** the reconcile of the 27 Nov menu, all 10 stocks, and both period conventions.
 - **Chain parsing:** reading a real Nasdaq option chain.
 - **Menu:** schema validation and the schema copy.
