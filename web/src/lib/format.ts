@@ -44,3 +44,12 @@ export function duration(sec: number): string {
 export function short(a: string): string {
   return `${a.slice(0, 6)}…${a.slice(-4)}`;
 }
+
+/** Seconds left -> "2 days left" / "5 hours left" / "8 minutes left" (grace countdown, no seconds). */
+export function timeLeft(sec: number): string {
+  if (sec <= 0) return 'ended';
+  if (sec >= 2 * 86400) return `${Math.floor(sec / 86400)} days left`;
+  if (sec >= 2 * 3600) return `${Math.floor(sec / 3600)} hours left`;
+  const m = Math.max(1, Math.ceil(sec / 60));
+  return `${m} minute${m === 1 ? '' : 's'} left`;
+}

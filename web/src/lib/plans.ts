@@ -37,6 +37,12 @@ export function nextPayment(p: Pick<PlanView, 'balance' | 'ratePpb' | 'paid' | '
   return part >= p.balance ? p.balance + interest : p.instalment;
 }
 
+/** True when the next payment ends the plan (the last one, or a remainder smaller than the instalment). */
+export function isFinalPayment(p: Pick<PlanView, 'balance' | 'ratePpb' | 'paid' | 'periods' | 'instalment'>): boolean {
+  const interest = (p.balance * BigInt(p.ratePpb)) / 1_000_000_000n;
+  return p.paid + 1 >= p.periods || p.instalment - interest >= p.balance;
+}
+
 /** Owed if paid off now: balance plus this period's interest (PlanBook.payoff / owedNow). */
 export function payoffAmount(p: Pick<PlanView, 'balance' | 'ratePpb'>): bigint {
   return p.balance + (p.balance * BigInt(p.ratePpb)) / 1_000_000_000n;

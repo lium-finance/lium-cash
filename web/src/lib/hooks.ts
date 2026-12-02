@@ -34,6 +34,10 @@ export function useStocks(stocks: Address[]) {
     contracts: stocks.map((s) => ({ address: book, abi: planBookClientAbi, functionName: 'stockConfig' as const, args: [s] as const })),
     query: { enabled: stocks.length > 0 && !!book },
   });
+  const rooms = useReadContracts({
+    contracts: stocks.map((s) => ({ address: book, abi: planBookClientAbi, functionName: 'capacityLeft' as const, args: [s] as const })),
+    query: { enabled: stocks.length > 0 && !!book, refetchInterval: 60_000 },
+  });
   const feeds = (configs.data ?? []).map((r) => (r.status === 'success' ? (r.result as { feed: Address }).feed : undefined));
   const prices = useReadContracts({
     contracts: feeds.map((f) => ({ address: f as Address, abi: feedAbi, functionName: 'latestRoundData' as const })),
@@ -44,7 +48,12 @@ export function useStocks(stocks: Address[]) {
     const p = prices.data?.[i];
     const cfg = c?.status === 'success' ? (c.result as { enabled: boolean; maxPrincipal: bigint; minDownBps: number; stockDecimals: number }) : undefined;
     const round = p?.status === 'success' ? (p.result as readonly [bigint, bigint, bigint, bigint, bigint]) : undefined;
-    return { stock: s, config: cfg, price: round?.[1], updatedAt: round?.[3], loading: configs.isLoading || prices.isLoading };
+    const room = rooms.data?.[i];
+    return {
+      stock: s, config: cfg, price: round?.[1], updatedAt: round?.[3], loading: configs.isLoading || prices.isLoading,
+      /** Financed USDC still allowed under the stock's cap (PlanBook.capacityLeft); undefined while unknown. */
+      room: room?.status === 'success' ? (room.result as bigint) : undefined,
+    };
   });
 }
 

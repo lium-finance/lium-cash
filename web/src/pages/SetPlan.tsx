@@ -12,6 +12,9 @@ import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { PriceChart } from '../components/Price';
 import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
+import { useAccess, useAcknowledged } from '../lib/access';
+import { AccessSheet } from '../components/AccessSheet';
+import { useQueryClient } from '@tanstack/react-query';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
@@ -67,6 +70,10 @@ export function SetPlan() {
   const client = usePublicClient();
   const tx = useSend();
   const [feeAsk, setFeeAsk] = useState(false);
+  const access = useAccess(address);
+  const [ack, setAcked] = useAcknowledged(address);
+  const [accessOpen, setAccessOpen] = useState(false);
+  const queryClient = useQueryClient();
   const balance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'balanceOf', args: address ? [address] : undefined, query: { enabled: !!address } });
   const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address ? [address, network.planBook!] : undefined, query: { enabled: !!address } });
   const [step, setStep] = useState<Step>({ kind: 'idle' });
@@ -244,7 +251,7 @@ export function SetPlan() {
           </button>
         ) : (
           <>
-            <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={() => start()}>
+            <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={() => (access.data?.ready && ack ? start() : setAccessOpen(true))}>
               Pay {payToday !== undefined ? usd(payToday) : ''} USDC
             </button>
             {disabledReason ? <p className="btn-reason">{disabledReason}</p> : <p className="btn-reason">{feeLine(tx, (allowance.data ?? 0n) < (payToday ?? 0n) ? 2 : 1)}</p>}
@@ -255,6 +262,11 @@ export function SetPlan() {
               </div>
             )}
           </>
+        )}
+        {accessOpen && address && (
+          <AccessSheet wallet={address} access={access.data} ack={ack} onAck={setAcked}
+            onUpdate={(a) => queryClient.setQueryData(['access', address.toLowerCase()], a)}
+            onReady={() => { setAccessOpen(false); start(); }} onClose={() => setAccessOpen(false)} />
         )}
         <div aria-live="polite">{step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}</div>
       </section>

@@ -50,6 +50,7 @@ export function Home() {
         <p className="lead" style={{ marginTop: 'var(--space-3)' }}>
           Pay some now and we buy the whole position at today's price and hold it for you. No liquidation price. The most you can lose is what you've paid in.
         </p>
+        <p style={{ marginTop: 'var(--space-3)' }}><Link to="/plans">Have a plan? Manage it</Link></p>
       </section>
 
       <section className="section" aria-labelledby="stocks-h">
@@ -68,6 +69,10 @@ export function Home() {
             const h = headline(s);
             const p = live[i]?.price;
             const series = seriesFor(prices.data, s.symbol);
+            const minDown = Math.min(...s.terms.map((t) => t.downBps));
+            // Full: the room left cannot finance even the smallest plan ($50 at the lowest down payment).
+            const full = live[i]?.room !== undefined && live[i].room! * 10_000n < 50_000_000n * BigInt(10_000 - minDown);
+            const other = full ? stocks.find((o, j) => j !== i && live[j]?.room !== undefined && live[j].room! > 0n) : undefined;
             return (
               <li key={s.address}>
                 <Link to={`/plan/${s.symbol}`} className="row stock-row">
@@ -80,8 +85,17 @@ export function Home() {
                   </span>
                   {series && <TodayColumn s={series} live={feedDollars(p)} />}
                   <span className="row-end">
-                    <span className="fig">{h.down}</span>
-                    <span className="row-sub">{h.then}</span>
+                    {full ? (
+                      <>
+                        <span className="fig">Full for now</span>
+                        <span className="row-sub">{other ? `try ${stockName(other.symbol)}` : 'back soon'}</span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="fig">{h.down}</span>
+                        <span className="row-sub">{h.then}</span>
+                      </>
+                    )}
                   </span>
                   <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
                     <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { instalmentFor } from '../../api-tests/helpers';
 import { usd } from './format';
-import { leftToPay, nextPayment, paidIn, payoffAmount, walkAwaySplit } from './plans';
+import { isFinalPayment, leftToPay, nextPayment, paidIn, payoffAmount, walkAwaySplit } from './plans';
 
 const RATE = 9_863_014n; // 12% APR per 30 days, PlanBook ppb
 const usdc = (d: number) => BigInt(Math.round(d * 1e6));
@@ -52,6 +52,10 @@ describe('money maths match PlanBook', () => {
       expect(paidIn(p) + leftToPay(p)).toBe(1_026_100_706n);
     }
     expect(leftToPay({ ...plan(5), balance: 0n })).toBe(0n);
+  });
+
+  it('the final payment is the sixth, and only the sixth', () => {
+    expect([0, 1, 2, 3, 4, 5].map((n) => isFinalPayment(plan(n)))).toEqual([false, false, false, false, false, true]);
   });
 
   it('paying off costs the balance plus one period of interest', () => {

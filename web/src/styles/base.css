@@ -156,3 +156,15 @@ a { color: inherit; }
 .progress { display: flex; gap: 3px; }
 .progress span { flex: 1; height: 5px; border-radius: 2px; background: var(--line); }
 .progress span[data-done='true'] { background: var(--ink); }
+
+/* ---------------------------------------------------------------- access checklist (D4, DT2) */
+.check-list { list-style: none; margin: 0; padding: 0; }
+.check-step { display: flex; gap: var(--space-3); padding: var(--space-3) 0; border-bottom: 1px solid var(--hairline); }
+.check-step:last-child { border-bottom: none; }
+.check-mark { width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; border: 1.5px solid var(--line); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--on-ink); }
+.check-mark[data-done='true'] { background: var(--ink); border-color: var(--ink); }
+.invite-form { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+.invite-form .input { flex: 1; min-width: 0; height: var(--touch-min); text-transform: uppercase; }
+.ack { display: flex; gap: var(--space-2); align-items: flex-start; font-size: 14px; color: var(--graphite); margin-top: var(--space-1); cursor: pointer; }
+.ack input { width: 20px; height: 20px; margin: 2px 0 0; flex-shrink: 0; accent-color: var(--ink); }
+.link-btn { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 24px; }

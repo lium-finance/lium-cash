@@ -4,7 +4,7 @@ import { WalletButton } from '../components/Layout';
 import { STATUS } from '../lib/abi';
 import { MoveToday } from '../components/Price';
 import { network } from '../config';
-import { dateTime, units, usd } from '../lib/format';
+import { dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
 import { isActive, leftToPay, nextPayment, useFeedPrice, usePlanIds, usePlans, type PlanView } from '../lib/plans';
 import { feedDollars, liveFor, planMoveToday, seriesFor, sessionWord, usePrices, type Series } from '../lib/prices';
@@ -60,7 +60,7 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
         {active && (
           <div className="row-end">
             <span className="fig">{usd(leftToPay(p))} left</span>
-            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{inGrace ? 'late, in grace' : `next ${nextShort(p.nextDue)}`}</span>
+            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{inGrace ? `late: ${timeLeft(Number(p.defaultAt) - now)}` : `next ${nextShort(p.nextDue)}`}</span>
           </div>
         )}
       </div>
@@ -110,7 +110,7 @@ export function Plans() {
         </div>
       )}
       <div className="section plans-grid">
-        {(ids.isLoading || isLoading) && <div className="card skeleton" style={{ height: 96 }} />}
+        {(ids.isLoading || isLoading) && [0, 1].map((i) => <div key={i} className="card skeleton" style={{ height: 112 }} aria-hidden="true" />)}
         {!ids.isLoading && sorted.length === 0 && (
           <div className="card stack">
             <p className="title">No plans yet</p>

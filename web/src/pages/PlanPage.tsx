@@ -1,17 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Address } from 'viem';
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
 import { erc20Abi, planBookClientAbi, STATUS } from '../lib/abi';
-import { dateTime, price, units, usd } from '../lib/format';
+import { dateTime, price, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
-import { leftToPay, nextPayment, paidIn, payoffAmount, useFeedPrice, usePlans, walkAwaySplit, type PlanView } from '../lib/plans';
+import { isFinalPayment, leftToPay, nextPayment, paidIn, payoffAmount, useFeedPrice, usePlans, walkAwaySplit, type PlanView } from '../lib/plans';
 import { feedDollars, liveFor, planMoveToday, seriesFor, sessionWord, usePrices } from '../lib/prices';
 import { StockLogo, stockName } from '../lib/stocks';
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { MoveToday, PriceChart } from '../components/Price';
 import { Progress } from './Plans';
+import { Sheet } from '../components/Sheet';
 import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 /** The payments still to come, with their due dates (Paper "Schedule"). */
@@ -44,6 +45,21 @@ function Schedule({ p }: { p: PlanView }) {
 
 type Busy = { text: string } | null;
 
+/** When this device first saw the plan's stock waiting to be sent (D8: "Collect now" after 10 minutes). */
+function useSendingSince(id: bigint | undefined, sending: boolean): number {
+  const key = `lium.sending.${network.name}.${String(id)}`;
+  const [since, setSince] = useState(() => Math.floor(Date.now() / 1000));
+  useEffect(() => {
+    if (id === undefined || !sending) return;
+    try {
+      const seen = Number(localStorage.getItem(key));
+      if (seen > 0) setSince(seen);
+      else localStorage.setItem(key, String(Math.floor(Date.now() / 1000)));
+    } catch { /* storage blocked: count from this visit */ }
+  }, [id, sending, key]);
+  return since;
+}
+
 export function PlanPage() {
   const { id = '0' } = useParams();
   const planId = BigInt(/^\d+$/.test(id) ? id : '0');
@@ -74,7 +90,8 @@ export function PlanPage() {
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
-  const [feeAsk, setFeeAsk] = useState<{ label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[] } | null>(null);
+  const sendingSince = useSendingSince(p?.id, claimable > 0n && p?.status !== STATUS.Active);
+  const [feeAsk, setFeeAsk] = useState<{ label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[]; claimToo?: boolean } | null>(null);
 
   if (isLoading) return <p className="section skeleton">Loading…</p>;
   if (!p) return <section className="section"><p>We can't find that plan.</p><Link to="/plans">Your plans</Link></section>;
@@ -90,7 +107,7 @@ export function PlanPage() {
     ? planMoveToday(series, Number(p.units) / 10 ** p.stockDecimals, liveFor(series, liveDollars, Number(now)) ?? series.last, Number(p.start), Number(p.startPrice) / 10 ** p.feedDecimals)
     : undefined;
 
-  type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[] };
+  type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[]; claimToo?: boolean };
 
   /** Approve (when needed) and act: one confirmation on a smart wallet, one transaction per step otherwise (D7). */
   async function run(a: Action, sponsor = true) {
@@ -102,6 +119,8 @@ export function PlanPage() {
       calls.push({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, a.amount] });
     }
     calls.push({ label: a.label, address: network.planBook!, abi: planBookClientAbi, functionName: a.fn, args: a.args });
+    // D8: smart wallets collect the stock in the same confirmation when it is certainly owed (claim reverts at zero).
+    if (tx.batches && a.claimToo) calls.push({ label: 'collect', address: network.planBook!, abi: planBookClientAbi, functionName: 'claim', args: [p!.stock, address] });
     try {
       await tx.send(calls, (text) => setBusy({ text }), { sponsor });
       setSheet(false);
@@ -115,6 +134,7 @@ export function PlanPage() {
   }
 
   const split = feed && active ? walkAwaySplit(p, off, feed.price) : null;
+  const waitedLong = Number(now) - sendingSince >= 600;
   const walkReason = closed ? 'Walking away waits until the US market opens.' : paused ? 'Paused by Coinbase for a corporate action. Paying still works.' : null;
 
   return (
@@ -163,15 +183,15 @@ export function PlanPage() {
 
       {active ? (
         <div className="card section stack">
-          <p className="label" style={{ margin: 0 }}>{inGrace ? 'Late: pay before the grace ends' : 'Next payment'}</p>
+          <p className="label" style={{ margin: 0 }}>{inGrace ? `Late: ${timeLeft(Number(p.defaultAt - now))} to pay` : 'Next payment'}</p>
           <p className="money" style={{ margin: 0 }}>{usd(due)}</p>
           <p className={inGrace ? 'danger-text' : 'muted'} style={{ margin: 0 }}>
             {inGrace ? `Grace ends ${dateTime(p.defaultAt)}. After that the plan can be ended and the stock split at that day's price.` : `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.`}
           </p>
           {mine ? (
             <>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay', args: [p.id] })}>Pay {usd(due)} now</button>
-              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff', args: [p.id] })}>
+              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay', args: [p.id], claimToo: isFinalPayment(p) })}>Pay {usd(due)} now</button>
+              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff', args: [p.id], claimToo: true })}>
                 Pay off
                 <small>{usd(off)} today</small>
               </button>
@@ -194,11 +214,11 @@ export function PlanPage() {
           <p className="title">{p.status === STATUS.Repaid ? 'Paid off. The stock is yours.' : 'This plan has ended.'}</p>
           {claimable > 0n ? (
             <>
-              <p className="muted">Sending {units(claimable, p.stockDecimals)} {symbol} to your wallet. It usually arrives within a few minutes.</p>
-              {mine && <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'collect', amount: null, fn: 'claim', args: [p.stock as Address, address as Address] })}>Collect now</button>}
+              <p className="muted" role="status">Sending {units(claimable, p.stockDecimals)} {symbol} to your wallet. It usually arrives within 10 minutes.</p>
+              {mine && waitedLong && <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'collect', amount: null, fn: 'claim', args: [p.stock as Address, address as Address] })}>Collect now</button>}
             </>
           ) : (
-            <p className="muted">Nothing left to collect: the stock for this plan is in your wallet.</p>
+            <p className="muted">In your wallet.</p>
           )}
         </div>
       )}
@@ -206,19 +226,17 @@ export function PlanPage() {
       {active && <Schedule p={p} />}
 
       {sheet && split && (
-        <div className="backdrop" role="dialog" aria-modal="true" aria-labelledby="walk-h" onKeyDown={(e) => e.key === 'Escape' && setSheet(false)}>
-          <div className="sheet stack">
-            <h2 id="walk-h" className="heading">Walk away?</h2>
-            {split.underwater ? (
-              <p>You get nothing back. LIUM takes all {units(p.units, p.stockDecimals)} {symbol}. You owe nothing more.</p>
-            ) : (
-              <p>You get about <strong className="fig">{units(split.toYou, p.stockDecimals)} {symbol}</strong> (worth {usd(split.worth)}). You get stock, not USDC. LIUM takes {units(split.toLium, p.stockDecimals)} {symbol} for the {usd(off)} still owed.</p>
-            )}
-            {feed && <p className="legal">Price {price(feed.price)}, as of {dateTime(feed.updatedAt)}. The split uses the price when your walk-away goes through. This can't be undone.</p>}
-            <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle', args: [p.id] })}>Walk away now</button>
-            <button className="btn btn-outline" autoFocus onClick={() => setSheet(false)}>Keep my plan</button>
-          </div>
-        </div>
+        <Sheet labelledBy="walk-h" onClose={() => setSheet(false)}>
+          <h2 id="walk-h" className="heading">Walk away?</h2>
+          {split.underwater ? (
+            <p>You get nothing back. LIUM takes all {units(p.units, p.stockDecimals)} {symbol}. You owe nothing more.</p>
+          ) : (
+            <p>You get about <strong className="fig">{units(split.toYou, p.stockDecimals)} {symbol}</strong> (worth {usd(split.worth)}). You get stock, not USDC. LIUM takes {units(split.toLium, p.stockDecimals)} {symbol} for the {usd(off)} still owed.</p>
+          )}
+          {feed && <p>Price {price(feed.price)}, as of {dateTime(feed.updatedAt)}. The split uses the price when your walk-away goes through. This can't be undone.</p>}
+          <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle', args: [p.id], claimToo: split.toYou * 20n > p.units })}>Walk away now</button>
+          <button className="btn btn-outline" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
+        </Sheet>
       )}
     </section>
   );
