@@ -27,7 +27,10 @@ class Config:
     funding_rate: float
     pricing_enabled: bool
     blob_token: str | None
-    stocks: dict[str, str]
+    stocks: dict[str, str]  # symbol -> token address
+    tickers: dict[str, str]  # symbol -> exchange ticker, when it is not the symbol minus "c" (test tokens)
+    test_feeds: list[tuple[str, str, str]]  # (symbol, test feed, mainnet Chainlink feed) the keeper posts (testnets)
+    mainnet_rpc_url: str
     min_sweep_usdc: float
     min_keeper_eth: float
     alert_webhook: str | None
@@ -107,7 +110,20 @@ def load(env=None, need_chain: bool = True) -> Config:
 
     stocks_path = Path((env.get("STOCKS_FILE") or "").strip() or DEFAULT_STOCKS)
     all_stocks = json.loads(stocks_path.read_text())
-    stocks = all_stocks.get(str(chain_id), {})
+    stocks: dict[str, str] = {}
+    tickers: dict[str, str] = {}
+    test_feeds: list[tuple[str, str, str]] = []
+    for symbol, entry in (all_stocks.get(str(chain_id)) or {}).items():
+        if isinstance(entry, str):
+            stocks[symbol] = entry
+            continue
+        stocks[symbol] = entry["address"]
+        if entry.get("ticker"):
+            tickers[symbol] = entry["ticker"]
+        if entry.get("testFeed") and entry.get("mainnetFeed"):
+            if chain_id == 8453:
+                raise ConfigError("test feeds are for test networks only")
+            test_feeds.append((symbol, entry["testFeed"], entry["mainnetFeed"]))
 
     return Config(
         chain_id=chain_id,
@@ -122,6 +138,9 @@ def load(env=None, need_chain: bool = True) -> Config:
         pricing_enabled=pricing_enabled,
         blob_token=blob_token,
         stocks=stocks,
+        tickers=tickers,
+        test_feeds=test_feeds,
+        mainnet_rpc_url=(env.get("MAINNET_RPC_URL") or "").strip() or "https://mainnet.base.org",
         min_sweep_usdc=_float(env, "MIN_SWEEP_USDC", 10.0, 0.0, 1e9),
         min_keeper_eth=_float(env, "MIN_KEEPER_ETH", 0.002, 0.0, 100.0),
         alert_webhook=(env.get("ALERT_WEBHOOK_URL") or "").strip() or None,

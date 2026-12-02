@@ -24,6 +24,7 @@ from .notify import Ops, Store, redact
 from .pricing.menu import build_menu, detail, nasdaq_vols, publish, summary
 from .pricing.model import Model
 from .tasks import Keeper
+from .testnet import FeedPoster
 
 log = logging.getLogger("lium_keeper")
 
@@ -37,10 +38,16 @@ def make_keeper(cfg: cfgmod.Config) -> Keeper:
                   min_keeper_eth=cfg.min_keeper_eth)
 
 
-def keeper_pass(k: Keeper) -> list[str]:
+def keeper_pass(k: Keeper, poster: FeedPoster | None = None) -> list[str]:
     now = k.book.now()
+    events: list[str] = []
+    if poster:  # test networks: fresh prices first; a mainnet RPC failure must not stop settlement
+        try:
+            events = poster.run(now)
+        except Exception as e:
+            events = [f"posting test prices failed: {type(e).__name__}"]
     plans = k.plans()
-    events = k.settle_due(plans, now)
+    events += k.settle_due(plans, now)
     plans = k.plans()  # settlement changes statuses
     events += k.sweep(plans)
     events += k.remind(plans, now)
@@ -63,7 +70,8 @@ def run_pricing(cfg: cfgmod.Config, publish_it: bool, out: str | None, min_stock
     now = dt.datetime.now(dt.timezone.utc)
     if not cfg.stocks:
         return PricingOutcome(0, 0, None, f"no stocks listed for chain {cfg.chain_id} in stocks.json")
-    run = build_menu(cfg.chain_id, cfg.stocks, nasdaq_vols(now.date(), cfg.funding_rate), Model(funding=cfg.funding_rate), now)
+    run = build_menu(cfg.chain_id, cfg.stocks, nasdaq_vols(now.date(), cfg.funding_rate), Model(funding=cfg.funding_rate), now,
+                     tickers=cfg.tickers)
     log.info("pricing detail: %s", json.dumps(detail(run)))
     priced = len(run.menu["stocks"]) if run.menu else 0
     text = summary(run)
@@ -116,6 +124,7 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
          keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None) -> None:
     """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode, before PlanBook is deployed)."""
     k = keeper or (make_keeper(cfg) if cfg.keeper_enabled else None)
+    poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if k and cfg.test_feeds and keeper is None else None
     ops = k.ops if k else (ops or Ops(cfg.alert_webhook, cfg.telegram_token, cfg.ops_chat_id))
     dry_run = k.book.dry_run if k else cfg.dry_run
     if not ops.configured:
@@ -134,7 +143,7 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
         now = clock()
         if k:
             try:
-                for e in keeper_pass(k):
+                for e in keeper_pass(k, poster):
                     log.info(e)
             except Exception as e:  # keep the loop alive; error text can hold RPC keys, so only the type goes out
                 log.error("keeper pass failed: %s: %s", type(e).__name__, redact(str(e)))
@@ -192,7 +201,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     k = make_keeper(cfg)
     if args.cmd == "once":
-        for e in keeper_pass(k):
+        poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if cfg.test_feeds else None
+        for e in keeper_pass(k, poster):
             print(e)
         return 0
     print(k.report(k.plans(), k.book.now()))

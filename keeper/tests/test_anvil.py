@@ -18,6 +18,7 @@ from web3 import Web3
 from lium_keeper.chain import ACTIVE, REPAID, SETTLED, Book
 from lium_keeper.notify import Ops
 from lium_keeper.tasks import Keeper
+from lium_keeper.testnet import FeedPoster
 
 OUT = Path(__file__).resolve().parents[2] / "out"
 MNEMONIC = "test test test test test test test test test test test junk"  # anvil's public test mnemonic
@@ -186,3 +187,20 @@ def test_keeper_settles_and_sweeps_real_plans(world):
 
     report = k.report(k.plans() + [k.book.get_plan(p1), k.book.get_plan(p2)], w3.eth.get_block("latest")["timestamp"])
     assert "tNVDAc" in report and "Funder:" in report and "Keeper gas:" in report
+
+
+def test_feed_poster_copies_the_mainnet_price_into_the_keepers_test_feed(world):
+    """On test networks the keeper owns the test feeds and copies the mainnet price into them."""
+    w3, admin, keeper_acct = world["w3"], world["admin"].address, world["keeper"].address
+    mainnet_feed = deploy(w3, "TestFeed", admin, "mainnet NVDA", admin)  # stands in for the Chainlink feed
+    test_feed = deploy(w3, "TestFeed", admin, "tNVDA / USD", keeper_acct)
+    tx(w3, mainnet_feed.functions.setAnswer(180 * 10**8), admin)
+    k = make_keeper(world, dry_run=False)
+    poster = FeedPoster(k.book, w3, [("tNVDAc", test_feed.address, mainnet_feed.address)])
+    now = w3.eth.get_block("latest")["timestamp"]
+    ev = poster.run(now)
+    assert ev and ev[0].startswith("posted tNVDAc 180.00")
+    assert test_feed.functions.latestRoundData().call()[1] == 180 * 10**8
+    assert poster.run(w3.eth.get_block("latest")["timestamp"]) == []  # unchanged and fresh: nothing sent
+    tx(w3, mainnet_feed.functions.setAnswer(181 * 10**8), admin)
+    assert poster.run(w3.eth.get_block("latest")["timestamp"])[0].startswith("posted tNVDAc 181.00")

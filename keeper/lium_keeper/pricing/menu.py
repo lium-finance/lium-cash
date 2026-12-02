@@ -55,6 +55,7 @@ def build_menu(
     now: dt.datetime,
     apr: float = APR_CAP,
     fee_bps: int = 0,
+    tickers: dict[str, str] | None = None,
 ) -> MenuRun:
     """Prices every stock. A stock whose vols cannot be read, or with no plan length under the cap, is left out.
     After MAX_FETCH_FAILURES_IN_A_ROW fetch failures the rest are not tried."""
@@ -68,7 +69,7 @@ def build_menu(
             r.error = "not tried: the option data source is failing"
             continue
         try:
-            r.vols = vols_for(ticker(symbol))
+            r.vols = vols_for((tickers or {}).get(symbol) or ticker(symbol))
             fetch_failures = 0
         except FetchError as e:
             fetch_failures += 1
