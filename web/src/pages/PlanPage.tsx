@@ -13,6 +13,7 @@ import { paymentSchedule } from '../../api/_lib/schedule';
 import { MoveToday, PriceChart } from '../components/Price';
 import { Progress } from './Plans';
 import { Sheet } from '../components/Sheet';
+import { RemindersRow } from '../components/Reminders';
 import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 /** The payments still to come, with their due dates (Paper "Schedule"). */
@@ -226,6 +227,7 @@ export function PlanPage() {
       )}
 
       {active && <Schedule p={p} />}
+      {active && mine && address && <RemindersRow wallet={address} />}
 
       {sheet && split && (
         <Sheet labelledBy="walk-h" onClose={() => setSheet(false)}>

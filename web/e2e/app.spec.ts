@@ -103,6 +103,50 @@ test.describe('with the test buyer wallet', () => {
     await expect(pay).toBeFocused(); // focus returns to Pay
   });
 
+  test('reminders: Remind me, a signed email request, the code, then "Reminders on"', async ({ page }) => {
+    const w = await injectWallet(page, key!);
+    let status = { on: false, email: false, telegram: false, pendingEmail: false, channels: { email: true, telegram: true } };
+    const posts: Record<string, unknown>[] = [];
+    // The live channels (Resend, Telegram) are not set up yet, so the API is a fake; the wallet signature is real.
+    await page.route('**/api/reminders**', async (route) => {
+      if (route.request().method() === 'GET') return route.fulfill({ json: status });
+      const body = route.request().postDataJSON();
+      posts.push(body);
+      if (body.action === 'email') {
+        status = { ...status, pendingEmail: true };
+        return route.fulfill({ json: { sent: true } });
+      }
+      if (body.action === 'verify') {
+        status = { ...status, on: true, email: true, pendingEmail: false };
+        return route.fulfill({ json: status });
+      }
+      return route.fulfill({ status: 400, json: { error: 'bad_request', message: 'Unknown action.' } });
+    });
+    await page.goto('/plans');
+    await connect(page);
+    const row = page.locator('.remind-row');
+    await expect(row).toContainText('Get a reminder before each payment.');
+    await row.getByRole('button', { name: 'Remind me' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment reminders' });
+    await expect(sheet).toBeVisible();
+    await sheet.getByLabel('Email address').fill(' Buyer@Example.com ');
+    await sheet.getByRole('button', { name: 'Send code' }).click();
+    await expect(sheet.getByLabel('6-digit code from the email')).toBeVisible();
+    // The request carries the normalised address and a signature by this wallet over exactly that change.
+    const { verifyMessage } = await import('viem');
+    const { reminderMessage } = await import('../api/_lib/reminderMessage');
+    const sent = posts[0] as { email: string; issued: string; signature: `0x${string}`; wallet: `0x${string}` };
+    expect(sent.email).toBe('buyer@example.com');
+    expect(await verifyMessage({ address: w.address, message: reminderMessage({ action: 'email', wallet: sent.wallet, email: sent.email, issued: sent.issued }), signature: sent.signature })).toBe(true);
+    await axe(page);
+    await sheet.getByLabel('6-digit code from the email').fill('123456');
+    await sheet.getByRole('button', { name: 'Confirm' }).click();
+    await expect(sheet.getByText('On', { exact: true })).toBeVisible();
+    await shot(page, 'reminders');
+    await sheet.getByRole('button', { name: 'Done' }).click();
+    await expect(row).toContainText('Reminders on: before each payment, by email.');
+  });
+
   test('opens a $50 plan on Base Sepolia (E2E_TX=1)', async ({ page }) => {
     test.skip(process.env.E2E_TX !== '1', 'sends real test-network transactions; set E2E_TX=1');
     test.setTimeout(240_000);

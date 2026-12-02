@@ -3,6 +3,7 @@ import { useAccount } from 'wagmi';
 import { WalletButton } from '../components/Layout';
 import { STATUS } from '../lib/abi';
 import { MoveToday } from '../components/Price';
+import { RemindersRow } from '../components/Reminders';
 import { network } from '../config';
 import { dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
@@ -70,7 +71,7 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
 }
 
 export function Plans() {
-  const { isConnected } = useAccount();
+  const { isConnected, address } = useAccount();
   const ids = usePlanIds();
   const { plans, isLoading, isError, refetch } = usePlans(ids.data ?? []);
   const menu = useMenu();
@@ -118,6 +119,7 @@ export function Plans() {
             <Link to="/" className="btn btn-primary">See the stocks</Link>
           </div>
         )}
+        {address && sorted.some(isActive) && <RemindersRow wallet={address} />}
         {sorted.map((p) => {
           const symbol = symbolFor(p.stock, menu.data?.stocks);
           return <PlanCard key={String(p.id)} p={p} symbol={symbol} now={now} series={seriesFor(prices.data, symbol)} />;

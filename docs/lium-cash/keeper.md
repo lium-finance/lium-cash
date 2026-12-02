@@ -118,17 +118,29 @@ The app's sparklines, day-change pills, plan chart (1D, 1W, 1M, 1Y) and each pla
 
 The shape is documented in `keeper/lium_keeper/pricing/series.py`.
 
-## Reminder opt-ins (for the app, T6)
+## Reminder opt-ins (DT9)
 
-The app writes the opt-in to the same Upstash Redis store as the invites:
+The app writes the opt-in through `/api/reminders` (`web/api/_lib/reminders.ts`), into the same Upstash store as the invites. The keeper reads it and sends reminders 3 days and 1 day before each due date. On the test network, where periods are an hour, it sends one reminder in the hour before each payment.
 
 ```
-SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>"}'
+remind:<wallet in lower case>  {"email": "<address>", "telegram": "<chat id>"}   verified channels only
 ```
 
-- Either field may be left out.
-- Deleting the key stops reminders.
-- How the app gets a Telegram chat id (a bot `/start` link) is part of T6.
+- **Signed:** every change except the code check is signed by the wallet. The message text is in `web/api/_lib/reminderMessage.ts`, and smart wallets work through ERC-1271 and ERC-6492.
+- **Email:** stored only after the 6-digit code from the email comes back (15 minutes, 5 tries, one code a minute).
+- **Telegram:** stored when the buyer presses Start in the bot. The link is one-use and lasts 15 minutes, and `/stop` in the bot turns it off.
+- **Off:** removing a channel deletes it. With no channel left, the key is deleted.
+- **Privacy:** `GET /api/reminders?wallet=` answers with booleans only.
+
+**To turn the channels on (Vercel env, and the keeper's Railway env for sending):**
+- **Email:** `RESEND_API_KEY` and `REMINDER_FROM_EMAIL` (a sender on a domain verified in Resend).
+- **Telegram:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_NAME` (the bot's username), plus `TELEGRAM_WEBHOOK_SECRET` on Vercel only. Register the webhook once:
+  ```bash
+  curl "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" -d url=https://lium-strike.vercel.app/api/telegram -d secret_token=$TELEGRAM_WEBHOOK_SECRET -d 'allowed_updates=["message"]'
+  ```
+- **Store:** the keeper needs the store too: `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`, or the `KV_REST_API_*` names.
+
+A channel without its settings stays hidden in the app.
 
 ## Settings (Railway environment variables)
 
