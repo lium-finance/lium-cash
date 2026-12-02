@@ -163,8 +163,9 @@ def load(env=None, need_chain: bool = True) -> Config:
         alert_webhook=(env.get("ALERT_WEBHOOK_URL") or "").strip() or None,
         telegram_token=(env.get("TELEGRAM_BOT_TOKEN") or "").strip() or None,
         ops_chat_id=(env.get("OPS_TELEGRAM_CHAT_ID") or "").strip() or None,
-        upstash_url=(env.get("UPSTASH_REDIS_REST_URL") or "").strip() or None,
-        upstash_token=(env.get("UPSTASH_REDIS_REST_TOKEN") or "").strip() or None,
+        # Upstash's own names, or the Vercel integration's KV_REST_API_* names (same store as the app).
+        upstash_url=(env.get("UPSTASH_REDIS_REST_URL") or env.get("KV_REST_API_URL") or "").strip() or None,
+        upstash_token=(env.get("UPSTASH_REDIS_REST_TOKEN") or env.get("KV_REST_API_TOKEN") or "").strip() or None,
         resend_key=(env.get("RESEND_API_KEY") or "").strip() or None,
         reminder_from=(env.get("REMINDER_FROM_EMAIL") or "").strip() or None,
         app_url=((env.get("APP_URL") or "").strip() or "https://lium.cash").rstrip("/"),

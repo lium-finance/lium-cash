@@ -15,6 +15,16 @@ RATE_SCALE = 1_000_000_000
 DAY = 86_400
 
 
+def span(seconds: int) -> str:
+    """3 days / 1 day / 10 minutes / 2 hours: the grace in words (test plans have minutes, not days)."""
+    for unit, size in (("day", DAY), ("hour", 3600), ("minute", 60)):
+        if seconds >= size and seconds % size == 0:
+            n = seconds // size
+            return f"{n} {unit}{'' if n == 1 else 's'}"
+    n = max(1, -(-seconds // 60))
+    return f"{n} minute{'' if n == 1 else 's'}"
+
+
 def next_payment(p: Plan) -> int:
     """What PlanBook.pay will take next, mirroring PlanBook._pay."""
     interest = p.balance * p.rate_ppb // RATE_SCALE
@@ -166,7 +176,7 @@ class Keeper:
         return (
             f"Your {name} plan: payment {p.paid + 1} of {p.periods}, {amount}, is due {day}.\n"
             f"Pay at {self.app_url}/plans/{p.id}\n"
-            f"If it is still unpaid {p.grace // DAY} days after the due date, the plan can be ended and the stock split at that day's price."
+            f"If it is still unpaid {span(p.grace)} after the due date, the plan can be ended and the stock split at that day's price."
         )
 
     # ------------------------------------------------------------------ report and health
