@@ -2,32 +2,69 @@ import { Link } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 import { WalletButton } from '../components/Layout';
 import { STATUS } from '../lib/abi';
+import { MoveToday } from '../components/Price';
+import { network } from '../config';
 import { dateTime, units, usd } from '../lib/format';
-import { isActive, nextPayment, usePlanIds, usePlans, type PlanView } from '../lib/plans';
-import { StockLogo, stockName } from '../lib/stocks';
 import { useMenu } from '../lib/hooks';
+import { isActive, leftToPay, nextPayment, useFeedPrice, usePlanIds, usePlans, type PlanView } from '../lib/plans';
+import { feedDollars, liveFor, planMoveToday, seriesFor, sessionWord, usePrices, type Series } from '../lib/prices';
+import { StockLogo, stockName } from '../lib/stocks';
 
 function symbolFor(stock: string, menu?: { address: string; symbol: string }[]) {
   return menu?.find((s) => s.address.toLowerCase() === stock.toLowerCase())?.symbol ?? 'Stock';
 }
 
-function PlanCard({ p, symbol, now }: { p: PlanView; symbol: string; now: number }) {
-  const inGrace = isActive(p) && Number(p.nextDue) < now;
+const cadence = network.testnet ? 'hourly' : 'monthly';
+
+/** "next 27 Dec" (or "next 10:33 UTC" on the test network, where payments are hourly). */
+function nextShort(sec: bigint): string {
+  const d = new Date(Number(sec) * 1000);
+  return network.testnet
+    ? d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }) + ' UTC'
+    : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** "Upfront paid · 1 of 6 monthly payments", with one segment for the upfront payment and one per payment. */
+export function Progress({ p }: { p: Pick<PlanView, 'paid' | 'periods' | 'status'> }) {
+  const done = p.status === STATUS.Repaid ? p.periods : p.paid;
+  return (
+    <div className="stack" style={{ marginTop: 'var(--space-3)' }}>
+      <div className="progress" aria-hidden="true">
+        {Array.from({ length: p.periods + 1 }, (_, i) => <span key={i} data-done={i <= done} />)}
+      </div>
+      <p className="row-sub" style={{ margin: '6px 0 0' }}>
+        {p.status === STATUS.Repaid ? 'Paid off' : `Upfront paid · ${p.paid} of ${p.periods} ${cadence} payments`}
+      </p>
+    </div>
+  );
+}
+
+function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now: number; series?: Series }) {
+  const active = isActive(p);
+  const inGrace = active && Number(p.nextDue) < now;
+  const feed = useFeedPrice(active ? p.feed : undefined);
+  const held = Number(p.units) / 10 ** p.stockDecimals;
+  const live = feedDollars(feed?.price, p.feedDecimals);
+  const move = series && live !== undefined && active
+    ? planMoveToday(series, held, liveFor(series, live, now) ?? series.last, Number(p.start), Number(p.startPrice) / 10 ** p.feedDecimals)
+    : undefined;
   return (
     <Link to={`/plans/${p.id}`} className="card" style={{ display: 'block', textDecoration: 'none' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        <StockLogo symbol={symbol} />
+        <StockLogo symbol={symbol} size={40} />
         <div className="row-main">
           <span className="row-name">{stockName(symbol)}</span>
-          <span className="row-sub fig">{p.status === STATUS.Active ? `${units(p.units, p.stockDecimals)} ${symbol}` : p.status === STATUS.Repaid ? 'Paid off' : 'Ended'}</span>
+          <span className="row-sub">{active ? `${units(p.units, p.stockDecimals)} ${symbol} · Pay in ${p.periods}` : p.status === STATUS.Repaid ? 'Paid off' : 'Ended'}</span>
+          {move !== undefined && series && <MoveToday change={move} word={sessionWord(series, now)} />}
         </div>
-        {isActive(p) && (
+        {active && (
           <div className="row-end">
-            <span className="fig">{usd(nextPayment(p))}</span>
-            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{inGrace ? 'late, in grace' : `due ${dateTime(p.nextDue)}`}</span>
+            <span className="fig">{usd(leftToPay(p))} left</span>
+            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{inGrace ? 'late, in grace' : `next ${nextShort(p.nextDue)}`}</span>
           </div>
         )}
       </div>
+      {p.status !== STATUS.Settled && <Progress p={p} />}
     </Link>
   );
 }
@@ -37,6 +74,7 @@ export function Plans() {
   const ids = usePlanIds();
   const { plans, isLoading, isError, refetch } = usePlans(ids.data ?? []);
   const menu = useMenu();
+  const prices = usePrices();
   const now = Math.floor(Date.now() / 1000);
 
   if (!isConnected) {
@@ -80,7 +118,10 @@ export function Plans() {
             <Link to="/" className="btn btn-primary">See the stocks</Link>
           </div>
         )}
-        {sorted.map((p) => <PlanCard key={String(p.id)} p={p} symbol={symbolFor(p.stock, menu.data?.stocks)} now={now} />)}
+        {sorted.map((p) => {
+          const symbol = symbolFor(p.stock, menu.data?.stocks);
+          return <PlanCard key={String(p.id)} p={p} symbol={symbol} now={now} series={seriesFor(prices.data, symbol)} />;
+        })}
       </div>
     </section>
   );

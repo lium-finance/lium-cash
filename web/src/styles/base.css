@@ -129,3 +129,30 @@ a { color: inherit; }
   .plans-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); }
   .plans-grid .card + .card { margin-top: 0; }
 }
+
+/* ---------------------------------------------------------------- price moves (Paper, 30 Nov 2026) */
+.stock-row { gap: 10px; padding: 14px var(--space-1); }
+.stock-row .row-sub { font-size: 12px; line-height: 16px; }
+.stock-row .row-end .fig { font-size: 14px; line-height: 18px; }
+.stock-row .row-end .row-sub { font-size: 12px; }
+.today { width: 64px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.move-pill { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; border-radius: var(--radius-full); padding: 1px 6px; color: var(--on-move); font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.move-pill-sm { padding: 1px 5px; font-size: 11px; line-height: 14px; }
+.move-today { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 16px; white-space: nowrap; }
+
+.chart { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 4px; }
+.chart-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
+.chart-price { font-family: var(--font-mono); font-weight: 500; font-size: 26px; line-height: 30px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.chart-change { display: flex; align-items: center; gap: 6px; margin-top: 5px; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.chart-axis { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); font-size: 11px; line-height: 14px; color: var(--muted); }
+.chart-axis .fig { font-weight: 400; }
+.chart-swatch { display: inline-block; width: 16px; border-top: 2px dashed var(--chart-baseline); vertical-align: middle; margin-right: 6px; }
+.chart-empty { font-size: 12px; fill: var(--muted); }
+.range-tabs { display: flex; gap: 2px; padding: 3px; border-radius: var(--radius-full); background: var(--tab-track); flex-shrink: 0; }
+.range-tabs button { position: relative; border: 0; background: transparent; color: var(--graphite); padding: 4px 8px; border-radius: var(--radius-full); font-size: 12px; font-weight: 600; line-height: 16px; cursor: pointer; }
+.range-tabs button::after { content: ''; position: absolute; inset: -11px -1px; } /* a 46 px tall touch target (DT11) */
+.range-tabs button[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); padding: 4px 10px; }
+
+.progress { display: flex; gap: 3px; }
+.progress span { flex: 1; height: 5px; border-radius: 2px; background: var(--line); }
+.progress span[data-done='true'] { background: var(--ink); }

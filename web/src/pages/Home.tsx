@@ -5,6 +5,8 @@ import { network } from '../config';
 import { planBookClientAbi } from '../lib/abi';
 import { price } from '../lib/format';
 import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
+import { feedDollars, seriesFor, usePrices } from '../lib/prices';
+import { TodayColumn } from '../components/Price';
 import { StockLogo, stockName, tickerOf } from '../lib/stocks';
 
 /** Smart landing (D3): a connected wallet with plans goes to Your plans once per visit. */
@@ -35,6 +37,7 @@ export function Home() {
   const menu = useMenu();
   const stocks = menu.data?.stocks ?? [];
   const live = useStocks(stocks.map((s) => s.address));
+  const prices = usePrices();
 
   return (
     <>
@@ -64,16 +67,18 @@ export function Home() {
           {stocks.map((s, i) => {
             const h = headline(s);
             const p = live[i]?.price;
+            const series = seriesFor(prices.data, s.symbol);
             return (
               <li key={s.address}>
-                <Link to={`/plan/${s.symbol}`} className="row">
-                  <StockLogo symbol={s.symbol} />
+                <Link to={`/plan/${s.symbol}`} className="row stock-row">
+                  <StockLogo symbol={s.symbol} size={40} />
                   <span className="row-main">
                     <span className="row-name">{stockName(s.symbol)}</span>
-                    <span className="row-sub fig">
+                    <span className="row-sub">
                       {s.symbol} · {p !== undefined ? price(p) : '…'}
                     </span>
                   </span>
+                  {series && <TodayColumn s={series} live={feedDollars(p)} />}
                   <span className="row-end">
                     <span className="fig">{h.down}</span>
                     <span className="row-sub">{h.then}</span>

@@ -5,19 +5,15 @@ import { useAccount, useConnect, usePublicClient, useReadContract, useReadContra
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
+import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, UNITS_PER_CENT } from '../lib/amount';
 import { dateTime, duration, price, usd, usdCents } from '../lib/format';
 import { useMarket, useMenu, useStocks, type MenuTerm } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
+import { feedDollars, seriesFor, usePrices } from '../lib/prices';
+import { PriceChart } from '../components/Price';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
-const UNITS_PER_CENT = 10_000n; // USDC has 6 decimals
-
-export function parseCents(text: string): bigint | null {
-  const m = text.replace(/,/g, '').match(/^\s*\$?\s*(\d{1,7})(?:\.(\d{1,2}))?\s*$/);
-  if (!m) return null;
-  return BigInt(m[1]) * 100n + BigInt((m[2] ?? '').padEnd(2, '0'));
-}
 
 type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string };
 
@@ -34,6 +30,7 @@ export function SetPlan() {
   const stock = menu.data?.stocks.find((s) => s.symbol === symbol);
   const [live] = useStocks(stock ? [stock.address] : []);
   const market = useMarket();
+  const prices = usePrices();
   const closed = market.data?.[0]?.status === 'success' ? (market.data[0].result as boolean) : false;
 
   const terms = useMemo(() => [...(stock?.terms ?? [])].sort((a, b) => a.periods - b.periods), [stock]);
@@ -41,10 +38,15 @@ export function SetPlan() {
   const term: MenuTerm | undefined = terms.find((t) => t.periods === periods) ?? terms[terms.length - 1];
   const [amountText, setAmountText] = useState('1000');
   const cents = parseCents(amountText);
-  const amountError =
-    cents === null ? 'Enter an amount in dollars, like 250 or 250.50.'
-      : cents < MIN_POSITION_CENTS ? `The smallest plan is ${usdCents(MIN_POSITION_CENTS)}.`
-        : cents > MAX_POSITION_CENTS ? `Up to ${usdCents(MAX_POSITION_CENTS)} per plan during launch.` : null;
+  const room = useReadContract({
+    address: network.planBook!, abi: planBookClientAbi, functionName: 'capacityLeft', args: stock ? [stock.address] : undefined,
+    query: { enabled: !!stock && !!network.planBook, refetchInterval: 60_000 },
+  });
+  const limits = amountLimits({
+    minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
+    maxPrincipal: live?.config?.maxPrincipal, room: room.data as bigint | undefined,
+  });
+  const amountError = checkAmount(cents, limits);
 
   const principal = cents !== null && term ? (cents * UNITS_PER_CENT * BigInt(10_000 - term.downBps)) / 10_000n : 0n;
   const reads = useReadContracts({
@@ -144,11 +146,15 @@ export function SetPlan() {
             </p>
           </div>
         </div>
+        {(() => {
+          const series = seriesFor(prices.data, stock.symbol);
+          return series ? <div className="section"><PriceChart s={series} live={feedDollars(live?.price)} name={stockName(stock.symbol)} /></div> : null;
+        })()}
 
         <div className="section">
           <h2 className="label" id="amount-h">How much stock</h2>
           <div className="chips" role="group" aria-labelledby="amount-h" style={{ marginTop: 'var(--space-3)' }}>
-            {AMOUNT_CHIPS.map((a) => (
+            {chipsWithin(AMOUNT_CHIPS, limits).map((a) => (
               <button key={a} className="chip" aria-pressed={cents === BigInt(a) * 100n} onClick={() => setAmountText(String(a))}>
                 ${a.toLocaleString('en-US')}
               </button>
@@ -156,8 +162,9 @@ export function SetPlan() {
           </div>
           <label className="sr-only" htmlFor="amount">Amount in dollars</label>
           <input id="amount" className="input" inputMode="decimal" style={{ marginTop: 'var(--space-3)' }} value={amountText}
-            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)} />
-          {amountError ? <p id="amount-help" className="field-error">{amountError}</p> : <p id="amount-help" className="field-help">Up to $1,000 per plan during launch.</p>}
+            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
+            onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
+          {amountError ? <p id="amount-help" className="field-error">{amountError}</p> : <p id="amount-help" className="field-help">From {usdCents(limits.min)} up to {usdCents(limits.max)} per plan.</p>}
         </div>
 
         <fieldset style={{ border: 0, padding: 0, margin: 'var(--space-8) 0 0' }}>
@@ -177,7 +184,7 @@ export function SetPlan() {
       </section>
 
       <section className="card section" aria-labelledby="deal-h" aria-busy={reads.isLoading}>
-        <h2 id="deal-h" className="label">Today you pay</h2>
+        <h2 id="deal-h" className="label">You pay today</h2>
         <p className="money" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>{payToday !== undefined ? usd(payToday) : <span className="skeleton">$000.00</span>}</p>
         <dl style={{ margin: 0 }}>
           {schedule?.payments.map((amt, i) => (

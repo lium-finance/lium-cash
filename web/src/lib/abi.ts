@@ -12,6 +12,7 @@ export const planBookClientAbi = parseAbi([
   'function owedNow(uint256 planId) view returns (uint256)',
   'function valueNow(uint256 planId) view returns (uint256)',
   'function stockConfig(address stock) view returns (StockConfig)',
+  'function capacityLeft(address stock) view returns (uint256)',
   'function marketClosed(uint256 t) view returns (bool)',
   'function registryPaused(address stock) view returns (bool)',
   'function claimable(address account, address token) view returns (uint256)',

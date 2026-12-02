@@ -6,21 +6,42 @@ import { network } from '../config';
 import { erc20Abi, planBookClientAbi, STATUS } from '../lib/abi';
 import { dateTime, price, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
-import { nextPayment, payoffAmount, useFeedPrice, usePlans, type PlanView } from '../lib/plans';
+import { leftToPay, nextPayment, paidIn, payoffAmount, useFeedPrice, usePlans, walkAwaySplit, type PlanView } from '../lib/plans';
+import { feedDollars, liveFor, planMoveToday, seriesFor, sessionWord, usePrices } from '../lib/prices';
 import { StockLogo, stockName } from '../lib/stocks';
+import { paymentSchedule } from '../../api/_lib/schedule';
+import { MoveToday, PriceChart } from '../components/Price';
+import { Progress } from './Plans';
+
+/** The payments still to come, with their due dates (Paper "Schedule"). */
+function Schedule({ p }: { p: PlanView }) {
+  const left = paymentSchedule(p.balance, BigInt(p.ratePpb), p.periods - p.paid, p.instalment).payments;
+  const due = (i: number) => Number(p.nextDue) + i * p.period;
+  const day = (sec: number) => (network.testnet ? dateTime(sec) : new Date(sec * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));
+  const shown = left.length > 4 ? left.slice(0, 3) : left;
+  const rest = left.slice(shown.length);
+  return (
+    <section className="section" aria-labelledby="sched-h">
+      <h2 id="sched-h" className="label">Schedule</h2>
+      <ul className="rows">
+        {shown.map((amt, i) => (
+          <li key={i} className="row" style={{ minHeight: 44 }}>
+            <span className="row-main" style={i === 0 ? { fontWeight: 600 } : { color: 'var(--graphite)' }}>{day(due(i))}{i === 0 ? ' · next' : ''}</span>
+            <span className="fig">{usd(amt)}</span>
+          </li>
+        ))}
+        {rest.length > 0 && (
+          <li className="row muted" style={{ minHeight: 44 }}>
+            <span className="row-main">+{rest.length} more, last on {day(due(left.length - 1))}</span>
+            <span className="fig">{usd(rest.reduce((a, b) => a + b, 0n))}</span>
+          </li>
+        )}
+      </ul>
+    </section>
+  );
+}
 
 type Busy = { text: string } | null;
-
-/** Units split at `px` (feed decimals fd): LIUM takes stock worth what is owed (rounded up), the buyer the rest. */
-export function walkAwaySplit(p: Pick<PlanView, 'units' | 'stockDecimals' | 'feedDecimals'>, owed: bigint, px: bigint) {
-  const num = owed * 10n ** BigInt(p.stockDecimals + p.feedDecimals);
-  const den = px * 1_000_000n;
-  let toLium = (num + den - 1n) / den;
-  if (toLium > p.units) toLium = p.units;
-  const toYou = p.units - toLium;
-  const worth = (toYou * px * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals);
-  return { toLium, toYou, worth, underwater: toYou === 0n };
-}
 
 export function PlanPage() {
   const { id = '0' } = useParams();
@@ -30,6 +51,7 @@ export function PlanPage() {
   const menu = useMenu();
   const symbol = menu.data?.stocks.find((s) => s.address.toLowerCase() === p?.stock.toLowerCase())?.symbol ?? 'stock';
   const feed = useFeedPrice(p?.feed);
+  const prices = usePrices();
   const { address } = useAccount();
   const client = usePublicClient();
   const { writeContractAsync } = useWriteContract();
@@ -60,6 +82,11 @@ export function PlanPage() {
   const due = nextPayment(p);
   const off = payoffAmount(p);
   const inGrace = active && p.nextDue < now;
+  const series = seriesFor(prices.data, symbol);
+  const liveDollars = feedDollars(feed?.price, p.feedDecimals);
+  const move = series && liveDollars !== undefined && active
+    ? planMoveToday(series, Number(p.units) / 10 ** p.stockDecimals, liveFor(series, liveDollars, Number(now)) ?? series.last, Number(p.start), Number(p.startPrice) / 10 ** p.feedDecimals)
+    : undefined;
 
   async function run(label: string, amount: bigint | null, fn: 'pay' | 'payoff' | 'settle' | 'claim', args: readonly unknown[]) {
     if (!client || !address) return;
@@ -92,13 +119,35 @@ export function PlanPage() {
   return (
     <section className="section">
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        <StockLogo symbol={symbol} size={56} />
-        <div>
-          <p className="label" style={{ margin: 0 }}>{stockName(symbol)} · plan {String(p.id)}</p>
-          <p className="money" style={{ margin: 0 }}>{units(p.units > 0n ? p.units : 0n, p.stockDecimals)} <span style={{ fontSize: 'var(--text-title)' }}>{symbol}</span></p>
-          {feed && p.units > 0n && <p className="row-sub fig" style={{ margin: 0 }}>worth {usd((p.units * feed.price * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals))} at {price(feed.price)}</p>}
-        </div>
+        <StockLogo symbol={symbol} size={40} />
+        <h1 className="title">{stockName(symbol)} <span className="muted" style={{ fontWeight: 400 }}>· plan {String(p.id)}</span></h1>
       </div>
+
+      <div className="card section">
+        <p className="label" style={{ margin: 0 }}>{active ? 'Locked for you' : p.status === STATUS.Repaid ? 'Yours' : 'Plan ended'}</p>
+        <p className="money" style={{ margin: 'var(--space-1) 0' }}>{units(p.units, p.stockDecimals)} <span style={{ fontSize: 'var(--text-title)' }}>{symbol}</span></p>
+        {feed && p.units > 0n && (
+          <p className="row-sub" style={{ margin: 0 }}>
+            Worth <span className="fig">{usd((p.units * feed.price * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals))}</span> now · bought at <span className="fig">{price(p.startPrice, p.feedDecimals)}</span>
+          </p>
+        )}
+        {move !== undefined && series && <MoveToday change={move} word={sessionWord(series, Number(now))} />}
+        {active && (
+          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-4)' }}>
+            <div>
+              <p className="label" style={{ margin: 0 }}>You've paid</p>
+              <p className="fig" style={{ margin: 0, fontSize: 16 }}>{usd(paidIn(p))}</p>
+            </div>
+            <div style={{ textAlign: 'right' }}>
+              <p className="label" style={{ margin: 0 }}>Left to pay</p>
+              <p className="fig" style={{ margin: 0, fontSize: 16 }}>{usd(leftToPay(p))}</p>
+            </div>
+          </div>
+        )}
+        {p.status !== STATUS.Settled && <Progress p={p} />}
+      </div>
+
+      {series && <div className="section"><PriceChart s={series} live={feedDollars(feed?.price, p.feedDecimals)} name={stockName(symbol)} /></div>}
 
       <div aria-live="polite">
         {busy && <p className="notice section">{busy.text}</p>}
@@ -130,7 +179,7 @@ export function PlanPage() {
           )}
           <dl style={{ margin: 0 }}>
             <div className="kv"><dt>Paid so far</dt><dd>{p.paid} of {p.periods} payments</dd></div>
-            <div className="kv"><dt>Left to pay, if paid off today</dt><dd>{usd(off)}</dd></div>
+            <div className="kv"><dt>To pay off today</dt><dd>{usd(off)}</dd></div>
           </dl>
         </div>
       ) : (
@@ -146,6 +195,8 @@ export function PlanPage() {
           )}
         </div>
       )}
+
+      {active && <Schedule p={p} />}
 
       {sheet && split && (
         <div className="backdrop" role="dialog" aria-modal="true" aria-labelledby="walk-h" onKeyDown={(e) => e.key === 'Escape' && setSheet(false)}>

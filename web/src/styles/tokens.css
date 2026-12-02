@@ -21,6 +21,13 @@
   --disc-top: #3a3a3a;
   --disc-bottom: #000000;
   --danger: #c23b2e;
+  /* Price direction (Paper, 30 Nov 2026): only for price moves (sparklines, day-change pills, the chart, "today"). */
+  --up: #0b7d3e;
+  --down: #c23b2e;
+  --on-move: #ffffff;
+  --spark-baseline: #bdbdbd;
+  --chart-baseline: #9a9a9a;
+  --tab-track: #ebebeb;
   --on-danger: #ffffff;
   --focus-inner: #ffffff;
   --focus-outer: #0a0a0a;
