@@ -8,10 +8,10 @@
 // the wallet it is bound to, or "unused". Codes are never overwritten (SET NX).
 import { randomBytes } from 'node:crypto';
 
-const url = process.env.UPSTASH_REDIS_REST_URL;
-const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL; // KV_* = Vercel integration names
+const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
 if (!url || !token) {
-  console.error('Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN.');
+  console.error('Set UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN (or KV_REST_API_URL and KV_REST_API_TOKEN).');
   process.exit(1);
 }
 

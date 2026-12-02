@@ -36,6 +36,15 @@ describe('config', () => {
     expect(() => loadConfig({ ...ENV, ...over })).toThrow(ConfigError);
   });
 
+  it('finds the invite store under the Vercel integration names (KV_REST_API_*) too', () => {
+    const vercel = { ...ENV, UPSTASH_REDIS_REST_URL: '', UPSTASH_REDIS_REST_TOKEN: '', KV_REST_API_URL: 'https://kv.example', KV_REST_API_TOKEN: 'kv-token' };
+    expect(loadConfig(vercel).upstash).toEqual({ url: 'https://kv.example', token: 'kv-token' });
+    // Upstash's own names win when both are set.
+    expect(loadConfig({ ...vercel, UPSTASH_REDIS_REST_URL: 'https://redis.example', UPSTASH_REDIS_REST_TOKEN: 'test-token' }).upstash).toEqual({ url: 'https://redis.example', token: 'test-token' });
+    // A URL from one pair and no token anywhere is still no store.
+    expect(() => loadConfig({ ...vercel, KV_REST_API_TOKEN: '' })).toThrow(ConfigError);
+  });
+
   it('lets Base Sepolia turn the checks off', () => {
     const c = loadConfig({ ...ENV, QUOTE_CHAIN_ID: '84532', REQUIRE_COINBASE_VERIFICATIONS: 'false', REQUIRE_INVITE: 'false', UPSTASH_REDIS_REST_URL: '' });
     expect(c.requireVerifications).toBe(false);
