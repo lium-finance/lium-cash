@@ -1,0 +1,199 @@
+# Keeper and pricing job (T5)
+
+One Python service on Railway (`keeper/`) runs the daily pricing job and the keeper loop, as decided in R11.
+
+The pricing job:
+- prices the menu every day from listed option prices
+- publishes `menu.json`, which the quote service reads
+
+The keeper:
+- settles plans past grace
+- pushes claimable balances to their owners
+- sends opt-in payment reminders
+- posts a daily book report
+
+**Pricing-only mode:** with no `PLANBOOK_ADDRESS` set, the service only prices and publishes the menu. That is how it runs before PlanBook is deployed (T8), and no keeper key is needed.
+
+**Dry run is the default.** Until `DRY_RUN=false`:
+- every transaction is simulated and logged, and none is sent
+- no reminder goes out
+- the menu is priced but not published
+
+## Where it runs (set up 2 Dec 2026)
+
+- **Railway:** project `lium-cash`, service `keeper`. It was deployed with `railway up` from `keeper/`, so it is not connected to GitHub yet.
+  - **Start command:** `python -m lium_keeper run`, set on the service. `keeper/railway.json` has the same values, but Railway is retiring config files.
+  - **Restart:** on failure, up to 10 times.
+  - **Mode:** pricing-only on Base mainnet (`KEEPER_CHAIN_ID=8453`, no `PLANBOOK_ADDRESS`, `DRY_RUN=false`).
+- **Vercel Blob:** store `lium-cash-menu`, public, region iad1, linked to the `lium-strike` Vercel project. The menu is at `https://3ardkxpx0h8s67ot.public.blob.vercel-storage.com/lium-cash/menu-8453.json`, which is the quote service's `MENU_URL`.
+- **Keeper key:** `0xaFb3A8301273215c8f48D7e117f94D917B7cb373`.
+  - **Where the key is:** in `keys/lium-cash-keeper.json`, which is gitignored, and in the Railway variable `KEEPER_PRIVATE_KEY`.
+  - **Funding:** it holds no ETH yet. Fund it before the keeper goes live on a deployed PlanBook.
+- **Not set up yet:**
+  - the ops channel (`ALERT_WEBHOOK_URL`, or a Telegram bot)
+  - Resend
+  - the Upstash store for reminders and invites
+
+## What it does
+
+**Every loop** (`LOOP_SECONDS`, default 5 minutes):
+
+1. **Settle.** Each active plan past `defaultAt` is settled with `settle`, but only while the market is open, so prices are live.
+   - **Corporate-action pause:** if the stock is paused, the keeper waits and alerts once (R14).
+   - **Dead feed:** if `settle` cannot price the plan, the feed is dead (`feedDead`), and `FALLBACK_DELAY` has passed, it uses `settleWithoutPrice` (R13).
+   - **Anything else:** alerted once per plan and reason.
+2. **Sweep** (R10, design D8). `claimFor` only ever pays an account its own balance.
+   - **The funder's USDC** (instalments, payoffs, fees), once it reaches `MIN_SWEEP_USDC` ($10).
+   - **Stock the funder took** in a settlement.
+   - **Each buyer's stock** from repaid or settled plans.
+   - A plan that is closed and fully swept is never read again.
+3. **Remind** (design D10). Opt-in Telegram or email, 3 days and 1 day before each due date, once per payment. A reminder is marked as sent in Upstash only after a channel delivers it, so a failed send is retried on the next loop.
+4. **Health.** A low keeper gas balance (under `MIN_KEEPER_ETH`) is alerted at most once a day.
+
+**Every day:**
+
+- **Pricing**, at `PRICING_HOUR_UTC` (15:00), on every day including weekends, so Monday morning still has a menu under 48 hours old.
+  - **Failed or partial runs:** a run that fails, or leaves stocks out, is retried hourly, at most 4 times a day.
+  - **Alerts:** the ops channel gets one alert a day, not one per attempt.
+  - **Source down:** after 3 failed fetches in a row the run stops, so a blocked source never stalls settlement.
+  - **Retries:** a retry never replaces a fuller menu published earlier that day.
+  - **Nothing priced:** nothing is published, and the last menu stays valid until it is 48 hours old.
+- **Daily report** to the ops channel, at `REPORT_HOUR_UTC` (22:00). Per stock:
+  - active plans and open principal against `maxOpen`
+  - plans in grace, and plans past grace
+
+  For the book as a whole:
+  - the funder's claimable USDC, wallet and allowance
+  - keeper gas
+  - pause state
+  - when the menu was last published
+
+## Pricing
+
+The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-funded-bnpl/menu.py` and `pick.py`, with inputs from Nasdaq's delayed option chains.
+
+**Volatility inputs:**
+- **Month one:** the put nearest 72% of spot, about 30 days out.
+- **Months 2-6:** forward volatilities from the puts nearest 75% of spot, about 3 and 6 months out.
+
+**Assumptions:**
+- Exit cost 5%.
+- Funding at `PRICING_FUNDING_RATE` (4.3%).
+- Quote = break-even + 3%, rounded up to 0.5%.
+- Every plan is at 12% APR exactly. For each stock and plan length, the down payment is the smallest of 25/30/35/40/50% whose quote fits under 12%.
+
+**Periods:** the production model uses PlanBook's periods: 30 days at 12% × 30/365 a period, so 9,863,014 ppb.
+
+**Tests:**
+- With the research's monthly convention, the 27 Nov menu comes back exactly for all 10 launch stocks: down payment, quote, walk-away rate and expected loss.
+- With PlanBook's convention, every down payment is unchanged.
+- Parsing the saved 25 Nov AAPL chain gives the research's volatilities: 0.5605, 0.40 and 0.3567.
+
+**Live run, 1 Dec 2026** (not published). All 10 stocks priced from Nasdaq:
+- AAPL and the other big-tech names are at 25% down.
+- NVIDIA is at 35% (Pay in 3) and 30% (Pay in 6). Volatility fell from 25 Nov, when it was 40% and 35%. The strikes used were checked: moneyness 0.720 to 0.763, and chains dated 1 Dec.
+- MSTR is at 50%.
+- The quote service's parser accepted the menu.
+
+**Publishing:** `menu.json` goes to Vercel Blob at `lium-cash/menu-<chainId>.json`. It is public, overwritten in place and cached for 60 seconds. That URL is the quote service's `MENU_URL`.
+
+**Guards:** a stock is left out of the menu if its chain is more than 4 days old, or if the strike nearest its target is more than 5 points of moneyness away. The first rule means a stale chain never gets a fresh menu date. The expiries and strikes used are logged with every run.
+
+**Validation:** the menu is checked against `menu.schema.json` before upload. The keeper keeps a copy of the schema, and a test keeps it identical to `docs/lium-cash/menu.schema.json`.
+
+**Stocks priced:** listed per chain in `keeper/stocks.json`. Base mainnet comes from `docs-site/facts.json`; Base Sepolia is filled in by the T8 deploy.
+
+## Reminder opt-ins (for the app, T6)
+
+The app writes the opt-in to the same Upstash Redis store as the invites:
+
+```
+SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>"}'
+```
+
+- Either field may be left out.
+- Deleting the key stops reminders.
+- How the app gets a Telegram chat id (a bot `/start` link) is part of T6.
+
+## Settings (Railway environment variables)
+
+| Variable | Default | Notes |
+|---|---|---|
+| `KEEPER_CHAIN_ID` | | 8453, 84532, or 31337 for tests |
+| `KEEPER_RPC_URL`, `PLANBOOK_ADDRESS` | | Required for the keeper. Without them the service runs pricing only |
+| `KEEPER_PRIVATE_KEY` | | A key with no special rights, holding a little ETH for gas. Required when `DRY_RUN=false` |
+| `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
+| `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |
+| `PRICING_ENABLED` | `true` | `false` runs the keeper without pricing |
+| `PRICING_FUNDING_RATE` | `0.043` | LIUM's cost of money in the model |
+| `PRICING_HOUR_UTC`, `REPORT_HOUR_UTC` | `15`, `22` | |
+| `LOOP_SECONDS` | `300` | |
+| `MIN_SWEEP_USDC`, `MIN_KEEPER_ETH` | `10`, `0.002` | |
+| `ALERT_WEBHOOK_URL` | | Slack-style webhook for alerts and the report |
+| `TELEGRAM_BOT_TOKEN`, `OPS_TELEGRAM_CHAT_ID` | | Telegram for ops, and the bot that sends buyer reminders |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Reminder opt-ins and de-duplication; same store as the invites |
+| `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | | Email reminders |
+| `APP_URL` | `https://lium.cash` | Links in reminders |
+| `STOCKS_FILE` | `keeper/stocks.json` | |
+
+## Commands
+
+```bash
+cd keeper && python -m lium_keeper pricing --out menu.json
+```
+Prices now and writes the file. Add `--publish` to upload it.
+
+```bash
+cd keeper && python -m lium_keeper once
+```
+Runs one keeper pass; it is a dry run unless `DRY_RUN=false`.
+
+```bash
+cd keeper && python -m lium_keeper report
+```
+Prints the daily report.
+
+```bash
+cd keeper && python -m lium_keeper run
+```
+The loop. This is the Railway start command, set in `keeper/railway.json`.
+
+## Tests
+
+Run `forge build` first, then:
+
+```bash
+cd keeper && pip install -r requirements-dev.txt && pytest
+```
+
+The suite has 40 tests:
+- **Model:** the reconcile of the 27 Nov menu, all 10 stocks, and both period conventions.
+- **Chain parsing:** reading a real Nasdaq option chain.
+- **Menu:** schema validation and the schema copy.
+- **Keeper logic, against a fake PlanBook:**
+  - only settling after grace and while the market is open
+  - the corporate-action wait
+  - the dead-feed fallback
+  - sweep thresholds
+  - reminder windows and de-duplication
+  - reminder copy free of instrument words
+  - the report
+- **End to end on anvil.** The test deploys the real PlanBook from `out/` with the testnet tokens and opens two plans with signed quotes. Then:
+  - a dry run changes nothing
+  - the keeper sweeps a repaid plan's stock to the buyer and the payoff USDC to the funder
+  - a revert comes back by name (`NotInDefault`)
+  - nothing happens inside grace
+  - the keeper settles the plan past grace on a weekday
+  - it sweeps both sides of the split
+- **Loop:** pricing retries hourly, at most 4 times a day, with one alert a day and no error text that could hold a key. A dry run reports the menu as not published.
+- **Guards:** old chains and off-target strikes are refused, and a failing source stops the run after 3 fetches.
+- **ABI:** the keeper's copy of the PlanBook ABI must match `out/`.
+
+**Alerts and logs:** they carry the error type only, or text with URLs, hosts and keys removed, because RPC URLs can hold API keys.
+
+## Not verified yet
+
+- **Nasdaq from Railway:** cloud IP addresses may be blocked (review note C3). A Railway run will show it. If it is blocked, the pricing job alerts and quotes stop after 48 hours. A second data source (Alpaca option snapshots) is the follow-up.
+- **Month-one volatility:** the ~30-day puts near 72% of spot have very wide spreads, and the model uses the mid of bid and ask, as the research did. This errs high, which means larger down payments, but it moves from day to day.
+- **Real services:** Telegram, Resend, Upstash and the Vercel Blob upload have not been called with real credentials. The keeper has not run against a deployed PlanBook; the first is Base Sepolia (T8).
+- **Railway:** no service has been created. Creating it needs your go-ahead.

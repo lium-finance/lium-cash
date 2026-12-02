@@ -1,0 +1,165 @@
+import datetime as dt
+import json
+from pathlib import Path
+
+import jsonschema
+import pytest
+
+from lium_keeper.pricing.chains import ChainError, FetchError, chain_date, parse_nasdaq, vols_from_chain
+from lium_keeper.pricing.menu import SCHEMA_PATH, build_menu, validate
+from lium_keeper.pricing.model import Model, pick, rate_ppb, sigmas
+from lium_keeper.pricing.chains import Vols
+
+FX = Path(__file__).parent / "fixtures"
+REPO = Path(__file__).resolve().parents[2]
+RESEARCH = json.loads((FX / "research_2026-11-25.json").read_text())
+
+
+@pytest.fixture(scope="module")
+def monthly():
+    return Model(convention="monthly")
+
+
+@pytest.fixture(scope="module")
+def contract():
+    return Model(convention="contract")
+
+
+def test_rate_ppb_matches_planbook():
+    assert rate_ppb(0.12) == 9_863_014
+
+
+def test_reproduces_the_27_nov_reconcile(monthly):
+    """AAPL 3m at 25% down: break-even 6.04% (no exit cost); at the 10.5% quote, walk-aways 4.72%, loss 0.52%."""
+    v = RESEARCH["vols"]["AAPL"]
+    sig = sigmas(v["iv_1m"], v["iv_3m"], v["iv_6m"])
+    assert round(monthly.fair(sig, 3, 0.25, 0.0), 4) == 0.0604
+    _, walk, loss = monthly.run(sig, 0.105, 3, 0.25, 0.05)
+    assert round(walk, 4) == 0.0472
+    assert round(loss * 100, 2) == 0.52
+
+
+@pytest.mark.parametrize("sym", ["AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "NVDA", "INTC", "CRCL", "MSTR"])
+def test_reproduces_the_27_nov_menu(monthly, sym):
+    """With the research convention, every menu down payment, quote, walk rate and loss of 27 Nov comes back."""
+    v = RESEARCH["vols"][sym]
+    for n in (3, 6):
+        want = RESEARCH["picks"][sym][f"{n}m"]
+        got = pick(monthly, v["iv_1m"], v["iv_3m"], v["iv_6m"], n)
+        if want is None:
+            assert got is None
+            continue
+        assert round(got.down * 100) == want["down"]
+        assert got.quote == pytest.approx(want["quote"])
+        assert got.p_walk == pytest.approx(want["p_walk"], abs=1e-4)
+        assert got.exp_loss_pct_loan == pytest.approx(want["exp_loss_pct_loan"], abs=0.01)
+
+
+def test_contract_convention_keeps_the_launch_menu(contract):
+    """PlanBook's 30-day periods (12% APR = 0.986% a period) give the same down payments as the 27 Nov menu
+    for the launch stocks. The worked example (NVIDIA, Pay in 6) stays at 35% down."""
+    changed = {}
+    for sym in ["AAPL", "MSFT", "AMZN", "GOOGL", "META", "TSLA", "NVDA", "INTC", "CRCL", "MSTR"]:
+        v = RESEARCH["vols"][sym]
+        for n in (3, 6):
+            want = RESEARCH["picks"][sym][f"{n}m"]
+            got = pick(contract, v["iv_1m"], v["iv_3m"], v["iv_6m"], n)
+            if (want and want["down"]) != (got and round(got.down * 100)):
+                changed[f"{sym} {n}m"] = (want and want["down"], got and round(got.down * 100))
+    nvda6 = pick(contract, *RESEARCH["vols"]["NVDA"].values(), 6)
+    assert round(nvda6.down * 100) == 35
+    assert changed == {}, f"down payments moved under the contract convention: {changed}"
+
+
+def test_parses_a_real_nasdaq_chain():
+    """The 25 Nov AAPL chain gives the research's vols: 1m 0.5605, 3m 0.40, 6m 0.3567 (out/term_structure_tierA.json)."""
+    payload = json.loads((FX / "nasdaq_AAPL_2026-11-25.json").read_text())
+    spot, chain = parse_nasdaq(payload)
+    assert spot == 355.58
+    v = vols_from_chain(spot, chain, dt.date(2026, 11, 25), 0.043)
+    assert v.iv_1m == pytest.approx(0.5605, abs=0.002)
+    assert v.iv_3m == pytest.approx(0.40, abs=0.002)
+    assert v.iv_6m == pytest.approx(0.3567, abs=0.002)
+
+
+def test_records_the_strikes_used_and_refuses_old_or_off_target_chains():
+    payload = json.loads((FX / "nasdaq_AAPL_2026-11-25.json").read_text())
+    assert chain_date(payload) == dt.date(2026, 11, 25)
+    spot, chain = parse_nasdaq(payload)
+    v = vols_from_chain(spot, chain, dt.date(2026, 11, 25), 0.043, chain_as_of=dt.date(2026, 11, 25))
+    assert v.used["1m"]["moneyness"] == pytest.approx(0.72, abs=0.01) and v.used["1m"]["source"] == "1m put"
+    assert v.used["3m"]["moneyness"] == pytest.approx(0.75, abs=0.02)
+    with pytest.raises(ChainError, match="too old"):
+        vols_from_chain(spot, chain, dt.date(2026, 12, 1), 0.043, chain_as_of=dt.date(2026, 11, 25))
+    # Keep only near-the-money strikes: nothing within 5 points of 72-75% of spot, so the stock is left out.
+    near = {e: [q for q in qs if q[0] / spot > 0.85] for e, qs in chain.items()}
+    with pytest.raises(ChainError):
+        vols_from_chain(spot, near, dt.date(2026, 11, 25), 0.043)
+
+
+def test_a_failing_source_stops_the_run_after_three_fetches(contract):
+    tried = []
+
+    def vols_for(t):
+        tried.append(t)
+        raise FetchError(f"{t}: fetch failed (HTTP 403)")
+
+    stocks = {f"S{i}c": f"0x{i:040x}" for i in range(1, 8)}
+    run = build_menu(8453, stocks, vols_for, contract, dt.datetime(2026, 12, 1, 15, tzinfo=dt.timezone.utc))
+    assert run.menu is None
+    assert tried == ["S1", "S2", "S3"]
+    assert all("not tried" in r.error for r in run.results[3:])
+
+
+def test_bad_chains_are_refused():
+    with pytest.raises(ChainError):
+        parse_nasdaq({"data": {"lastTrade": "n/a", "table": {"rows": []}}})
+    with pytest.raises(ChainError):
+        parse_nasdaq({"data": {"lastTrade": "LAST TRADE: $10", "table": {"rows": []}}})
+
+
+def test_schema_copy_is_identical_to_the_docs():
+    assert SCHEMA_PATH.read_text() == (REPO / "docs" / "lium-cash" / "menu.schema.json").read_text()
+
+
+def _vols(sym: str) -> Vols:
+    v = RESEARCH["vols"][sym]
+    return Vols(spot=100.0, iv_1m=v["iv_1m"], iv_3m=v["iv_3m"], iv_6m=v["iv_6m"], as_of=dt.date(2026, 11, 25))
+
+
+def test_builds_a_valid_menu_and_leaves_out_failures(contract):
+    stocks = {"NVDAc": "0xb20000000000000000000078ee7ce2fE4908108C", "AAPLc": "0xb200000000000000000000C2e324d24d7eEcd1fb", "XYZc": "0x0000000000000000000000000000000000000001"}
+
+    def vols_for(t):
+        if t == "XYZ":
+            raise ChainError("no usable puts")
+        return _vols(t)
+
+    run = build_menu(8453, stocks, vols_for, contract, dt.datetime(2026, 12, 1, 15, tzinfo=dt.timezone.utc))
+    m = run.menu
+    assert m["version"] == 1 and m["chainId"] == 8453 and m["generatedAt"] == "2026-12-01T15:00:00Z"
+    assert [s["symbol"] for s in m["stocks"]] == ["NVDAc", "AAPLc"]
+    nvda = m["stocks"][0]["terms"]
+    assert nvda == [{"periods": 3, "downBps": 4000, "ratePpb": 9_863_014, "feeBps": 0}, {"periods": 6, "downBps": 3500, "ratePpb": 9_863_014, "feeBps": 0}]
+    assert [r.symbol for r in run.failed] == ["XYZc"]
+    validate(m)
+
+
+def test_no_priced_stock_means_no_menu(contract):
+    def vols_for(t):
+        raise ChainError("blocked")
+
+    run = build_menu(8453, {"NVDAc": "0xb20000000000000000000078ee7ce2fE4908108C"}, vols_for, contract, dt.datetime.now(dt.timezone.utc))
+    assert run.menu is None
+
+
+def test_validate_rejects_duplicates_and_bad_terms():
+    good = {"version": 1, "chainId": 8453, "generatedAt": "2026-12-01T15:00:00Z",
+            "stocks": [{"symbol": "NVDAc", "address": "0xb20000000000000000000078ee7ce2fE4908108C", "terms": [{"periods": 3, "downBps": 4000, "ratePpb": 9863014, "feeBps": 0}]}]}
+    validate(good)
+    with pytest.raises(jsonschema.ValidationError):
+        validate({**good, "stocks": good["stocks"] * 2})
+    with pytest.raises(jsonschema.ValidationError):
+        validate({**good, "stocks": [{**good["stocks"][0], "terms": [{"periods": 3, "downBps": 9500, "ratePpb": 1, "feeBps": 0}]}]})
+    with pytest.raises(jsonschema.ValidationError):
+        validate({**good, "extra": 1})

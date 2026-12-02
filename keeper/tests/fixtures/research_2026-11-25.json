@@ -1,0 +1,225 @@
+{
+ "note": "25 Nov 2026 implied vols (out/term_structure_tierA.json) and the 27 Nov 12% menu (menu_pick_12pct.json), from own/research.",
+ "vols": {
+  "AAPL": {
+   "iv_1m": 0.5605,
+   "iv_3m": 0.4,
+   "iv_6m": 0.3567
+  },
+  "MSFT": {
+   "iv_1m": 0.6057,
+   "iv_3m": 0.4711,
+   "iv_6m": 0.4346
+  },
+  "AMZN": {
+   "iv_1m": 0.6456,
+   "iv_3m": 0.515,
+   "iv_6m": 0.4562
+  },
+  "GOOGL": {
+   "iv_1m": 0.6354,
+   "iv_3m": 0.502,
+   "iv_6m": 0.4623
+  },
+  "META": {
+   "iv_1m": 0.6451,
+   "iv_3m": 0.5548,
+   "iv_6m": 0.5168
+  },
+  "TSLA": {
+   "iv_1m": 0.7743,
+   "iv_3m": 0.6175,
+   "iv_6m": 0.5778
+  },
+  "NVDA": {
+   "iv_1m": 0.9107,
+   "iv_3m": 0.7086,
+   "iv_6m": 0.6165
+  },
+  "SPCX": {
+   "iv_1m": 0.9005,
+   "iv_3m": 0.7235,
+   "iv_6m": 0.6521
+  },
+  "INTC": {
+   "iv_1m": 1.0063,
+   "iv_3m": 0.8795,
+   "iv_6m": 0.7933
+  },
+  "CRCL": {
+   "iv_1m": 1.0325,
+   "iv_3m": 0.9293,
+   "iv_6m": 0.9055
+  },
+  "MSTR": {
+   "iv_1m": 1.2144,
+   "iv_3m": 1.0354,
+   "iv_6m": 0.9828
+  },
+  "SNDK": {
+   "iv_1m": 1.3428,
+   "iv_3m": 1.1373,
+   "iv_6m": 1.0426
+  }
+ },
+ "picks": {
+  "AAPL": {
+   "3m": {
+    "down": 25,
+    "quote": 0.105,
+    "p_walk": 0.0472,
+    "exp_loss_pct_loan": 0.52
+   },
+   "6m": {
+    "down": 25,
+    "quote": 0.095,
+    "p_walk": 0.047,
+    "exp_loss_pct_loan": 0.52
+   }
+  },
+  "MSFT": {
+   "3m": {
+    "down": 25,
+    "quote": 0.12,
+    "p_walk": 0.0625,
+    "exp_loss_pct_loan": 0.74
+   },
+   "6m": {
+    "down": 25,
+    "quote": 0.1,
+    "p_walk": 0.0637,
+    "exp_loss_pct_loan": 0.75
+   }
+  },
+  "AMZN": {
+   "3m": {
+    "down": 30,
+    "quote": 0.1,
+    "p_walk": 0.0357,
+    "exp_loss_pct_loan": 0.42
+   },
+   "6m": {
+    "down": 25,
+    "quote": 0.11,
+    "p_walk": 0.0812,
+    "exp_loss_pct_loan": 0.99
+   }
+  },
+  "GOOGL": {
+   "3m": {
+    "down": 30,
+    "quote": 0.1,
+    "p_walk": 0.0334,
+    "exp_loss_pct_loan": 0.38
+   },
+   "6m": {
+    "down": 25,
+    "quote": 0.11,
+    "p_walk": 0.0765,
+    "exp_loss_pct_loan": 0.93
+   }
+  },
+  "META": {
+   "3m": {
+    "down": 30,
+    "quote": 0.1,
+    "p_walk": 0.0356,
+    "exp_loss_pct_loan": 0.41
+   },
+   "6m": {
+    "down": 25,
+    "quote": 0.11,
+    "p_walk": 0.0868,
+    "exp_loss_pct_loan": 1.04
+   }
+  },
+  "TSLA": {
+   "3m": {
+    "down": 35,
+    "quote": 0.105,
+    "p_walk": 0.036,
+    "exp_loss_pct_loan": 0.46
+   },
+   "6m": {
+    "down": 30,
+    "quote": 0.115,
+    "p_walk": 0.0804,
+    "exp_loss_pct_loan": 1.06
+   }
+  },
+  "NVDA": {
+   "3m": {
+    "down": 40,
+    "quote": 0.105,
+    "p_walk": 0.0362,
+    "exp_loss_pct_loan": 0.51
+   },
+   "6m": {
+    "down": 35,
+    "quote": 0.115,
+    "p_walk": 0.0796,
+    "exp_loss_pct_loan": 1.13
+   }
+  },
+  "SPCX": {
+   "3m": {
+    "down": 40,
+    "quote": 0.105,
+    "p_walk": 0.0345,
+    "exp_loss_pct_loan": 0.48
+   },
+   "6m": {
+    "down": 35,
+    "quote": 0.115,
+    "p_walk": 0.0804,
+    "exp_loss_pct_loan": 1.12
+   }
+  },
+  "INTC": {
+   "3m": {
+    "down": 50,
+    "quote": 0.085,
+    "p_walk": 0.0134,
+    "exp_loss_pct_loan": 0.18
+   },
+   "6m": {
+    "down": 40,
+    "quote": 0.12,
+    "p_walk": 0.0885,
+    "exp_loss_pct_loan": 1.24
+   }
+  },
+  "CRCL": {
+   "3m": {
+    "down": 50,
+    "quote": 0.09,
+    "p_walk": 0.017,
+    "exp_loss_pct_loan": 0.23
+   },
+   "6m": {
+    "down": 50,
+    "quote": 0.09,
+    "p_walk": 0.0392,
+    "exp_loss_pct_loan": 0.47
+   }
+  },
+  "MSTR": {
+   "3m": {
+    "down": 50,
+    "quote": 0.115,
+    "p_walk": 0.0404,
+    "exp_loss_pct_loan": 0.65
+   },
+   "6m": {
+    "down": 50,
+    "quote": 0.115,
+    "p_walk": 0.0738,
+    "exp_loss_pct_loan": 1.06
+   }
+  },
+  "SNDK": {
+   "3m": null,
+   "6m": null
+  }
+ }
+}
