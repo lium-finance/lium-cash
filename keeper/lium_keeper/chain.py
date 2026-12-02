@@ -171,7 +171,10 @@ class Book:
 
     def send(self, fn_name: str, *args) -> SendResult:
         """Simulates the call; if it would succeed and this is not a dry run, signs, sends and waits for it."""
-        fn = getattr(self.c.functions, fn_name)(*args)
+        return self.send_fn(getattr(self.c.functions, fn_name)(*args))
+
+    def send_fn(self, fn) -> SendResult:
+        """`send` for a prepared call on any contract (the keeper's own test feeds on test networks)."""
         try:
             fn.call({"from": self.sender})
         except (ContractLogicError, ContractCustomError) as e:

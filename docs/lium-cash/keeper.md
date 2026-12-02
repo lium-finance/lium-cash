@@ -25,6 +25,7 @@ The keeper:
   - **Start command:** `python -m lium_keeper run`, set on the service. `keeper/railway.json` has the same values, but Railway is retiring config files.
   - **Restart:** on failure, up to 10 times.
   - **Mode:** pricing-only on Base mainnet (`KEEPER_CHAIN_ID=8453`, no `PLANBOOK_ADDRESS`, `DRY_RUN=false`).
+- **Railway, service `keeper-sepolia`:** the live keeper on Base Sepolia. It runs every 2 minutes, posts test-feed prices and publishes `menu-84532.json`. See `docs/lium-cash/sepolia.md`.
 - **Vercel Blob:** store `lium-cash-menu`, public, region iad1, linked to the `lium-strike` Vercel project. The menu is at `https://3ardkxpx0h8s67ot.public.blob.vercel-storage.com/lium-cash/menu-8453.json`, which is the quote service's `MENU_URL`.
 - **Keeper key:** `0xaFb3A8301273215c8f48D7e117f94D917B7cb373`.
   - **Where the key is:** in `keys/lium-cash-keeper.json`, which is gitignored, and in the Railway variable `KEEPER_PRIVATE_KEY`.
@@ -166,7 +167,7 @@ Run `forge build` first, then:
 cd keeper && pip install -r requirements-dev.txt && pytest
 ```
 
-The suite has 40 tests:
+The suite has 43 tests:
 - **Model:** the reconcile of the 27 Nov menu, all 10 stocks, and both period conventions.
 - **Chain parsing:** reading a real Nasdaq option chain.
 - **Menu:** schema validation and the schema copy.

@@ -145,6 +145,18 @@ def test_builds_a_valid_menu_and_leaves_out_failures(contract):
     validate(m)
 
 
+def test_tickers_map_test_tokens_to_real_tickers(contract):
+    seen = []
+
+    def vols_for(t):
+        seen.append(t)
+        return _vols(t)
+
+    run = build_menu(84532, {"tNVDAc": "0xb39C042F54C4360d08b4C1ae4708AEA19d32226f"}, vols_for, contract,
+                     dt.datetime(2026, 12, 2, 15, tzinfo=dt.timezone.utc), tickers={"tNVDAc": "NVDA"})
+    assert seen == ["NVDA"] and run.menu["stocks"][0]["symbol"] == "tNVDAc"
+
+
 def test_no_priced_stock_means_no_menu(contract):
     def vols_for(t):
         raise ChainError("blocked")

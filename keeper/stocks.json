@@ -1,5 +1,5 @@
 {
-  "note": "Stock tokens the pricing job prices, per chain id: symbol -> token address. Base mainnet from docs-site/facts.json; Base Sepolia is filled in by the T8 deploy.",
+  "note": "Stock tokens the pricing job prices, per chain id: symbol -> token address, or an object with address, ticker (exchange ticker when it is not the symbol minus 'c') and, on test networks only, testFeed + mainnetFeed (the keeper copies the mainnet Chainlink price into the test feed it owns). Base mainnet from docs-site/facts.json; Base Sepolia from deployed/base-sepolia-planbook.json.",
   "8453": {
     "AAPLc": "0xb200000000000000000000C2e324d24d7eEcd1fb",
     "MSFTc": "0xB200000000000000000000Ab99cFa739E253872B",
@@ -12,5 +12,24 @@
     "CRCLc": "0xB20000000000000000000019f6E7C675b73C2e4D",
     "MSTRc": "0xb2000000000000000000004884b426556b92883d"
   },
-  "84532": {}
+  "84532": {
+    "tNVDAc": {
+      "address": "0xb39C042F54C4360d08b4C1ae4708AEA19d32226f",
+      "ticker": "NVDA",
+      "testFeed": "0xCd66a54f9777bD3eEB44DD9801CD310760C59B51",
+      "mainnetFeed": "0x04689a41629776563E6822F76f2e57D148d28513"
+    },
+    "tAAPLc": {
+      "address": "0xe619B21f2d13A7f7C6E5F420d5c4610d8d25Df8D",
+      "ticker": "AAPL",
+      "testFeed": "0xac815BEd59678ad74adD3a2fCB4F95b480a6970D",
+      "mainnetFeed": "0x787f13dEa48Db0897CbCDD985de77809D837F988"
+    },
+    "tTSLAc": {
+      "address": "0x8B611615F931580398EB77c6aC9E49Ea16f4d835",
+      "ticker": "TSLA",
+      "testFeed": "0x4A4345d425eb09b1EbcD832040E2dE374Cfc5F2F",
+      "mainnetFeed": "0xFaf869185383a24F8cb00e27BdA6b63B9905DCb4"
+    }
+  }
 }

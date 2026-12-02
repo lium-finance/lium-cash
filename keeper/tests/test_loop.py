@@ -122,3 +122,19 @@ def test_pricing_only_still_needs_a_blob_token_to_go_live():
 
     with pytest.raises(cfgmod.ConfigError):
         cfgmod.load({"KEEPER_CHAIN_ID": "8453", "DRY_RUN": "false"})
+
+
+def test_stock_entries_may_carry_a_ticker_and_a_test_feed(tmp_path):
+    import json
+
+    import pytest
+
+    f = tmp_path / "stocks.json"
+    entry = {"address": "0x" + "11" * 20, "ticker": "NVDA", "testFeed": "0x" + "22" * 20, "mainnetFeed": "0x" + "33" * 20}
+    f.write_text(json.dumps({"84532": {"tNVDAc": entry}, "8453": {"NVDAc": entry}}))
+    c = cfgmod.load({"KEEPER_CHAIN_ID": "84532", "STOCKS_FILE": str(f)}, need_chain=False)
+    assert c.stocks == {"tNVDAc": "0x" + "11" * 20}
+    assert c.tickers == {"tNVDAc": "NVDA"}
+    assert c.test_feeds == [("tNVDAc", "0x" + "22" * 20, "0x" + "33" * 20)]
+    with pytest.raises(cfgmod.ConfigError):  # never on mainnet
+        cfgmod.load({"KEEPER_CHAIN_ID": "8453", "STOCKS_FILE": str(f)}, need_chain=False)
