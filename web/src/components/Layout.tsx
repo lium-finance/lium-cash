@@ -5,6 +5,7 @@ import { useAccount, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, network } from '../config';
 import { short } from '../lib/format';
 import { DATA_SUFFIX } from '../lib/tx';
+import { Sheet } from './Sheet';
 
 const faucetAbi = parseAbi(['function faucet()']);
 
@@ -42,22 +43,47 @@ function Mark() {
   );
 }
 
-export function WalletButton() {
+/** Connect (D7): Coinbase Smart Wallet first, then any browser wallet the page can see (EIP-6963 or window.ethereum). */
+export function WalletButton({ onInk = true }: { onInk?: boolean }) {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
+  const [open, setOpen] = useState(false);
+  const cls = onInk ? 'wallet-chip' : 'btn btn-primary';
   if (isConnected && address) {
     return (
-      <button className="wallet-chip" onClick={() => disconnect()} title="Disconnect">
+      <button className={cls} onClick={() => disconnect()} title="Disconnect">
         {short(address)}
       </button>
     );
   }
-  const smart = connectors.find((c) => c.id === 'coinbaseWalletSDK') ?? connectors[0];
+  const hasWindowWallet = typeof window !== 'undefined' && 'ethereum' in window;
+  const discovered = connectors.filter((c) => c.id !== 'coinbaseWalletSDK' && c.id !== 'injected');
+  const options = [
+    ...connectors.filter((c) => c.id === 'coinbaseWalletSDK'),
+    ...(discovered.length > 0 ? discovered : connectors.filter((c) => c.id === 'injected' && hasWindowWallet)),
+  ];
+  const pick = (c: (typeof connectors)[number]) => {
+    setOpen(false);
+    connect({ connector: c });
+  };
   return (
-    <button className="wallet-chip" disabled={isPending} onClick={() => connect({ connector: smart })}>
-      {isPending ? 'Connecting…' : 'Connect'}
-    </button>
+    <>
+      <button className={cls} disabled={isPending} onClick={() => (options.length === 1 ? pick(options[0]) : setOpen(true))}>
+        {isPending ? 'Connecting…' : 'Connect'}
+      </button>
+      {open && (
+        <Sheet labelledBy="connect-h" onClose={() => setOpen(false)}>
+          <h2 id="connect-h" className="heading">Connect a wallet</h2>
+          {options.map((c) => (
+            <button key={c.uid} className={c.id === 'coinbaseWalletSDK' ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
+              {c.id === 'coinbaseWalletSDK' ? 'Coinbase Smart Wallet' : c.id === 'injected' ? 'Browser wallet' : c.name}
+              <small>{c.id === 'coinbaseWalletSDK' ? 'Passkey sign-in, one confirmation per plan' : 'You pay the network fee in ETH'}</small>
+            </button>
+          ))}
+        </Sheet>
+      )}
+    </>
   );
 }
 

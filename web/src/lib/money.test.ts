@@ -82,3 +82,14 @@ describe('walk-away split', () => {
     expect(s).toMatchObject({ toLium: p.units, toYou: 0n, worth: 0n, underwater: true });
   });
 });
+
+describe('Builder Code (ERC-8021)', () => {
+  it('turns a bc_ code into the schema-0 suffix and ignores anything else', async () => {
+    const { builderSuffix } = await import('./tx');
+    const s = builderSuffix('bc_abc123')!;
+    expect(s.startsWith('0x' + Buffer.from('bc_abc123').toString('hex'))).toBe(true);
+    expect(s.endsWith('80218021802180218021802180218021')).toBe(true); // the ERC-8021 marker
+    expect(builderSuffix('')).toBeUndefined();
+    expect(builderSuffix('not a code')).toBeUndefined();
+  });
+});

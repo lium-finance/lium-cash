@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Address, Hex } from 'viem';
-import { useAccount, useConnect, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
+import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
@@ -14,6 +14,7 @@ import { PriceChart } from '../components/Price';
 import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { AccessSheet } from '../components/AccessSheet';
+import { WalletButton } from '../components/Layout';
 import { useQueryClient } from '@tanstack/react-query';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
@@ -66,7 +67,6 @@ export function SetPlan() {
   const total = down !== undefined && schedule ? down + schedule.payments.reduce((a, b) => a + b, 0n) : undefined;
 
   const { address, isConnected } = useAccount();
-  const { connectors, connect } = useConnect();
   const client = usePublicClient();
   const tx = useSend();
   const [feeAsk, setFeeAsk] = useState(false);
@@ -246,9 +246,7 @@ export function SetPlan() {
           You get the whole position, held for you until it's paid. Each payment is due every {duration(PERIOD)}, with {duration(GRACE)} of grace. Borrowing money costs money. The most you can lose is what you've paid in.
         </p>
         {!isConnected ? (
-          <button className="btn btn-primary" onClick={() => connect({ connector: connectors.find((c) => c.id === 'coinbaseWalletSDK') ?? connectors[0] })}>
-            Connect wallet
-          </button>
+          <WalletButton onInk={false} />
         ) : (
           <>
             <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={() => (access.data?.ready && ack ? start() : setAccessOpen(true))}>

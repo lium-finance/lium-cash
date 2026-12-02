@@ -82,7 +82,7 @@ export function Plans() {
       <section className="section stack">
         <h1 className="heading">Your plans</h1>
         <p className="lead">Connect the wallet you used to see your plans, pay, or pay off early.</p>
-        <div style={{ maxWidth: 240 }}><WalletButton /></div>
+        <div style={{ maxWidth: 320 }}><WalletButton onInk={false} /></div>
       </section>
     );
   }
