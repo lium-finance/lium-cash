@@ -3,6 +3,7 @@
   python -m lium_keeper run                      keeper loop + daily pricing + daily report (Railway start command)
   python -m lium_keeper once                     one keeper pass (settle, sweep, remind), then exit
   python -m lium_keeper pricing [--publish] [--out menu.json]
+  python -m lium_keeper prices [--publish] [--out prices.json]   chart series (lium-cash/prices.json)
   python -m lium_keeper report
 
 DRY_RUN defaults to true: every transaction is simulated and logged, none is sent, no reminder goes out and the menu
@@ -23,6 +24,7 @@ from .chain import Book
 from .notify import Ops, Store, redact
 from .pricing.menu import build_menu, detail, nasdaq_vols, publish, summary
 from .pricing.model import Model
+from .pricing.series import PriceSeries, load_published, publish_prices
 from .tasks import Keeper
 from .testnet import FeedPoster
 
@@ -121,7 +123,8 @@ class PricingSchedule:
 
 
 def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, clock=lambda: dt.datetime.now(dt.timezone.utc),
-         keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None) -> None:
+         keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None,
+         prices: PriceSeries | None = None, publish_series=publish_prices) -> None:
     """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode, before PlanBook is deployed)."""
     k = keeper or (make_keeper(cfg) if cfg.keeper_enabled else None)
     poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if k and cfg.test_feeds and keeper is None else None
@@ -134,6 +137,9 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
     else:
         log.info("pricing-only mode (no PLANBOOK_ADDRESS): chain %s, menu %s", cfg.chain_id, "not published (dry run)" if dry_run else "published")
     schedule = PricingSchedule(cfg.pricing_hour_utc)
+    if cfg.prices_enabled and prices is None:
+        prices = PriceSeries(cfg.price_tickers)
+        prices.seed(load_published(cfg.prices_url))
     reported_on: dt.date | None = None
     last_menu = "Menu: not published by this process yet."
     passes = 0
@@ -164,6 +170,18 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
                 log.error("pricing failed: %s: %s", type(e).__name__, redact(str(e)))
                 ops.once(f"pricing-error:{now.date()}", f"Pricing failed: {type(e).__name__}. Retrying hourly.")
             schedule.record(now, outcome, dry_run)
+        if prices is not None and prices.due(now):
+            try:
+                doc, errors = prices.build(now)
+                if doc["stocks"] and not dry_run:
+                    publish_series(doc, cfg.blob_token)
+                if errors:
+                    log.warning("prices: %s", ", ".join(errors))
+                    if not doc["stocks"]:
+                        ops.once(f"prices-none:{now.date()}", "Chart prices failed for every stock; the app shows charts as unavailable.")
+            except Exception as e:  # charts are informational: log, alert once a day, keep going
+                log.error("prices failed: %s: %s", type(e).__name__, redact(str(e)))
+                ops.once(f"prices-error:{now.date()}", f"Chart prices failed: {type(e).__name__}.")
         if k and reported_on != now.date() and now.hour >= cfg.report_hour_utc:
             try:
                 ops.post(k.report(k.plans(), k.book.now(), last_menu))
@@ -184,7 +202,23 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("pricing")
     p.add_argument("--publish", action="store_true")
     p.add_argument("--out")
+    q = sub.add_parser("prices")
+    q.add_argument("--publish", action="store_true")
+    q.add_argument("--out")
     args = ap.parse_args(argv)
+
+    if args.cmd == "prices":
+        cfg = cfgmod.load(need_chain=False)
+        ps = PriceSeries(cfg.price_tickers)
+        ps.seed(load_published(cfg.prices_url))
+        doc, errors = ps.build(dt.datetime.now(dt.timezone.utc))
+        if args.out:
+            with open(args.out, "w") as f:
+                json.dump(doc, f, indent=1)
+        url = publish_prices(doc, cfg.blob_token) if args.publish and doc["stocks"] and cfg.blob_token else None
+        print(f"{len(doc['stocks'])} of {len(cfg.price_tickers)} stocks" + (f"; failed: {', '.join(errors)}" if errors else "")
+              + (f"; published {url}" if url else "; not published"))
+        return 0 if doc["stocks"] else 1
 
     if args.cmd == "pricing":
         cfg = cfgmod.load(need_chain=False)

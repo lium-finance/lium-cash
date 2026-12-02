@@ -26,6 +26,8 @@ class Config:
     report_hour_utc: int
     funding_rate: float
     pricing_enabled: bool
+    prices_enabled: bool  # publish lium-cash/prices.json (chart series); one service per Blob store
+    prices_url: str | None  # the published prices.json, read at startup so a restart keeps the last session
     blob_token: str | None
     stocks: dict[str, str]  # symbol -> token address
     tickers: dict[str, str]  # symbol -> exchange ticker, when it is not the symbol minus "c" (test tokens)
@@ -45,6 +47,16 @@ class Config:
     @property
     def mainnet(self) -> bool:
         return self.chain_id == 8453
+
+    @property
+    def price_tickers(self) -> list[str]:
+        """Exchange tickers for the chart series: the ticker given in stocks.json, else the symbol minus "c"."""
+        out = []
+        for symbol in self.stocks:
+            t = self.tickers.get(symbol) or (symbol[:-1] if symbol.endswith("c") else symbol)
+            if t not in out:
+                out.append(t)
+        return out
 
     @property
     def keeper_enabled(self) -> bool:
@@ -107,6 +119,9 @@ def load(env=None, need_chain: bool = True) -> Config:
         raise ConfigError("nothing to do: set PLANBOOK_ADDRESS, or leave PRICING_ENABLED on")
     if need_chain and pricing_enabled and not dry_run and not blob_token:
         raise ConfigError("BLOB_READ_WRITE_TOKEN must be set to publish the menu (or set PRICING_ENABLED=false)")
+    prices_enabled = _flag(env, "PRICES_ENABLED", False)
+    if need_chain and prices_enabled and not dry_run and not blob_token:
+        raise ConfigError("BLOB_READ_WRITE_TOKEN must be set to publish prices.json (or set PRICES_ENABLED=false)")
 
     stocks_path = Path((env.get("STOCKS_FILE") or "").strip() or DEFAULT_STOCKS)
     all_stocks = json.loads(stocks_path.read_text())
@@ -136,6 +151,8 @@ def load(env=None, need_chain: bool = True) -> Config:
         report_hour_utc=_int(env, "REPORT_HOUR_UTC", 22, 0, 23),
         funding_rate=_float(env, "PRICING_FUNDING_RATE", 0.043, 0.0, 0.2),
         pricing_enabled=pricing_enabled,
+        prices_enabled=prices_enabled,
+        prices_url=(env.get("PRICES_URL") or "").strip() or None,
         blob_token=blob_token,
         stocks=stocks,
         tickers=tickers,

@@ -104,6 +104,20 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 
 **Stocks priced:** listed per chain in `keeper/stocks.json`. Base mainnet comes from `docs-site/facts.json`; Base Sepolia is filled in by the T8 deploy.
 
+## Chart prices (for the app, T6)
+
+The app's sparklines, day-change pills, plan chart (1D, 1W, 1M, 1Y) and each plan's "today" move read `lium-cash/prices.json` from the same public Blob store as the menu. The browser needs no market-data key.
+
+- **Source:** Nasdaq, no key. The quote chart gives today's 1-minute points; the historical table gives daily closes.
+- **1D:** 9:30 to 16:00 ET, one point per 5 minutes. The baseline is the close before that session.
+- **Before the open:** the last full session stays. After a restart, the keeper reads the published file (`PRICES_URL`) to get it back.
+- **1W, 1M, 1Y:** daily closes. The last point is the latest price.
+- **Schedule:** every 5 minutes from 9:25 to 16:10 ET on weekdays, hourly otherwise.
+- **Failures:** one ticker failing keeps its last entry.
+- **Who publishes:** one service per Blob store (`PRICES_ENABLED=true`). The file is keyed by exchange ticker (NVDA), so it serves Base and Base Sepolia.
+
+The shape is documented in `keeper/lium_keeper/pricing/series.py`.
+
 ## Reminder opt-ins (for the app, T6)
 
 The app writes the opt-in to the same Upstash Redis store as the invites:
@@ -126,6 +140,8 @@ SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>
 | `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |
 | `PRICING_ENABLED` | `true` | `false` runs the keeper without pricing |
+| `PRICES_ENABLED` | `false` | `true` publishes `lium-cash/prices.json` (chart prices). Turn it on for one service per Blob store |
+| `PRICES_URL` | | The published `prices.json`. Read at startup so a restart keeps the last session |
 | `PRICING_FUNDING_RATE` | `0.043` | LIUM's cost of money in the model |
 | `PRICING_HOUR_UTC`, `REPORT_HOUR_UTC` | `15`, `22` | |
 | `LOOP_SECONDS` | `300` | |
@@ -143,6 +159,11 @@ SET remind:<wallet in lower case> '{"telegram": "<chat id>", "email": "<address>
 cd keeper && python -m lium_keeper pricing --out menu.json
 ```
 Prices now and writes the file. Add `--publish` to upload it.
+
+```bash
+cd keeper && python -m lium_keeper prices --out prices.json
+```
+Builds the chart prices and writes the file. Add `--publish` to upload it.
 
 ```bash
 cd keeper && python -m lium_keeper once
