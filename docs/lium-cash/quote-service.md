@@ -1,0 +1,161 @@
+# Quote service (T4)
+
+The lium.cash quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts. It runs as two Vercel Functions in the `web/` project:
+
+- `GET /api/menu`
+- `POST /api/quote`
+
+Code: `web/api/`. Tests: `web/api-tests/` and `test/QuoteSignature.t.sol`.
+
+## Endpoints
+
+### `GET /api/menu`
+
+Returns today's menu as published by the pricing job (T5), with its age:
+
+```json
+{ "menu": { "version": 1, "chainId": 8453, "generatedAt": "…", "stocks": [ … ] }, "ageSeconds": 3600, "stale": false }
+```
+
+- The menu format is defined in `docs/lium-cash/menu.schema.json`; `menu.example.json` is a sample.
+- `stale` turns true after `MENU_MAX_AGE_SECONDS` (48 hours). From then on, quotes are refused.
+
+### `POST /api/quote`
+
+Request:
+
+```json
+{ "buyer": "0x…", "stock": "0x…", "amountUsd": "1000", "periods": 6, "invite": "LIUM-ABCD-EFGH" }
+```
+
+- `amountUsd` is the position, in dollars with up to two decimals, from $50 to $1,000 at launch.
+- Down payment, rate and fee come only from the menu. Values sent by the app are ignored.
+- `invite` is needed only until the wallet has been admitted.
+
+Answer, valid for 120 seconds:
+
+```json
+{
+  "chainId": 8453, "planBook": "0x…",
+  "quote": { "buyer": "0x…", "stock": "0x…", "principal": "650000000", "downBps": 3500, "ratePpb": 9863014, "feeBps": 0,
+             "periods": 6, "period": 2592000, "grace": 259200, "expiry": "…", "nonce": "…" },
+  "signature": "0x…",
+  "maxPay": "350000000",
+  "expiresAt": "2026-12-01T12:02:00.000Z",
+  "summary": { "symbol": "NVDAc", "position": "1000000000", "down": "350000000", "fee": "0",
+               "payments": ["112110000", "112110000", "112110000", "112110000", "112110000", "112070912"],
+               "interest": "22620912", "total": "1022620912", "dueEverySeconds": 2592000, "graceSeconds": 259200, "usdcDecimals": 6 }
+}
+```
+
+The app passes `quote`, `signature`, `maxPay` and its own `minUnits` to `openPlan` or `openPlanWithPermit`.
+
+How the amounts are worked out:
+- **Principal:** position × (1 − down).
+- **Down payment, fee and instalment:** read from PlanBook (`quoteDown`, `quoteFee`, `instalmentFor`), so the contract is the only source of the maths (C2).
+- **Payment schedule:** follows `PlanBook._pay` exactly.
+
+## Refusals
+
+Every refusal is `{ "error": "<code>", "message": "<text for the buyer>" }`.
+
+The service fails closed: if it cannot read the menu, the chain, the attestations or the invite store, it refuses and signs nothing. Checks run in this order:
+
+| Code | Status | When |
+|---|---|---|
+| `bad_request` | 400 | Malformed body |
+| `amount_out_of_range` | 400 | Outside $50 to $1,000, or the principal is above the stock's `maxPrincipal` |
+| `country_unknown`, `country_blocked` | 451 | No IP country, or the country is US or GB (Vercel geolocation) |
+| `prices_unavailable` | 503 | Menu missing, invalid, older than 48 hours, or for another chain |
+| `not_offered` | 404 | Stock or plan length not on the menu, or the stock is disabled in PlanBook |
+| `not_verified`, `country_not_verified` | 403 | No Coinbase Verified Account, or no Verified Country attestation |
+| `country_blocked` | 451 | The Verified Country is blocked |
+| `verification_unavailable` | 503 | The attestations could not be read |
+| `invite_required`, `invite_unknown`, `invite_taken` | 403 | No invite, a code that was never issued, or a code bound to another wallet |
+| `invite_unavailable` | 503 | The invite store could not be reached |
+| `paused` | 503 | PlanBook is paused |
+| `market_closed` | 409 | `marketClosed` is true now or at the quote's expiry |
+| `corporate_action` | 409 | Coinbase's registry pause is on for the stock |
+| `price_unavailable` | 503 | PlanBook cannot price the stock (stale feed, sequencer down) |
+| `stock_full` | 409 | `capacityLeft(stock)` is below the principal |
+| `quotes_unavailable` | 503 | Something LIUM must fix (see below) |
+
+`quotes_unavailable` covers these cases, and each one is logged:
+- missing or bad settings
+- the signer key does not match `PlanBook.quoteSigner()`
+- the menu is outside PlanBook's term envelope or would start underwater
+- the treasury Safe's allowance or balance is below the principal
+
+**Order of checks:** Coinbase Verifications run before the invite check, so an unverified wallet cannot use up a code.
+
+**Mainnet locks:** on Base mainnet, Verifications and invites cannot be turned off, and US and GB must stay blocked.
+
+## Settings (Vercel environment variables)
+
+| Variable | Example | Notes |
+|---|---|---|
+| `QUOTE_CHAIN_ID` | `8453` | 8453 or 84532 |
+| `QUOTE_RPC_URL` | `https://…` | A Base RPC the function can reach; https only |
+| `PLANBOOK_ADDRESS` | `0x…` | After the T8 deploy |
+| `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
+| `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on |
+| `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on, and forced on, for mainnet. Can be off on Base Sepolia |
+| `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
+| `MIN_POSITION_USD`, `MAX_POSITION_USD` | `50`, `1000` | Launch limits |
+| `QUOTE_TTL_SECONDS` | `120` | 30 to 600 |
+| `MENU_MAX_AGE_SECONDS` | `172800` | 48 hours |
+| `PLAN_PERIOD_SECONDS`, `PLAN_GRACE_SECONDS` | `2592000`, `259200` | Must fit PlanBook's envelope |
+
+## Invites
+
+Issue codes with:
+
+```bash
+UPSTASH_REDIS_REST_URL=… UPSTASH_REDIS_REST_TOKEN=… node web/scripts/invites.mjs issue 20
+```
+
+Check them with `… list`. How codes work:
+- A code binds to the first verified wallet that uses it.
+- After that, the wallet needs no code.
+- A code that was never issued is refused.
+
+## Coinbase Verifications
+
+The service reads the Coinbase Indexer and EAS on Base. Contract addresses and schema ids are kept separately for each chain, in `web/api/_lib/verifications.ts`; source: github.com/coinbase/verifications.
+
+Each attestation must:
+- be for this wallet
+- use the expected schema
+- not be revoked
+- not have expired
+
+Two more checks:
+- The Verified Account flag must be true.
+- The Verified Country must be a two-letter code that is not blocked.
+
+A live read against Base mainnet on 1 Dec 2026 worked for both verified and unverified wallets. Coinbase describes these attestations as informational, so they are one gate among several.
+
+## Tests
+
+```bash
+forge build
+cd web && npm test
+npm run typecheck:api
+forge test --match-path test/QuoteSignature.t.sol
+```
+
+- **`npm test` (vitest):** covers the refusal rules, the worked example ($112.11 × 5, last $112.07, interest $22.62), the menu format, the settings rules, the attestation checks, the invite store calls, the handlers, and a check of every ABI entry against the compiled PlanBook.
+- **`QuoteSignature.t.sol`:** deploys PlanBook on the fixture's chain and address. It checks that the service's digest equals `hashQuote` and that the service's signature recovers to the signer.
+- **Changing the quote type:** regenerate the fixture with `UPDATE_FIXTURE=1 npm test`.
+
+## Not done here
+
+- **Middleware:** narrowing the geo-block to the landing page, stock picker and quote API (R18) waits for the T6 routes. The current middleware still blocks US and GB on every route, including both APIs.
+- **No rate limit:** per IP or per wallet. The 120-second expiry, nonces, caps and the Safe allowance bound the damage.
+- **KMS signer:** the signer is an environment key for now. A KMS signer can replace it behind the same `QuoteSigner` interface.
+- **Tested only against fakes so far:**
+  - **Chain reader** (`web/api/_lib/chain.ts`): it has never read a deployed PlanBook, including how it maps revert reasons to "price unavailable". Its first real run is on the Base Sepolia PlanBook (T8).
+  - **Invite store:** the Upstash `EVAL` call and `web/scripts/invites.mjs` have never run against a real store.
+  - **Vercel:** this has not run on a Vercel deployment with real settings.
+- **Tested live:** the Coinbase Verifications read is the only integration checked against Base mainnet.

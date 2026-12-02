@@ -1,0 +1,187 @@
+{
+  "version": 1,
+  "chainId": 8453,
+  "generatedAt": "2026-12-01T06:00:00Z",
+  "stocks": [
+    {
+      "symbol": "AAPLc",
+      "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "MSFTc",
+      "address": "0xB200000000000000000000Ab99cFa739E253872B",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "AMZNc",
+      "address": "0xb200000000000000000000d9192b6B456483C2E8",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 3000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "GOOGLc",
+      "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 3000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "METAc",
+      "address": "0xb2000000000000000000008bC8786B856E61707C",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 3000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 2500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "TSLAc",
+      "address": "0xb2000000000000000000001e800a7f5189430cD0",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 3500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 3000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "NVDAc",
+      "address": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 4000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 3500,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "INTCc",
+      "address": "0xB2000000000000000000004AFF16039bA04bdFBc",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 5000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 4000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "CRCLc",
+      "address": "0xB20000000000000000000019f6E7C675b73C2e4D",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 5000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 5000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    },
+    {
+      "symbol": "MSTRc",
+      "address": "0xb2000000000000000000004884b426556b92883d",
+      "terms": [
+        {
+          "periods": 3,
+          "downBps": 5000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        },
+        {
+          "periods": 6,
+          "downBps": 5000,
+          "ratePpb": 9863014,
+          "feeBps": 0
+        }
+      ]
+    }
+  ]
+}
