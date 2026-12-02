@@ -1,7 +1,36 @@
+import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
-import { useAccount, useConnect, useDisconnect } from 'wagmi';
+import { parseAbi } from 'viem';
+import { useAccount, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, network } from '../config';
 import { short } from '../lib/format';
+
+const faucetAbi = parseAbi(['function faucet()']);
+
+/** Test network only: TestUSDC gives 10,000 test USDC once a day. */
+function TestUsdcButton() {
+  const { isConnected } = useAccount();
+  const { writeContractAsync, isPending } = useWriteContract();
+  const [note, setNote] = useState('');
+  if (!network.testnet || !isConnected) return null;
+  return (
+    <>
+      {' '}
+      <button className="btn btn-outline btn-sm" style={{ minHeight: 32, marginLeft: 8 }} disabled={isPending}
+        onClick={async () => {
+          try {
+            await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet' });
+            setNote('Sent: 10,000 test USDC.');
+          } catch {
+            setNote('Already claimed today, or cancelled.');
+          }
+        }}>
+        Get test USDC
+      </button>
+      {note && <span className="muted"> {note}</span>}
+    </>
+  );
+}
 
 function Mark() {
   return (
@@ -59,6 +88,7 @@ export function Layout() {
       {network.testnet && (
         <p className="notice" style={{ borderRadius: 0, textAlign: 'center', margin: 0 }}>
           Test network ({network.label}): test USDC, and payments every hour instead of every month.
+          <TestUsdcButton />
         </p>
       )}
       <main className="main">
