@@ -19,6 +19,21 @@ The keeper:
 - no reminder goes out
 - the menu is priced but not published
 
+## Where it runs (set up 2 Dec 2026)
+
+- **Railway:** project `lium-cash`, service `keeper`. It was deployed with `railway up` from `keeper/`, so it is not connected to GitHub yet.
+  - **Start command:** `python -m lium_keeper run`, set on the service. `keeper/railway.json` has the same values, but Railway is retiring config files.
+  - **Restart:** on failure, up to 10 times.
+  - **Mode:** pricing-only on Base mainnet (`KEEPER_CHAIN_ID=8453`, no `PLANBOOK_ADDRESS`, `DRY_RUN=false`).
+- **Vercel Blob:** store `lium-cash-menu`, public, region iad1, linked to the `lium-strike` Vercel project. The menu is at `https://3ardkxpx0h8s67ot.public.blob.vercel-storage.com/lium-cash/menu-8453.json`, which is the quote service's `MENU_URL`.
+- **Keeper key:** `0xaFb3A8301273215c8f48D7e117f94D917B7cb373`.
+  - **Where the key is:** in `keys/lium-cash-keeper.json`, which is gitignored, and in the Railway variable `KEEPER_PRIVATE_KEY`.
+  - **Funding:** it holds no ETH yet. Fund it before the keeper goes live on a deployed PlanBook.
+- **Not set up yet:**
+  - the ops channel (`ALERT_WEBHOOK_URL`, or a Telegram bot)
+  - Resend
+  - the Upstash store for reminders and invites
+
 ## What it does
 
 **Every loop** (`LOOP_SECONDS`, default 5 minutes):
