@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Address, Hex } from 'viem';
-import { useAccount, useConnect, usePublicClient, useReadContract, useReadContracts, useWriteContract } from 'wagmi';
+import { useAccount, useConnect, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
@@ -11,6 +11,7 @@ import { useMarket, useMenu, useStocks, type MenuTerm } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { PriceChart } from '../components/Price';
+import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
@@ -64,7 +65,8 @@ export function SetPlan() {
   const { address, isConnected } = useAccount();
   const { connectors, connect } = useConnect();
   const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const tx = useSend();
+  const [feeAsk, setFeeAsk] = useState(false);
   const balance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'balanceOf', args: address ? [address] : undefined, query: { enabled: !!address } });
   const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address ? [address, network.planBook!] : undefined, query: { enabled: !!address } });
   const [step, setStep] = useState<Step>({ kind: 'idle' });
@@ -87,49 +89,76 @@ export function SetPlan() {
           : amountError ? amountError
             : step.kind === 'busy' ? step.text
               : isConnected && payToday !== undefined && balance.data !== undefined && balance.data < payToday ? `You need ${usd(payToday)} USDC in this wallet.`
-                : null;
+                : isConnected && tx.needsEth ? `You need a little ${network.testnet ? 'Base Sepolia ' : ''}ETH in this wallet for the network fee (about $0.01).`
+                  : null;
 
-  async function start() {
+  async function getQuote(): Promise<QuoteResponse | null> {
+    setStep({ kind: 'busy', text: 'Getting your price…' });
+    const res = await fetch('/api/quote', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ buyer: address, stock: stock!.address, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      setStep({ kind: 'error', text: `${body.message ?? 'We could not get a price.'} Nothing was paid.` });
+      return null;
+    }
+    const q = (body as QuoteResponse).quote;
+    if (q.downBps !== term!.downBps || q.ratePpb !== term!.ratePpb) {
+      await menu.refetch();
+      setStep({ kind: 'error', text: 'Price updated. Check the numbers and press the button again.' });
+      return null;
+    }
+    return body as QuoteResponse;
+  }
+
+  const approveCall = (amount: bigint): TxCall => ({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, amount] });
+  const openCall = (r: QuoteResponse): TxCall => {
+    const q = r.quote;
+    const tuple = {
+      buyer: q.buyer, stock: q.stock, principal: BigInt(q.principal), downBps: q.downBps, ratePpb: q.ratePpb, feeBps: q.feeBps,
+      periods: q.periods, period: q.period, grace: q.grace, expiry: BigInt(q.expiry), nonce: BigInt(q.nonce),
+    };
+    return { label: 'start plan', address: network.planBook!, abi: planBookClientAbi, functionName: 'openPlan', args: [tuple, r.signature, BigInt(r.maxPay), 0n] };
+  };
+
+  /**
+   * Pay (D6, D7): smart wallets get the quote first and confirm approve + start in one go; other wallets allow USDC
+   * first (it takes a block), then get the quote, so the quote's two minutes are not spent waiting on the approval.
+   */
+  async function start(sponsor = true) {
     if (!address || payToday === undefined || !client) return;
-    const needsAllowance = (allowance.data ?? 0n) < payToday;
+    setFeeAsk(false);
+    const busy = (text: string) => setStep({ kind: 'busy', text });
     try {
-      if (needsAllowance) {
-        setStep({ kind: 'busy', text: 'Step 1 of 2: allow USDC. Confirm in your wallet.' });
-        const h = await writeContractAsync({ address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, payToday] });
-        setStep({ kind: 'busy', text: 'Step 1 of 2: waiting for the network…' });
-        await client.waitForTransactionReceipt({ hash: h });
-        await allowance.refetch();
+      if (tx.batches) {
+        const r = await getQuote();
+        if (!r) return;
+        const maxPay = BigInt(r.maxPay);
+        await tx.send((allowance.data ?? 0n) < maxPay ? [approveCall(maxPay), openCall(r)] : [openCall(r)], busy, { sponsor });
+      } else {
+        const needsAllowance = (allowance.data ?? 0n) < payToday;
+        if (needsAllowance) {
+          await tx.send([approveCall(payToday)], (t) => busy(`Step 1 of 2: allow USDC. ${t}`));
+          await allowance.refetch();
+        }
+        const r = await getQuote();
+        if (!r) return;
+        const maxPay = BigInt(r.maxPay);
+        if (((await allowance.refetch()).data ?? 0n) < maxPay) await tx.send([approveCall(maxPay)], (t) => busy(`Allow USDC. ${t}`));
+        await tx.send([openCall(r)], (t) => busy(needsAllowance ? `Step 2 of 2: start plan. ${t}` : t));
       }
-      setStep({ kind: 'busy', text: 'Getting your price…' });
-      const res = await fetch('/api/quote', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ buyer: address, stock: stock!.address, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods }),
-      });
-      const body = await res.json();
-      if (!res.ok) {
-        setStep({ kind: 'error', text: `${body.message ?? 'We could not get a price.'} Nothing was paid.` });
-        return;
-      }
-      const q = (body as QuoteResponse).quote;
-      if (q.downBps !== term!.downBps || q.ratePpb !== term!.ratePpb) {
-        await menu.refetch();
-        setStep({ kind: 'error', text: 'Price updated. Check the numbers and press the button again.' });
-        return;
-      }
-      setStep({ kind: 'busy', text: needsAllowance ? 'Step 2 of 2: start plan. Confirm in your wallet.' : 'Confirm in your wallet.' });
-      const tuple = {
-        buyer: q.buyer, stock: q.stock, principal: BigInt(q.principal), downBps: q.downBps, ratePpb: q.ratePpb, feeBps: q.feeBps,
-        periods: q.periods, period: q.period, grace: q.grace, expiry: BigInt(q.expiry), nonce: BigInt(q.nonce),
-      };
-      const h = await writeContractAsync({ address: network.planBook!, abi: planBookClientAbi, functionName: 'openPlan', args: [tuple, (body as QuoteResponse).signature, BigInt((body as QuoteResponse).maxPay), 0n] });
-      setStep({ kind: 'busy', text: 'Starting your plan. Waiting for the network…' });
-      await client.waitForTransactionReceipt({ hash: h });
+      busy('Plan started. Opening it…');
       const ids = (await client.readContract({ address: network.planBook!, abi: planBookClientAbi, functionName: 'planIdsOf', args: [address] })) as readonly bigint[];
       navigate(`/plans/${ids[ids.length - 1]}`);
     } catch (e) {
-      const rejected = /reject|denied|cancel/i.test(String((e as Error)?.message));
-      setStep({ kind: 'error', text: rejected ? 'You cancelled in your wallet. Nothing was paid.' : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment.' });
+      if (e instanceof SponsorUnavailable) {
+        setStep({ kind: 'idle' });
+        setFeeAsk(true);
+        return;
+      }
+      setStep({ kind: 'error', text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.' : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment.' });
     }
   }
 
@@ -215,10 +244,16 @@ export function SetPlan() {
           </button>
         ) : (
           <>
-            <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={start}>
+            <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={() => start()}>
               Pay {payToday !== undefined ? usd(payToday) : ''} USDC
             </button>
-            {disabledReason && <p className="btn-reason">{disabledReason}</p>}
+            {disabledReason ? <p className="btn-reason">{disabledReason}</p> : <p className="btn-reason">{feeLine(tx, (allowance.data ?? 0n) < (payToday ?? 0n) ? 2 : 1)}</p>}
+            {feeAsk && (
+              <div className="notice stack" role="alert" style={{ marginTop: 'var(--space-3)' }}>
+                <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has been paid yet.</p>
+                <button className="btn btn-outline btn-sm" onClick={() => start(false)}>Pay the fee and continue</button>
+              </div>
+            )}
           </>
         )}
         <div aria-live="polite">{step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}</div>

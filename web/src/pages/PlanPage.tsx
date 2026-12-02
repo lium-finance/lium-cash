@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import type { Address } from 'viem';
-import { useAccount, usePublicClient, useReadContract, useReadContracts, useWriteContract } from 'wagmi';
+import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
 import { erc20Abi, planBookClientAbi, STATUS } from '../lib/abi';
 import { dateTime, price, units, usd } from '../lib/format';
@@ -12,6 +12,7 @@ import { StockLogo, stockName } from '../lib/stocks';
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { MoveToday, PriceChart } from '../components/Price';
 import { Progress } from './Plans';
+import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 /** The payments still to come, with their due dates (Paper "Schedule"). */
 function Schedule({ p }: { p: PlanView }) {
@@ -54,7 +55,7 @@ export function PlanPage() {
   const prices = usePrices();
   const { address } = useAccount();
   const client = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
+  const tx = useSend();
   const now = BigInt(Math.floor(Date.now() / 1000));
   const state = useReadContracts({
     contracts: p
@@ -73,6 +74,7 @@ export function PlanPage() {
   const [busy, setBusy] = useState<Busy>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [feeAsk, setFeeAsk] = useState<{ label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[] } | null>(null);
 
   if (isLoading) return <p className="section skeleton">Loading…</p>;
   if (!p) return <section className="section"><p>We can't find that plan.</p><Link to="/plans">Your plans</Link></section>;
@@ -88,26 +90,25 @@ export function PlanPage() {
     ? planMoveToday(series, Number(p.units) / 10 ** p.stockDecimals, liveFor(series, liveDollars, Number(now)) ?? series.last, Number(p.start), Number(p.startPrice) / 10 ** p.feedDecimals)
     : undefined;
 
-  async function run(label: string, amount: bigint | null, fn: 'pay' | 'payoff' | 'settle' | 'claim', args: readonly unknown[]) {
+  type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; args: readonly unknown[] };
+
+  /** Approve (when needed) and act: one confirmation on a smart wallet, one transaction per step otherwise (D7). */
+  async function run(a: Action, sponsor = true) {
     if (!client || !address) return;
     setError(null);
+    setFeeAsk(null);
+    const calls: TxCall[] = [];
+    if (a.amount !== null && (allowance.data ?? 0n) < a.amount) {
+      calls.push({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, a.amount] });
+    }
+    calls.push({ label: a.label, address: network.planBook!, abi: planBookClientAbi, functionName: a.fn, args: a.args });
     try {
-      if (amount !== null && (allowance.data ?? 0n) < amount) {
-        setBusy({ text: 'Step 1 of 2: allow USDC. Confirm in your wallet.' });
-        const h = await writeContractAsync({ address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, amount] });
-        await client.waitForTransactionReceipt({ hash: h });
-        await allowance.refetch();
-        setBusy({ text: `Step 2 of 2: ${label}. Confirm in your wallet.` });
-      } else {
-        setBusy({ text: 'Confirm in your wallet.' });
-      }
-      const h = await writeContractAsync({ address: network.planBook!, abi: planBookClientAbi, functionName: fn, args: args as never });
-      setBusy({ text: 'Waiting for the network…' });
-      await client.waitForTransactionReceipt({ hash: h });
+      await tx.send(calls, (text) => setBusy({ text }), { sponsor });
       setSheet(false);
-      await Promise.all([refetch(), state.refetch()]);
+      await Promise.all([refetch(), state.refetch(), allowance.refetch()]);
     } catch (e) {
-      setError(/reject|denied|cancel/i.test(String((e as Error)?.message)) ? 'You cancelled in your wallet. Nothing was paid.' : 'That did not go through. Nothing changed; try again.');
+      if (e instanceof SponsorUnavailable) setFeeAsk(a);
+      else setError(isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.' : 'That did not go through. Nothing changed; try again.');
     } finally {
       setBusy(null);
     }
@@ -152,6 +153,12 @@ export function PlanPage() {
       <div aria-live="polite">
         {busy && <p className="notice section">{busy.text}</p>}
         {error && <p className="notice notice-error section">{error}</p>}
+        {feeAsk && (
+          <div className="notice stack section" role="alert">
+            <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has been paid yet.</p>
+            <button className="btn btn-outline btn-sm" onClick={() => run(feeAsk, false)}>Pay the fee and continue</button>
+          </div>
+        )}
       </div>
 
       {active ? (
@@ -163,8 +170,8 @@ export function PlanPage() {
           </p>
           {mine ? (
             <>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run('pay', due, 'pay', [p.id])}>Pay {usd(due)} now</button>
-              <button className="btn btn-outline" disabled={!!busy} onClick={() => run('pay off', off, 'payoff', [p.id])}>
+              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay', args: [p.id] })}>Pay {usd(due)} now</button>
+              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff', args: [p.id] })}>
                 Pay off
                 <small>{usd(off)} today</small>
               </button>
@@ -188,7 +195,7 @@ export function PlanPage() {
           {claimable > 0n ? (
             <>
               <p className="muted">Sending {units(claimable, p.stockDecimals)} {symbol} to your wallet. It usually arrives within a few minutes.</p>
-              {mine && <button className="btn btn-outline" disabled={!!busy} onClick={() => run('collect', null, 'claim', [p.stock as Address, address as Address])}>Collect now</button>}
+              {mine && <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'collect', amount: null, fn: 'claim', args: [p.stock as Address, address as Address] })}>Collect now</button>}
             </>
           ) : (
             <p className="muted">Nothing left to collect: the stock for this plan is in your wallet.</p>
@@ -208,7 +215,7 @@ export function PlanPage() {
               <p>You get about <strong className="fig">{units(split.toYou, p.stockDecimals)} {symbol}</strong> (worth {usd(split.worth)}). You get stock, not USDC. LIUM takes {units(split.toLium, p.stockDecimals)} {symbol} for the {usd(off)} still owed.</p>
             )}
             {feed && <p className="legal">Price {price(feed.price)}, as of {dateTime(feed.updatedAt)}. The split uses the price when your walk-away goes through. This can't be undone.</p>}
-            <button className="btn btn-danger" disabled={!!busy} onClick={() => run('walk away', null, 'settle', [p.id])}>Walk away now</button>
+            <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle', args: [p.id] })}>Walk away now</button>
             <button className="btn btn-outline" autoFocus onClick={() => setSheet(false)}>Keep my plan</button>
           </div>
         </div>

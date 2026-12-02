@@ -4,6 +4,7 @@ import { parseAbi } from 'viem';
 import { useAccount, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, network } from '../config';
 import { short } from '../lib/format';
+import { DATA_SUFFIX } from '../lib/tx';
 
 const faucetAbi = parseAbi(['function faucet()']);
 
@@ -19,7 +20,7 @@ function TestUsdcButton() {
       <button className="btn btn-outline btn-sm" style={{ minHeight: 32, marginLeft: 8 }} disabled={isPending}
         onClick={async () => {
           try {
-            await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet' });
+            await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', dataSuffix: DATA_SUFFIX });
             setNote('Sent: 10,000 test USDC.');
           } catch {
             setNote('Already claimed today, or cancelled.');
