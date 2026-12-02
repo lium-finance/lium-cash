@@ -1,0 +1,43 @@
+import type { Address, Chain } from 'viem';
+import { base, baseSepolia } from 'viem/chains';
+
+/** Which deployment this build talks to. Set VITE_NETWORK per Vercel environment; previews use Base Sepolia. */
+export type NetworkName = 'base-sepolia' | 'base';
+
+export interface Network {
+  name: NetworkName;
+  label: string;
+  chain: Chain;
+  planBook: Address | null;
+  usdc: Address;
+  explorer: string;
+  /** Test network: plans run on a demo clock (hour-long periods). */
+  testnet: boolean;
+}
+
+const NETWORKS: Record<NetworkName, Network> = {
+  'base-sepolia': {
+    name: 'base-sepolia',
+    label: 'Base Sepolia',
+    chain: baseSepolia,
+    planBook: '0xdAEdE4DD59Cd922aC09EeA440495585f2Cf893E6', // deployed/base-sepolia-planbook.json
+    usdc: '0x91071f789DF2DCf654EB5E6005E13Db824d0b635', // TestUSDC
+    explorer: 'https://sepolia.basescan.org',
+    testnet: true,
+  },
+  base: {
+    name: 'base',
+    label: 'Base',
+    chain: base,
+    planBook: null, // set after the mainnet deploy
+    usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+    explorer: 'https://basescan.org',
+    testnet: false,
+  },
+};
+
+export const network: Network = NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'];
+export const DOCS_URL = 'https://docs.lium.cash';
+export const MAX_POSITION_CENTS = 100_000n; // $1,000 a plan during launch (D16)
+export const MIN_POSITION_CENTS = 5_000n; // $50
+export const AMOUNT_CHIPS = [100, 250, 500, 1000];

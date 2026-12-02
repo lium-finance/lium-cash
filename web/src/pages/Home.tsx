@@ -1,0 +1,93 @@
+import { useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAccount, useReadContract } from 'wagmi';
+import { network } from '../config';
+import { planBookClientAbi } from '../lib/abi';
+import { price } from '../lib/format';
+import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
+import { StockLogo, stockName, tickerOf } from '../lib/stocks';
+
+/** Smart landing (D3): a connected wallet with plans goes to Your plans once per visit. */
+function useSmartLanding() {
+  const { address } = useAccount();
+  const navigate = useNavigate();
+  const ids = useReadContract({
+    address: network.planBook!, abi: planBookClientAbi, functionName: 'planIdsOf', args: address ? [address] : undefined,
+    query: { enabled: !!address && !!network.planBook },
+  });
+  useEffect(() => {
+    let landed = false;
+    try { landed = sessionStorage.getItem('landed') === '1'; } catch { /* storage blocked */ }
+    if (!landed && ids.data && ids.data.length > 0) {
+      try { sessionStorage.setItem('landed', '1'); } catch { /* storage blocked */ }
+      navigate('/plans');
+    }
+  }, [ids.data, navigate]);
+}
+
+function headline(stock: MenuStock) {
+  const t = [...stock.terms].sort((a, b) => b.periods - a.periods)[0];
+  return { down: `${t.downBps / 100}% now`, then: `then ${t.periods} ${network.testnet ? 'hourly' : 'monthly'}` };
+}
+
+export function Home() {
+  useSmartLanding();
+  const menu = useMenu();
+  const stocks = menu.data?.stocks ?? [];
+  const live = useStocks(stocks.map((s) => s.address));
+
+  return (
+    <>
+      <section className="section" style={{ marginTop: 'var(--space-10)' }}>
+        <h1 className="display">
+          Buy it today.
+          <br />
+          <em>Pay in 3 or 6.</em>
+        </h1>
+        <p className="lead" style={{ marginTop: 'var(--space-3)' }}>
+          Pay some now and we buy the whole position at today's price and hold it for you. No liquidation price. The most you can lose is what you've paid in.
+        </p>
+      </section>
+
+      <section className="section" aria-labelledby="stocks-h">
+        <h2 id="stocks-h" className="label">Stocks</h2>
+        {menu.isError && <p className="notice notice-error">Prices are updating. Try again in a few minutes.</p>}
+        {menu.data?.stale && <p className="notice">Prices are updating, so new plans are paused for a moment.</p>}
+        <ul className="rows">
+          {menu.isLoading &&
+            [0, 1, 2].map((i) => (
+              <li key={i} className="row" aria-hidden="true">
+                <span className="disc skeleton" />
+                <span className="row-main"><span className="skeleton">NVIDIA</span><span className="row-sub skeleton">NVDAc · $000.00</span></span>
+              </li>
+            ))}
+          {stocks.map((s, i) => {
+            const h = headline(s);
+            const p = live[i]?.price;
+            return (
+              <li key={s.address}>
+                <Link to={`/plan/${s.symbol}`} className="row">
+                  <StockLogo symbol={s.symbol} />
+                  <span className="row-main">
+                    <span className="row-name">{stockName(s.symbol)}</span>
+                    <span className="row-sub fig">
+                      {s.symbol} · {p !== undefined ? price(p) : '…'}
+                    </span>
+                  </span>
+                  <span className="row-end">
+                    <span className="fig">{h.down}</span>
+                    <span className="row-sub">{h.then}</span>
+                  </span>
+                  <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
+                    <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                  </svg>
+                  <span className="sr-only">Start a {tickerOf(s.symbol)} plan</span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
+  );
+}

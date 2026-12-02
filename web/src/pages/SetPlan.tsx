@@ -1,0 +1,221 @@
+import { useMemo, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import type { Address, Hex } from 'viem';
+import { useAccount, useConnect, usePublicClient, useReadContract, useReadContracts, useWriteContract } from 'wagmi';
+import { paymentSchedule } from '../../api/_lib/schedule';
+import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
+import { erc20Abi, planBookClientAbi } from '../lib/abi';
+import { dateTime, duration, price, usd, usdCents } from '../lib/format';
+import { useMarket, useMenu, useStocks, type MenuTerm } from '../lib/hooks';
+import { StockLogo, stockName } from '../lib/stocks';
+
+const PERIOD = network.testnet ? 3600 : 30 * 86400;
+const GRACE = network.testnet ? 600 : 3 * 86400;
+const UNITS_PER_CENT = 10_000n; // USDC has 6 decimals
+
+export function parseCents(text: string): bigint | null {
+  const m = text.replace(/,/g, '').match(/^\s*\$?\s*(\d{1,7})(?:\.(\d{1,2}))?\s*$/);
+  if (!m) return null;
+  return BigInt(m[1]) * 100n + BigInt((m[2] ?? '').padEnd(2, '0'));
+}
+
+type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string };
+
+interface QuoteResponse {
+  quote: { buyer: Address; stock: Address; principal: string; downBps: number; ratePpb: number; feeBps: number; periods: number; period: number; grace: number; expiry: string; nonce: string };
+  signature: Hex;
+  maxPay: string;
+}
+
+export function SetPlan() {
+  const { symbol = '' } = useParams();
+  const navigate = useNavigate();
+  const menu = useMenu();
+  const stock = menu.data?.stocks.find((s) => s.symbol === symbol);
+  const [live] = useStocks(stock ? [stock.address] : []);
+  const market = useMarket();
+  const closed = market.data?.[0]?.status === 'success' ? (market.data[0].result as boolean) : false;
+
+  const terms = useMemo(() => [...(stock?.terms ?? [])].sort((a, b) => a.periods - b.periods), [stock]);
+  const [periods, setPeriods] = useState<number | null>(null);
+  const term: MenuTerm | undefined = terms.find((t) => t.periods === periods) ?? terms[terms.length - 1];
+  const [amountText, setAmountText] = useState('1000');
+  const cents = parseCents(amountText);
+  const amountError =
+    cents === null ? 'Enter an amount in dollars, like 250 or 250.50.'
+      : cents < MIN_POSITION_CENTS ? `The smallest plan is ${usdCents(MIN_POSITION_CENTS)}.`
+        : cents > MAX_POSITION_CENTS ? `Up to ${usdCents(MAX_POSITION_CENTS)} per plan during launch.` : null;
+
+  const principal = cents !== null && term ? (cents * UNITS_PER_CENT * BigInt(10_000 - term.downBps)) / 10_000n : 0n;
+  const reads = useReadContracts({
+    contracts: [
+      { address: network.planBook!, abi: planBookClientAbi, functionName: 'quoteDown', args: [principal, BigInt(term?.downBps ?? 0)] },
+      { address: network.planBook!, abi: planBookClientAbi, functionName: 'instalmentFor', args: [principal, BigInt(term?.ratePpb ?? 0), BigInt(term?.periods ?? 1)] },
+    ],
+    query: { enabled: !!term && principal > 0n && !amountError },
+  });
+  const down = reads.data?.[0]?.status === 'success' ? (reads.data[0].result as bigint) : undefined;
+  const instalment = reads.data?.[1]?.status === 'success' ? (reads.data[1].result as bigint) : undefined;
+  const schedule = term && instalment !== undefined ? paymentSchedule(principal, BigInt(term.ratePpb), term.periods, instalment) : null;
+  const total = down !== undefined && schedule ? down + schedule.payments.reduce((a, b) => a + b, 0n) : undefined;
+
+  const { address, isConnected } = useAccount();
+  const { connectors, connect } = useConnect();
+  const client = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
+  const balance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'balanceOf', args: address ? [address] : undefined, query: { enabled: !!address } });
+  const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address ? [address, network.planBook!] : undefined, query: { enabled: !!address } });
+  const [step, setStep] = useState<Step>({ kind: 'idle' });
+
+  if (menu.isLoading) return <p className="section skeleton">Loading…</p>;
+  if (!stock || !term) {
+    return (
+      <section className="section">
+        <p>That stock isn't offered right now.</p>
+        <Link to="/">See the stocks</Link>
+      </section>
+    );
+  }
+
+  const payToday = down;
+  const disabledReason =
+    menu.data?.stale ? 'Prices are updating. Try again in a few minutes.'
+      : closed ? 'New plans start while the US market is open, Monday to Friday.'
+        : live?.config && !live.config.enabled ? 'This stock is not taking new plans right now.'
+          : amountError ? amountError
+            : step.kind === 'busy' ? step.text
+              : isConnected && payToday !== undefined && balance.data !== undefined && balance.data < payToday ? `You need ${usd(payToday)} USDC in this wallet.`
+                : null;
+
+  async function start() {
+    if (!address || payToday === undefined || !client) return;
+    const needsAllowance = (allowance.data ?? 0n) < payToday;
+    try {
+      if (needsAllowance) {
+        setStep({ kind: 'busy', text: 'Step 1 of 2: allow USDC. Confirm in your wallet.' });
+        const h = await writeContractAsync({ address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, payToday] });
+        setStep({ kind: 'busy', text: 'Step 1 of 2: waiting for the network…' });
+        await client.waitForTransactionReceipt({ hash: h });
+        await allowance.refetch();
+      }
+      setStep({ kind: 'busy', text: 'Getting your price…' });
+      const res = await fetch('/api/quote', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ buyer: address, stock: stock!.address, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setStep({ kind: 'error', text: `${body.message ?? 'We could not get a price.'} Nothing was paid.` });
+        return;
+      }
+      const q = (body as QuoteResponse).quote;
+      if (q.downBps !== term!.downBps || q.ratePpb !== term!.ratePpb) {
+        await menu.refetch();
+        setStep({ kind: 'error', text: 'Price updated. Check the numbers and press the button again.' });
+        return;
+      }
+      setStep({ kind: 'busy', text: needsAllowance ? 'Step 2 of 2: start plan. Confirm in your wallet.' : 'Confirm in your wallet.' });
+      const tuple = {
+        buyer: q.buyer, stock: q.stock, principal: BigInt(q.principal), downBps: q.downBps, ratePpb: q.ratePpb, feeBps: q.feeBps,
+        periods: q.periods, period: q.period, grace: q.grace, expiry: BigInt(q.expiry), nonce: BigInt(q.nonce),
+      };
+      const h = await writeContractAsync({ address: network.planBook!, abi: planBookClientAbi, functionName: 'openPlan', args: [tuple, (body as QuoteResponse).signature, BigInt((body as QuoteResponse).maxPay), 0n] });
+      setStep({ kind: 'busy', text: 'Starting your plan. Waiting for the network…' });
+      await client.waitForTransactionReceipt({ hash: h });
+      const ids = (await client.readContract({ address: network.planBook!, abi: planBookClientAbi, functionName: 'planIdsOf', args: [address] })) as readonly bigint[];
+      navigate(`/plans/${ids[ids.length - 1]}`);
+    } catch (e) {
+      const rejected = /reject|denied|cancel/i.test(String((e as Error)?.message));
+      setStep({ kind: 'error', text: rejected ? 'You cancelled in your wallet. Nothing was paid.' : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment.' });
+    }
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  return (
+    <div className="section two-col">
+      <section aria-labelledby="stock-h">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+          <StockLogo symbol={stock.symbol} size={56} />
+          <div>
+            <h1 id="stock-h" className="title">{stockName(stock.symbol)}</h1>
+            <p className="row-sub fig" style={{ margin: 0 }}>
+              {stock.symbol} · {live?.price !== undefined ? price(live.price) : '…'} <span className="muted">today's price</span>
+            </p>
+          </div>
+        </div>
+
+        <div className="section">
+          <h2 className="label" id="amount-h">How much stock</h2>
+          <div className="chips" role="group" aria-labelledby="amount-h" style={{ marginTop: 'var(--space-3)' }}>
+            {AMOUNT_CHIPS.map((a) => (
+              <button key={a} className="chip" aria-pressed={cents === BigInt(a) * 100n} onClick={() => setAmountText(String(a))}>
+                ${a.toLocaleString('en-US')}
+              </button>
+            ))}
+          </div>
+          <label className="sr-only" htmlFor="amount">Amount in dollars</label>
+          <input id="amount" className="input" inputMode="decimal" style={{ marginTop: 'var(--space-3)' }} value={amountText}
+            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)} />
+          {amountError ? <p id="amount-help" className="field-error">{amountError}</p> : <p id="amount-help" className="field-help">Up to $1,000 per plan during launch.</p>}
+        </div>
+
+        <fieldset style={{ border: 0, padding: 0, margin: 'var(--space-8) 0 0' }}>
+          <legend className="label">Pay in</legend>
+          <div className="segmented" style={{ marginTop: 'var(--space-3)' }}>
+            {terms.map((t) => (
+              <span key={t.periods} style={{ display: 'contents' }}>
+                <input type="radio" id={`p${t.periods}`} name="periods" checked={term.periods === t.periods} onChange={() => setPeriods(t.periods)} />
+                <label htmlFor={`p${t.periods}`}>
+                  Pay in {t.periods}
+                  <small>{t.downBps / 100}% now</small>
+                </label>
+              </span>
+            ))}
+          </div>
+        </fieldset>
+      </section>
+
+      <section className="card section" aria-labelledby="deal-h" aria-busy={reads.isLoading}>
+        <h2 id="deal-h" className="label">Today you pay</h2>
+        <p className="money" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>{payToday !== undefined ? usd(payToday) : <span className="skeleton">$000.00</span>}</p>
+        <dl style={{ margin: 0 }}>
+          {schedule?.payments.map((amt, i) => (
+            <div className="kv" key={i}>
+              <dt>Payment {i + 1}, {dateTime(now + (i + 1) * PERIOD)}</dt>
+              <dd>{usd(amt)}</dd>
+            </div>
+          ))}
+          {schedule && (
+            <div className="kv">
+              <dt>{network.testnet ? 'Interest (test clock)' : `Interest, ${Math.round((term.ratePpb * 365) / 30 / 1e7)}% APR`}</dt>
+              <dd>{usd(schedule.interest)}</dd>
+            </div>
+          )}
+          {total !== undefined && (
+            <div className="kv kv-total">
+              <dt>Total you pay</dt>
+              <dd>{usd(total)}</dd>
+            </div>
+          )}
+        </dl>
+        <p className="legal" style={{ margin: 'var(--space-4) 0' }}>
+          You get the whole position, held for you until it's paid. Each payment is due every {duration(PERIOD)}, with {duration(GRACE)} of grace. Borrowing money costs money. The most you can lose is what you've paid in.
+        </p>
+        {!isConnected ? (
+          <button className="btn btn-primary" onClick={() => connect({ connector: connectors.find((c) => c.id === 'coinbaseWalletSDK') ?? connectors[0] })}>
+            Connect wallet
+          </button>
+        ) : (
+          <>
+            <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={start}>
+              Pay {payToday !== undefined ? usd(payToday) : ''} USDC
+            </button>
+            {disabledReason && <p className="btn-reason">{disabledReason}</p>}
+          </>
+        )}
+        <div aria-live="polite">{step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}</div>
+      </section>
+    </div>
+  );
+}

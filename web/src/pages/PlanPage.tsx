@@ -1,0 +1,167 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import type { Address } from 'viem';
+import { useAccount, usePublicClient, useReadContract, useReadContracts, useWriteContract } from 'wagmi';
+import { network } from '../config';
+import { erc20Abi, planBookClientAbi, STATUS } from '../lib/abi';
+import { dateTime, price, units, usd } from '../lib/format';
+import { useMenu } from '../lib/hooks';
+import { nextPayment, payoffAmount, useFeedPrice, usePlans, type PlanView } from '../lib/plans';
+import { StockLogo, stockName } from '../lib/stocks';
+
+type Busy = { text: string } | null;
+
+/** Units split at `px` (feed decimals fd): LIUM takes stock worth what is owed (rounded up), the buyer the rest. */
+export function walkAwaySplit(p: Pick<PlanView, 'units' | 'stockDecimals' | 'feedDecimals'>, owed: bigint, px: bigint) {
+  const num = owed * 10n ** BigInt(p.stockDecimals + p.feedDecimals);
+  const den = px * 1_000_000n;
+  let toLium = (num + den - 1n) / den;
+  if (toLium > p.units) toLium = p.units;
+  const toYou = p.units - toLium;
+  const worth = (toYou * px * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals);
+  return { toLium, toYou, worth, underwater: toYou === 0n };
+}
+
+export function PlanPage() {
+  const { id = '0' } = useParams();
+  const planId = BigInt(/^\d+$/.test(id) ? id : '0');
+  const { plans, isLoading, refetch } = usePlans([planId]);
+  const p = plans[0];
+  const menu = useMenu();
+  const symbol = menu.data?.stocks.find((s) => s.address.toLowerCase() === p?.stock.toLowerCase())?.symbol ?? 'stock';
+  const feed = useFeedPrice(p?.feed);
+  const { address } = useAccount();
+  const client = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const state = useReadContracts({
+    contracts: p
+      ? [
+          { address: network.planBook!, abi: planBookClientAbi, functionName: 'marketClosed', args: [now] },
+          { address: network.planBook!, abi: planBookClientAbi, functionName: 'registryPaused', args: [p.stock] },
+          { address: network.planBook!, abi: planBookClientAbi, functionName: 'claimable', args: [p.owner, p.stock] },
+        ]
+      : [],
+    query: { enabled: !!p, refetchInterval: 30_000 },
+  });
+  const closed = state.data?.[0]?.status === 'success' && (state.data[0].result as boolean);
+  const paused = state.data?.[1]?.status === 'success' && (state.data[1].result as boolean);
+  const claimable = state.data?.[2]?.status === 'success' ? (state.data[2].result as bigint) : 0n;
+  const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address ? [address, network.planBook!] : undefined, query: { enabled: !!address } });
+  const [busy, setBusy] = useState<Busy>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [sheet, setSheet] = useState(false);
+
+  if (isLoading) return <p className="section skeleton">Loading…</p>;
+  if (!p) return <section className="section"><p>We can't find that plan.</p><Link to="/plans">Your plans</Link></section>;
+
+  const mine = address?.toLowerCase() === p.owner.toLowerCase();
+  const active = p.status === STATUS.Active;
+  const due = nextPayment(p);
+  const off = payoffAmount(p);
+  const inGrace = active && p.nextDue < now;
+
+  async function run(label: string, amount: bigint | null, fn: 'pay' | 'payoff' | 'settle' | 'claim', args: readonly unknown[]) {
+    if (!client || !address) return;
+    setError(null);
+    try {
+      if (amount !== null && (allowance.data ?? 0n) < amount) {
+        setBusy({ text: 'Step 1 of 2: allow USDC. Confirm in your wallet.' });
+        const h = await writeContractAsync({ address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [network.planBook!, amount] });
+        await client.waitForTransactionReceipt({ hash: h });
+        await allowance.refetch();
+        setBusy({ text: `Step 2 of 2: ${label}. Confirm in your wallet.` });
+      } else {
+        setBusy({ text: 'Confirm in your wallet.' });
+      }
+      const h = await writeContractAsync({ address: network.planBook!, abi: planBookClientAbi, functionName: fn, args: args as never });
+      setBusy({ text: 'Waiting for the network…' });
+      await client.waitForTransactionReceipt({ hash: h });
+      setSheet(false);
+      await Promise.all([refetch(), state.refetch()]);
+    } catch (e) {
+      setError(/reject|denied|cancel/i.test(String((e as Error)?.message)) ? 'You cancelled in your wallet. Nothing was paid.' : 'That did not go through. Nothing changed; try again.');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const split = feed && active ? walkAwaySplit(p, off, feed.price) : null;
+  const walkReason = closed ? 'Walking away waits until the US market opens.' : paused ? 'Paused by Coinbase for a corporate action. Paying still works.' : null;
+
+  return (
+    <section className="section">
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <StockLogo symbol={symbol} size={56} />
+        <div>
+          <p className="label" style={{ margin: 0 }}>{stockName(symbol)} · plan {String(p.id)}</p>
+          <p className="money" style={{ margin: 0 }}>{units(p.units > 0n ? p.units : 0n, p.stockDecimals)} <span style={{ fontSize: 'var(--text-title)' }}>{symbol}</span></p>
+          {feed && p.units > 0n && <p className="row-sub fig" style={{ margin: 0 }}>worth {usd((p.units * feed.price * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals))} at {price(feed.price)}</p>}
+        </div>
+      </div>
+
+      <div aria-live="polite">
+        {busy && <p className="notice section">{busy.text}</p>}
+        {error && <p className="notice notice-error section">{error}</p>}
+      </div>
+
+      {active ? (
+        <div className="card section stack">
+          <p className="label" style={{ margin: 0 }}>{inGrace ? 'Late: pay before the grace ends' : 'Next payment'}</p>
+          <p className="money" style={{ margin: 0 }}>{usd(due)}</p>
+          <p className={inGrace ? 'danger-text' : 'muted'} style={{ margin: 0 }}>
+            {inGrace ? `Grace ends ${dateTime(p.defaultAt)}. After that the plan can be ended and the stock split at that day's price.` : `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.`}
+          </p>
+          {mine ? (
+            <>
+              <button className="btn btn-primary" disabled={!!busy} onClick={() => run('pay', due, 'pay', [p.id])}>Pay {usd(due)} now</button>
+              <button className="btn btn-outline" disabled={!!busy} onClick={() => run('pay off', off, 'payoff', [p.id])}>
+                Pay off
+                <small>{usd(off)} today</small>
+              </button>
+              <button className="btn btn-danger-outline" disabled={!!busy || !!walkReason} onClick={() => setSheet(true)}>
+                Walk away
+                {split && <small>{split.underwater ? 'you get nothing back' : `get about ${units(split.toYou, p.stockDecimals)} ${symbol}`}</small>}
+              </button>
+              {walkReason && <p className="btn-reason">{walkReason}</p>}
+            </>
+          ) : (
+            <p className="legal">Connect the wallet that owns this plan to pay or walk away. Anyone can pay a plan's next payment.</p>
+          )}
+          <dl style={{ margin: 0 }}>
+            <div className="kv"><dt>Paid so far</dt><dd>{p.paid} of {p.periods} payments</dd></div>
+            <div className="kv"><dt>Left to pay, if paid off today</dt><dd>{usd(off)}</dd></div>
+          </dl>
+        </div>
+      ) : (
+        <div className="card section stack">
+          <p className="title">{p.status === STATUS.Repaid ? 'Paid off. The stock is yours.' : 'This plan has ended.'}</p>
+          {claimable > 0n ? (
+            <>
+              <p className="muted">Sending {units(claimable, p.stockDecimals)} {symbol} to your wallet. It usually arrives within a few minutes.</p>
+              {mine && <button className="btn btn-outline" disabled={!!busy} onClick={() => run('collect', null, 'claim', [p.stock as Address, address as Address])}>Collect now</button>}
+            </>
+          ) : (
+            <p className="muted">Nothing left to collect: the stock for this plan is in your wallet.</p>
+          )}
+        </div>
+      )}
+
+      {sheet && split && (
+        <div className="backdrop" role="dialog" aria-modal="true" aria-labelledby="walk-h" onKeyDown={(e) => e.key === 'Escape' && setSheet(false)}>
+          <div className="sheet stack">
+            <h2 id="walk-h" className="heading">Walk away?</h2>
+            {split.underwater ? (
+              <p>You get nothing back. LIUM takes all {units(p.units, p.stockDecimals)} {symbol}. You owe nothing more.</p>
+            ) : (
+              <p>You get about <strong className="fig">{units(split.toYou, p.stockDecimals)} {symbol}</strong> (worth {usd(split.worth)}). You get stock, not USDC. LIUM takes {units(split.toLium, p.stockDecimals)} {symbol} for the {usd(off)} still owed.</p>
+            )}
+            {feed && <p className="legal">Price {price(feed.price)}, as of {dateTime(feed.updatedAt)}. The split uses the price when your walk-away goes through. This can't be undone.</p>}
+            <button className="btn btn-danger" disabled={!!busy} onClick={() => run('walk away', null, 'settle', [p.id])}>Walk away now</button>
+            <button className="btn btn-outline" autoFocus onClick={() => setSheet(false)}>Keep my plan</button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
