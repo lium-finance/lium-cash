@@ -58,8 +58,9 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
     );
   }
   const hasWindowWallet = typeof window !== 'undefined' && 'ethereum' in window;
-  const discovered = connectors.filter((c) => c.id !== 'coinbaseWalletSDK' && c.id !== 'injected');
+  const discovered = connectors.filter((c) => c.id !== 'coinbaseWalletSDK' && c.id !== 'injected' && c.id !== 'passkey');
   const options = [
+    ...connectors.filter((c) => c.id === 'passkey'),
     ...connectors.filter((c) => c.id === 'coinbaseWalletSDK'),
     ...(discovered.length > 0 ? discovered : connectors.filter((c) => c.id === 'injected' && hasWindowWallet)),
   ];
@@ -75,10 +76,16 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
       {open && (
         <Sheet labelledBy="connect-h" onClose={() => setOpen(false)}>
           <h2 id="connect-h" className="heading">Connect a wallet</h2>
-          {options.map((c) => (
-            <button key={c.uid} className={c.id === 'coinbaseWalletSDK' ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
-              {c.id === 'coinbaseWalletSDK' ? 'Coinbase Smart Wallet' : c.id === 'injected' ? 'Browser wallet' : c.name}
-              <small>{c.id === 'coinbaseWalletSDK' ? 'Passkey sign-in, one confirmation per plan' : 'You pay the network fee in ETH'}</small>
+          {options.map((c, i) => (
+            <button key={c.uid} className={i === 0 ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
+              {c.id === 'passkey' ? 'Passkey' : c.id === 'coinbaseWalletSDK' ? 'Coinbase Smart Wallet' : c.id === 'injected' ? 'Browser wallet' : c.name}
+              <small>
+                {c.id === 'passkey'
+                  ? 'Face ID or fingerprint. No wallet app needed.'
+                  : c.id === 'coinbaseWalletSDK'
+                    ? 'Passkey sign-in, one confirmation per plan'
+                    : 'You pay the network fee in ETH'}
+              </small>
             </button>
           ))}
         </Sheet>

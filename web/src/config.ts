@@ -38,6 +38,11 @@ const NETWORKS: Record<NetworkName, Network> = {
 
 export const network: Network = NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'];
 export const DOCS_URL = 'https://docs.lium.cash';
+/**
+ * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
+ * for the privy-spike branch only; before merging, move it to VITE_PRIVY_APP_ID per Vercel environment.
+ */
+export const PRIVY_APP_ID = ((import.meta.env.VITE_PRIVY_APP_ID as string | undefined) ?? 'cmx619a3400j00gkx6czpq650').trim();
 export const MAX_POSITION_CENTS = 100_000n; // $1,000 a plan during launch (D16)
 export const MIN_POSITION_CENTS = 5_000n; // $50
 export const AMOUNT_CHIPS = [100, 250, 500, 1000];
