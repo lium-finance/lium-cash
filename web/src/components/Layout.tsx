@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { parseAbi } from 'viem';
@@ -9,25 +10,52 @@ import { Sheet } from './Sheet';
 
 const faucetAbi = parseAbi(['function faucet()']);
 
-/** Test network only: TestUSDC gives 10,000 test USDC once a day. */
+/**
+ * Test network only. The server faucet (/api/faucet) sends 2,000 test USDC, plus a little test ETH for fees when the
+ * wallet has none; the wallet signs nothing. Without it, the wallet claims TestUSDC's own faucet (10,000 a day),
+ * which needs ETH for the fee.
+ */
 function TestUsdcButton() {
-  const { isConnected } = useAccount();
-  const { writeContractAsync, isPending } = useWriteContract();
+  const { address, isConnected } = useAccount();
+  const { writeContractAsync } = useWriteContract();
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
-  if (!network.testnet || !isConnected) return null;
+  if (!network.testnet || !isConnected || !address) return null;
+
+  async function serverFaucet(): Promise<boolean> {
+    const res = await fetch('/api/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address }) });
+    if (res.status === 503 || res.status === 404) return false; // not set up here: use the on-chain faucet
+    const body = (await res.json()) as { usdc?: string; eth?: string; message?: string };
+    if (!res.ok) throw new Error(body.message ?? 'The faucet could not send right now.');
+    const usdc = Number(body.usdc ?? 0);
+    const eth = Number(body.eth ?? 0);
+    setNote(usdc === 0 && eth === 0
+      ? 'You already have enough test USDC and ETH.'
+      : `Sent: ${usdc ? `${usdc.toLocaleString('en-US')} test USDC` : ''}${usdc && eth ? ' and ' : ''}${eth ? 'a little test ETH for fees' : ''}.`);
+    return true;
+  }
+
   return (
     <>
       {' '}
-      <button className="btn btn-outline btn-sm" style={{ minHeight: 32, marginLeft: 8 }} disabled={isPending}
+      <button className="btn btn-outline btn-sm" style={{ minHeight: 32, marginLeft: 8 }} disabled={busy}
         onClick={async () => {
+          setBusy(true);
+          setNote('Sending…');
           try {
-            await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', dataSuffix: DATA_SUFFIX });
-            setNote('Sent: 10,000 test USDC.');
-          } catch {
-            setNote('Already claimed today, or cancelled.');
+            if (!(await serverFaucet())) {
+              await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', dataSuffix: DATA_SUFFIX });
+              setNote('Sent: 10,000 test USDC.');
+            }
+            await queryClient.invalidateQueries();
+          } catch (e) {
+            setNote(e instanceof Error && !/reject|denied|cancel/i.test(e.message) ? e.message : 'Already claimed today, or cancelled.');
+          } finally {
+            setBusy(false);
           }
         }}>
-        Get test USDC
+        {busy ? 'Sending…' : 'Get test USDC'}
       </button>
       {note && <span className="muted"> {note}</span>}
     </>
