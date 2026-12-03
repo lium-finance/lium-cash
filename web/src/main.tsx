@@ -1,7 +1,7 @@
 import '@fontsource-variable/inter';
 import './styles/base.css';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { WagmiProvider } from 'wagmi';
@@ -10,12 +10,20 @@ import { Home } from './pages/Home';
 import { PlanPage } from './pages/PlanPage';
 import { Plans } from './pages/Plans';
 import { SetPlan } from './pages/SetPlan';
+import { PRIVY_APP_ID } from './config';
 import { wagmiConfig } from './wagmi';
 
 const queryClient = new QueryClient();
+// Passkey sign-in loads in its own chunk, beside the app, only when it is turned on.
+const PrivyRoot = PRIVY_APP_ID ? lazy(() => import('./components/PrivyRoot')) : null;
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
+    {PrivyRoot && (
+      <Suspense fallback={null}>
+        <PrivyRoot appId={PRIVY_APP_ID} />
+      </Suspense>
+    )}
     <WagmiProvider config={wagmiConfig}>
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>

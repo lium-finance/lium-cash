@@ -71,7 +71,11 @@ function Mark() {
   );
 }
 
-/** Connect (D7): Coinbase Smart Wallet first, then any browser wallet the page can see (EIP-6963 or window.ethereum). */
+/**
+ * Connect (D7): the lium.cash account first (Privy: email or passkey sign-in, gas paid by lium.cash), then any browser
+ * wallet the page can see (EIP-6963 or window.ethereum). Coinbase wallets are left out for now: new Coinbase Smart
+ * Wallet accounts cannot send on test networks (base/account-sdk#363).
+ */
 export function WalletButton({ onInk = true }: { onInk?: boolean }) {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending } = useConnect();
@@ -86,9 +90,10 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
     );
   }
   const hasWindowWallet = typeof window !== 'undefined' && 'ethereum' in window;
-  const discovered = connectors.filter((c) => c.id !== 'coinbaseWalletSDK' && c.id !== 'injected');
+  const isCoinbase = (c: (typeof connectors)[number]) => /coinbase/i.test(`${c.id} ${c.name}`);
+  const discovered = connectors.filter((c) => c.id !== 'injected' && c.id !== 'privy' && !isCoinbase(c));
   const options = [
-    ...connectors.filter((c) => c.id === 'coinbaseWalletSDK'),
+    ...connectors.filter((c) => c.id === 'privy'),
     ...(discovered.length > 0 ? discovered : connectors.filter((c) => c.id === 'injected' && hasWindowWallet)),
   ];
   const pick = (c: (typeof connectors)[number]) => {
@@ -103,10 +108,14 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
       {open && (
         <Sheet labelledBy="connect-h" onClose={() => setOpen(false)}>
           <h2 id="connect-h" className="heading">Connect a wallet</h2>
-          {options.map((c) => (
-            <button key={c.uid} className={c.id === 'coinbaseWalletSDK' ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
-              {c.id === 'coinbaseWalletSDK' ? 'Coinbase Smart Wallet' : c.id === 'injected' ? 'Browser wallet' : c.name}
-              <small>{c.id === 'coinbaseWalletSDK' ? 'Passkey sign-in, one confirmation per plan' : 'You pay the network fee in ETH'}</small>
+          {options.map((c, i) => (
+            <button key={c.uid} className={i === 0 ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
+              {c.id === 'privy' ? 'Email or passkey' : c.id === 'injected' ? 'Browser wallet' : c.name}
+              <small>
+                {c.id === 'privy'
+                  ? 'No wallet app needed. One confirmation per plan, no network fee.'
+                  : 'You pay the network fee in ETH'}
+              </small>
             </button>
           ))}
         </Sheet>
