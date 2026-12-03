@@ -4,7 +4,7 @@ import handler from '../api/bundler.js';
 import { checkBundlerRequest, ENTRY_POINT_V06 } from '../api/_lib/bundler.js';
 import { USDC } from '../api/_lib/paymaster.js';
 import { planBookClientAbi } from '../src/lib/abi.js';
-import { builderSuffix } from '../src/lib/tx.js';
+import { Attribution } from 'ox/erc8021';
 
 const PLANBOOK = '0xdAEdE4DD59Cd922aC09EeA440495585f2Cf893E6' as Address;
 const ALLOWED = { planBook: PLANBOOK, usdc: USDC[84532] };
@@ -16,7 +16,7 @@ const pay = encodeFunctionData({ abi: planBookClientAbi, functionName: 'pay', ar
 const approve = encodeFunctionData({ abi: erc20, functionName: 'approve', args: [PLANBOOK, 1_000_000n] });
 const transfer = encodeFunctionData({ abi: erc20, functionName: 'transfer', args: [PLANBOOK, 1_000_000n] });
 const HASH = `0x${'ab'.repeat(32)}` as Hex;
-const suffix = builderSuffix('bc_q2ncnjca')!;
+const suffix = Attribution.toDataSuffix({ codes: ['bc_q2ncnjca'] });
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -65,7 +65,7 @@ describe('/api/bundler', () => {
 
   it('forwards an accepted request to CDP and refuses the rest without calling it', async () => {
     env();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: HASH })));
+    const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => new Response(JSON.stringify({ jsonrpc: '2.0', id: 1, result: HASH })));
     vi.stubGlobal('fetch', fetchMock);
     const ok = await (await post({ jsonrpc: '2.0', id: 1, method: 'eth_sendUserOperation', params: [{ callData: batch([{ target: PLANBOOK, data: pay }]) }, ENTRY_POINT_V06] })).json();
     expect(ok.result).toBe(HASH);

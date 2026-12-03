@@ -1,18 +1,18 @@
 import { createConfig, http } from 'wagmi';
-import { coinbaseWallet, injected } from 'wagmi/connectors';
+import { injected } from 'wagmi/connectors';
 import { network, PRIVY_APP_ID } from './config';
 import { privyOwner } from './lib/passkey';
 import { smartAccountConnector } from './lib/smartAccount';
 
 /**
- * Passkey sign-in first when PRIVY_APP_ID is set (spike: a lium.cash smart account owned by the buyer's Privy
- * wallet), then Coinbase Smart Wallet (batched calls, sponsored gas), then any injected wallet.
+ * The lium.cash account first: a smart account the app builds itself, owned by the buyer's Privy wallet (email or
+ * passkey sign-in), with batched calls and gas paid through /api/paymaster. Then any browser wallet.
+ * Coinbase Smart Wallet is off for now: new accounts cannot send on test networks (base/account-sdk#363).
  */
 export const wagmiConfig = createConfig({
   chains: [network.chain],
   connectors: [
-    ...(PRIVY_APP_ID ? [smartAccountConnector({ id: 'passkey', name: 'Passkey', owner: privyOwner, chain: network.chain })] : []),
-    coinbaseWallet({ appName: 'lium.cash', preference: { options: 'smartWalletOnly' } }),
+    ...(PRIVY_APP_ID ? [smartAccountConnector({ id: 'privy', name: 'lium.cash account', owner: privyOwner, chain: network.chain })] : []),
     injected(),
   ],
   transports: { [network.chain.id]: http() } as Record<number, ReturnType<typeof http>>,
