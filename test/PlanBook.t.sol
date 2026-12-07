@@ -3,12 +3,14 @@ pragma solidity 0.8.30;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {IERC20Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {Ownable} from "@openzeppelin/contracts/access/Ownable.sol";
 import {Pausable} from "@openzeppelin/contracts/utils/Pausable.sol";
 import {BaseTest} from "./Base.t.sol";
 import {PlanBook} from "../src/PlanBook.sol";
 import {TestFeed} from "../src/testnet/TestFeed.sol";
 import {TestStock} from "../src/testnet/TestStock.sol";
 import {IStockMarket} from "../src/interfaces/IStockMarket.sol";
+import {MockOracleRegistry} from "./mocks/MockOracleRegistry.sol";
 
 /// @dev A market that delivers fewer units than asked (ignores minUnits) or spends less USDC than asked.
 contract BadMarket is IStockMarket {
@@ -737,6 +739,10 @@ contract PlanBookTest is BaseTest {
         book.setQuoteSigner(stranger);
         vm.expectRevert();
         book.setFunder(stranger);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
+        book.setSequencerFeed(address(0));
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
+        book.setOracleRegistry(address(0));
         vm.stopPrank();
     }
 
@@ -1081,8 +1087,15 @@ contract PlanBookTest is BaseTest {
         book.settleWithoutPrice(p);
         assertFalse(book.feedDead(p));
 
-        vm.warp(lastUpdate + 7 days + 1 hours); // no update for over 7 days: the feed has stopped
+        vm.warp(lastUpdate + 8 days); // a week without an update is not enough
         assertFalse(book.marketClosed(block.timestamp));
+        assertFalse(book.feedDead(p));
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.PriceLive.selector, p));
+        book.settleWithoutPrice(p);
+
+        vm.warp(lastUpdate + 30 days + 1 hours); // no update for over 30 days: the feed has stopped
+        if (book.marketClosed(block.timestamp)) vm.warp(block.timestamp + 3 days);
         assertTrue(book.feedDead(p));
         vm.prank(stranger);
         book.settleWithoutPrice(p);
@@ -1121,7 +1134,7 @@ contract PlanBookTest is BaseTest {
         assertEq(book.claimable(funder, address(stock)), 666_666_666);
     }
 
-    function test_settleWithoutPrice_brokenRegistryCountsAsNotPaused() public {
+    function test_settleWithoutPrice_brokenRegistryDoesNotShortenTheWait() public {
         uint256 p = _open();
         _warpLive(book.defaultAt(p) + book.FALLBACK_DELAY() + 1 days);
         uint256 lastUpdate = block.timestamp;
@@ -1129,8 +1142,39 @@ contract PlanBookTest is BaseTest {
         vm.warp(lastUpdate + 8 days);
         if (book.marketClosed(block.timestamp)) vm.warp(block.timestamp + 3 days);
         vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.PriceLive.selector, p));
         book.settleWithoutPrice(p);
+
+        vm.warp(lastUpdate + 31 days);
+        if (book.marketClosed(block.timestamp)) vm.warp(block.timestamp + 3 days);
+        vm.prank(stranger);
+        book.settleWithoutPrice(p); // the feed's age alone decides; the registry is not asked
         assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
+    }
+
+    /// @dev The gap the 7 Dec 2026 review found: a pause longer than the old 7-day age ends, and the feed has not
+    ///      posted its next round yet. The fallback must stay shut, or the buyer would lose their whole share.
+    function test_settleWithoutPrice_pauseEndedFeedNotYetUpdated() public {
+        uint256 p = _open();
+        _warpLive(book.defaultAt(p) + book.FALLBACK_DELAY() + 1 days);
+        uint256 lastUpdate = block.timestamp;
+        registry.setPaused(address(stock), true); // a corporate action freezes the feed
+
+        vm.warp(lastUpdate + 8 days);
+        if (book.marketClosed(block.timestamp)) vm.warp(block.timestamp + 3 days);
+        registry.setPaused(address(stock), false); // the pause ends; the feed's last round is still 8 days old
+        assertFalse(book.registryPaused(address(stock)));
+        assertFalse(book.feedDead(p));
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.PriceLive.selector, p));
+        book.settleWithoutPrice(p);
+
+        _setPrice(PRICE); // the feed posts again: the plan settles at the price and the buyer keeps their share
+        vm.prank(stranger);
+        book.settle(p);
+        uint256 toFunder = book.claimable(funder, address(stock));
+        assertEq(toFunder, 471_333_334, "707 USDC at $150, rounded up");
+        assertEq(book.claimable(buyer, address(stock)), 666_666_666 - toFunder);
     }
 
     function test_settleWithoutPrice_badAnswerOrNoFeed() public {
@@ -1147,6 +1191,154 @@ contract PlanBookTest is BaseTest {
         vm.prank(stranger);
         book.settleWithoutPrice(p2);
         assertEq(book.claimable(funder, address(stock)), 2 * 666_666_666);
+    }
+
+    // ---------------------------------------------------------------- replacing the registry and the sequencer feed
+
+    function test_setOracleRegistry_ownerOnlyAndEvent() public {
+        MockOracleRegistry next = new MockOracleRegistry();
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
+        book.setOracleRegistry(address(next));
+        assertEq(address(book.oracleRegistry()), address(registry));
+
+        vm.expectEmit(address(book));
+        emit PlanBook.OracleRegistrySet(address(next));
+        vm.prank(admin);
+        book.setOracleRegistry(address(next));
+        assertEq(address(book.oracleRegistry()), address(next));
+
+        vm.prank(admin);
+        vm.expectRevert(PlanBook.BadConfig.selector);
+        book.setOracleRegistry(makeAddr("no code"));
+
+        next.setPaused(address(stock), true);
+        assertTrue(book.registryPaused(address(stock)));
+        vm.expectEmit(address(book));
+        emit PlanBook.OracleRegistrySet(address(0));
+        vm.prank(admin);
+        book.setOracleRegistry(address(0)); // zero skips the check
+        assertFalse(book.registryPaused(address(stock)));
+    }
+
+    function test_setOracleRegistry_revertingRegistryStopsBlockingSettle() public {
+        uint256 p = _open();
+        _warpLive(book.defaultAt(p) + 1);
+        registry.setBroken(true); // Coinbase retired the registry: every call reverts
+
+        vm.prank(stranger);
+        vm.expectRevert("registry down");
+        book.settle(p);
+        vm.prank(buyer);
+        vm.expectRevert("registry down");
+        book.settle(p); // walking away is blocked too
+        _warpLive(book.defaultAt(p) + book.FALLBACK_DELAY() + 1 days);
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.PriceLive.selector, p));
+        book.settleWithoutPrice(p); // and the price feed is alive, so there is no other way out
+
+        MockOracleRegistry next = new MockOracleRegistry();
+        vm.prank(admin);
+        book.setOracleRegistry(address(next));
+        vm.prank(stranger);
+        book.settle(p);
+        assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
+        assertEq(book.claimable(funder, address(stock)), 471_333_334);
+        assertEq(book.claimable(buyer, address(stock)), 666_666_666 - 471_333_334);
+    }
+
+    function test_setOracleRegistry_stuckPauseStopsBlockingSettle() public {
+        uint256 p = _open();
+        _warpLive(book.defaultAt(p) + 1);
+        registry.setPaused(address(stock), true); // the old registry is left reporting a pause for good
+
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(PlanBook.CorporateActionPause.selector, address(stock)));
+        book.settle(p);
+
+        vm.prank(admin);
+        book.setOracleRegistry(address(0));
+        vm.prank(stranger);
+        book.settle(p);
+        assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
+        assertEq(book.claimable(buyer, address(stock)), 666_666_666 - 471_333_334);
+    }
+
+    function test_setSequencerFeed_ownerOnlyEventAndReplace() public {
+        TestFeed seq = new TestFeed("sequencer", admin); // never set: reads as down
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
+        book.setSequencerFeed(address(seq));
+        assertEq(address(book.sequencerFeed()), address(0));
+
+        uint256 p = _open();
+        _warpLive(book.defaultAt(p) + 1);
+
+        vm.expectEmit(address(book));
+        emit PlanBook.SequencerFeedSet(address(seq));
+        vm.prank(admin);
+        book.setSequencerFeed(address(seq));
+        assertEq(address(book.sequencerFeed()), address(seq));
+        vm.prank(stranger);
+        vm.expectRevert(PlanBook.SequencerDown.selector);
+        book.settle(p);
+
+        vm.etch(address(seq), ""); // the feed contract is retired: the call itself fails
+        vm.prank(stranger);
+        vm.expectRevert();
+        book.settle(p);
+
+        TestFeed next = new TestFeed("sequencer 2", admin);
+        vm.prank(admin);
+        next.setAnswer(0); // up
+        _warpLive(block.timestamp + 1 hours); // past SEQUENCER_GRACE
+        vm.prank(admin);
+        book.setSequencerFeed(address(next));
+        vm.prank(stranger);
+        book.settle(p);
+        assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
+
+        uint256 p2 = _open();
+        vm.prank(admin);
+        next.setAnswer(1); // down again
+        vm.prank(buyer);
+        vm.expectRevert(PlanBook.SequencerDown.selector);
+        book.settle(p2);
+        vm.expectEmit(address(book));
+        emit PlanBook.SequencerFeedSet(address(0));
+        vm.prank(admin);
+        book.setSequencerFeed(address(0)); // zero skips the check
+        vm.prank(buyer);
+        book.settle(p2);
+    }
+
+    /// @dev The two setters reach open plans only through the checks in `settle`: nothing stored changes.
+    function test_replacingRegistryOrSequencerFeedLeavesPlansUntouched() public {
+        uint256 p = _open();
+        vm.prank(buyer);
+        book.pay(p);
+        MockOracleRegistry nextRegistry = new MockOracleRegistry();
+        TestFeed nextSequencer = new TestFeed("sequencer", admin);
+        bytes32 planBefore = keccak256(abi.encode(book.getPlan(p)));
+        bytes32 stockBefore = keccak256(abi.encode(book.stockConfig(address(stock))));
+        bytes32 termsBefore = keccak256(abi.encode(book.terms()));
+        uint256 openBefore = book.openPrincipal(address(stock));
+        uint256 funderUsdcBefore = book.claimable(funder, address(usdc));
+
+        vm.startPrank(admin);
+        book.setOracleRegistry(address(nextRegistry));
+        book.setSequencerFeed(address(nextSequencer));
+        book.setOracleRegistry(address(0));
+        book.setSequencerFeed(address(0));
+        vm.stopPrank();
+
+        assertEq(keccak256(abi.encode(book.getPlan(p))), planBefore, "plan: feed, terms, balance and units");
+        assertEq(keccak256(abi.encode(book.stockConfig(address(stock)))), stockBefore, "stock config");
+        assertEq(keccak256(abi.encode(book.terms())), termsBefore, "term envelope");
+        assertEq(book.openPrincipal(address(stock)), openBefore);
+        assertEq(book.claimable(funder, address(usdc)), funderUsdcBefore);
+        assertEq(book.funder(), funder);
+        assertEq(book.quoteSigner(), signer);
     }
 
     // ---------------------------------------------------------------- helpers

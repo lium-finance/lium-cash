@@ -224,19 +224,6 @@
  },
  {
   "type": "function",
-  "name": "PAUSED_FEED_DEAD_AGE",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
   "name": "QUOTE_TYPEHASH",
   "inputs": [],
   "outputs": [
@@ -1412,10 +1399,36 @@
  },
  {
   "type": "function",
+  "name": "setOracleRegistry",
+  "inputs": [
+   {
+    "name": "registry",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
   "name": "setQuoteSigner",
   "inputs": [
    {
     "name": "signer",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "setSequencerFeed",
+  "inputs": [
+   {
+    "name": "feed",
     "type": "address",
     "internalType": "address"
    }
@@ -1810,6 +1823,19 @@
  },
  {
   "type": "event",
+  "name": "OracleRegistrySet",
+  "inputs": [
+   {
+    "name": "registry",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
   "name": "OwnershipTransferStarted",
   "inputs": [
    {
@@ -2074,6 +2100,19 @@
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "SequencerFeedSet",
+  "inputs": [
+   {
+    "name": "feed",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
    }
   ],
   "anonymous": false

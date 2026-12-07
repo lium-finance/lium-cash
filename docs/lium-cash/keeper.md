@@ -41,7 +41,7 @@ The keeper:
 
 1. **Settle.** Each active plan past `defaultAt` is settled with `settle`, but only while the market is open, so prices are live.
    - **Corporate-action pause:** if the stock is paused, the keeper waits and alerts once (R14).
-   - **Dead feed:** if `settle` cannot price the plan, the feed is dead (`feedDead`), and `FALLBACK_DELAY` has passed, it uses `settleWithoutPrice` (R13).
+   - **Dead feed:** if `settle` cannot price the plan, the feed is dead (`feedDead`), and `FALLBACK_DELAY` has passed, it alerts once and sends nothing. `settleWithoutPrice` gives every unit to the funder, so a person checks the feed and sends it (R13).
    - **Anything else:** alerted once per plan and reason.
 2. **Sweep** (R10, design D8). `claimFor` only ever pays an account its own balance.
    - **The funder's USDC** (instalments, payoffs, fees), once it reaches `MIN_SWEEP_USDC` ($10).
