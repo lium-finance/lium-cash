@@ -1,0 +1,61 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1796636345511,
+  "meta": {
+    "name": "LIUM cash: accept ownership, then approve 1,000 USDC",
+    "description": "1) PlanBook.acceptOwnership  2) MarketCalendar.acceptOwnership  3) USDC.approve(PlanBook, 1,000 USDC)",
+    "txBuilderVersion": "1.18.0",
+    "createdFromSafeAddress": "0x56055da65DB89Af96F996232Ab81e2b6611d9b4a",
+    "createdFromOwnerAddress": ""
+  },
+  "transactions": [
+    {
+      "to": "0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [],
+        "name": "acceptOwnership",
+        "payable": false
+      },
+      "contractInputsValues": {}
+    },
+    {
+      "to": "0x366A857dB2537f51ecCb5bbc397964550C7EBFea",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [],
+        "name": "acceptOwnership",
+        "payable": false
+      },
+      "contractInputsValues": {}
+    },
+    {
+      "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "spender",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "value",
+            "type": "uint256"
+          }
+        ],
+        "name": "approve",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spender": "0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E",
+        "value": "1000000000"
+      }
+    }
+  ]
+}

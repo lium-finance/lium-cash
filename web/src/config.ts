@@ -29,7 +29,7 @@ const NETWORKS: Record<NetworkName, Network> = {
     name: 'base',
     label: 'Base',
     chain: base,
-    planBook: null, // set after the mainnet deploy
+    planBook: '0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E', // deployed/base-mainnet-planbook.json
     usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     explorer: 'https://basescan.org',
     testnet: false,
