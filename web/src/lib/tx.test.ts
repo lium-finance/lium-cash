@@ -1,0 +1,118 @@
+import { numberToHex } from 'viem';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { createConfig, createConnector, http, type Config } from 'wagmi';
+import { connect } from 'wagmi/actions';
+import { network } from '../config';
+import { isRejection, useSend, type TxCall } from './tx';
+
+/**
+ * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
+ * so useSend() runs as a plain function.
+ */
+const ME = '0x00000000000000000000000000000000000000aa';
+const ETHEREUM = 1;
+const wallet = vi.hoisted(() => ({
+  chain: 1,
+  /** What the wallet does when asked to switch network. */
+  onSwitch: 'switches' as 'switches' | 'refuses' | 'says yes but stays',
+  batches: false,
+  asked: [] as { method: string; params?: unknown }[],
+  config: undefined as unknown,
+}));
+
+vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQuery: () => ({ data: undefined }) }));
+vi.mock('wagmi', async (original) => ({
+  ...(await original<object>()),
+  useAccount: () => ({ address: ME }),
+  useBalance: () => ({ data: { value: 1n } }),
+  useCapabilities: () => ({ data: wallet.batches ? { [network.chain.id]: { atomic: { status: 'supported' } } } : undefined }),
+  useConfig: () => wallet.config,
+  usePublicClient: () => ({ waitForTransactionReceipt: async () => ({ status: 'success' }) }),
+}));
+
+const provider = {
+  async request({ method, params }: { method: string; params?: unknown }) {
+    wallet.asked.push({ method, params });
+    if (method === 'eth_chainId') return numberToHex(wallet.chain);
+    if (method === 'eth_sendTransaction') return `0x${'11'.repeat(32)}`;
+    if (method === 'wallet_sendCalls') return { id: '0x01' };
+    if (method === 'wallet_getCallsStatus') return { version: '2.0.0', id: '0x01', chainId: numberToHex(wallet.chain), status: 200, atomic: true, receipts: [] };
+    throw new Error(`the fake wallet does not answer ${method}`);
+  },
+};
+
+const fakeWallet = createConnector((config) => ({
+  id: 'fake',
+  name: 'Fake wallet',
+  type: 'fake',
+  connect: async () => ({ accounts: [ME], chainId: wallet.chain }) as never,
+  disconnect: async () => {},
+  getAccounts: async () => [ME],
+  getChainId: async () => wallet.chain,
+  getProvider: async () => provider,
+  isAuthorized: async () => true,
+  async switchChain({ chainId }) {
+    if (wallet.onSwitch === 'refuses') throw Object.assign(new Error('User rejected the request.'), { code: 4001 });
+    if (wallet.onSwitch === 'switches') wallet.chain = chainId;
+    config.emitter.emit('change', { chainId });
+    return config.chains.find((c) => c.id === chainId)!;
+  },
+  onAccountsChanged() {},
+  onChainChanged() {},
+  onDisconnect() {},
+}));
+
+const APPROVE: TxCall = {
+  label: 'allow USDC',
+  address: network.usdc,
+  abi: [{ type: 'function', name: 'approve', stateMutability: 'nonpayable', inputs: [{ name: 'spender', type: 'address' }, { name: 'amount', type: 'uint256' }], outputs: [{ type: 'bool' }] }],
+  functionName: 'approve',
+  args: [ME, 1n],
+};
+const asked = (method: string) => wallet.asked.filter((a) => a.method === method);
+
+async function connectOn(chain: number, onSwitch: typeof wallet.onSwitch, batches = false) {
+  Object.assign(wallet, { chain, onSwitch, batches, asked: [] });
+  const config = createConfig({ chains: [network.chain], connectors: [fakeWallet], transports: { [network.chain.id]: http() } }) as unknown as Config;
+  wallet.config = config;
+  await connect(config, { connector: config.connectors[0] });
+}
+
+describe('useSend and the wallet network', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('asks a wallet on another network to switch, then sends on the app network', async () => {
+    await connectOn(ETHEREUM, 'switches');
+    const steps: string[] = [];
+    await useSend().send([APPROVE], (t) => steps.push(t));
+    expect(steps[0]).toBe(`Switch your wallet to ${network.chain.name}.`);
+    expect(wallet.chain).toBe(network.chain.id);
+    expect(asked('eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('sends nothing when the wallet refuses to switch', async () => {
+    await connectOn(ETHEREUM, 'refuses');
+    const error = await useSend().send([APPROVE], () => {}).catch((e: unknown) => e);
+    expect(isRejection(error)).toBe(true);
+    expect(asked('eth_sendTransaction')).toHaveLength(0);
+  });
+
+  it('sends nothing when the wallet says it switched but stayed on the other network', async () => {
+    await connectOn(ETHEREUM, 'says yes but stays');
+    await expect(useSend().send([APPROVE], () => {})).rejects.toThrow(/does not match the target chain/);
+    expect(asked('eth_sendTransaction')).toHaveLength(0);
+  });
+
+  it('does not ask a wallet on the app network to switch', async () => {
+    await connectOn(network.chain.id, 'refuses');
+    await useSend().send([APPROVE], () => {});
+    expect(asked('eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('asks for the switch before a batched send too, and names the app network on it', async () => {
+    await connectOn(ETHEREUM, 'switches', true);
+    await useSend().send([APPROVE], () => {});
+    expect(asked('wallet_sendCalls')).toHaveLength(1);
+    expect((asked('wallet_sendCalls')[0].params as [{ chainId: string }])[0].chainId).toBe(numberToHex(network.chain.id));
+  });
+});

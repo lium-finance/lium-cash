@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Attribution } from 'ox/erc8021';
 import type { Abi, Address, Hex } from 'viem';
 import { useAccount, useBalance, useCapabilities, useConfig, usePublicClient } from 'wagmi';
-import { sendCalls, waitForCallsStatus, writeContract } from 'wagmi/actions';
+import { getAccount, sendCalls, switchChain, waitForCallsStatus, writeContract } from 'wagmi/actions';
 import { network } from '../config';
 
 /**
@@ -12,6 +12,8 @@ import { network } from '../config';
  * - Smart wallets that batch: one confirmation for approve + action, with gas sponsored through /api/paymaster when
  *   the server has CDP_PAYMASTER_URL. If sponsorship fails, the buyer is asked to pay the fee instead.
  * - Other wallets: one transaction per call, the buyer pays the network fee.
+ * - Network: a wallet on another network is asked to switch first, and every send names the app's chain, so the
+ *   wallet refuses rather than send the call anywhere else.
  */
 const CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
 
@@ -66,6 +68,12 @@ export function useSend() {
 
   /** Sends the calls; resolves once they are confirmed, throws if they fail, revert or are rejected. */
   async function send(calls: TxCall[], onStep: (text: string) => void, opts: { sponsor: boolean } = { sponsor: true }): Promise<void> {
+    const chainId = network.chain.id;
+    const walletChain = getAccount(config).chainId;
+    if (walletChain !== undefined && walletChain !== chainId) {
+      onStep(`Switch your wallet to ${network.chain.name}.`);
+      await switchChain(config, { chainId });
+    }
     if (wallet.batches) {
       const sponsorIt = opts.sponsor && wallet.sponsored;
       const capabilities = {
@@ -78,6 +86,7 @@ export function useSend() {
         ({ id } = await sendCalls(config, {
           calls: calls.map((c) => ({ to: c.address, abi: c.abi, functionName: c.functionName, args: c.args })) as never,
           capabilities,
+          chainId,
           forceAtomic: true,
         }));
       } catch (e) {
@@ -93,7 +102,7 @@ export function useSend() {
       const c = calls[i];
       const step = calls.length > 1 ? `Step ${i + 1} of ${calls.length}: ${c.label}. ` : '';
       onStep(`${step}Confirm in your wallet.`);
-      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, dataSuffix: DATA_SUFFIX } as never);
+      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: DATA_SUFFIX } as never);
       onStep(`${step}Waiting for the network…`);
       const receipt = await client!.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw new Error('The transaction did not go through.');

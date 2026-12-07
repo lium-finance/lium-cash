@@ -99,7 +99,7 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
   ];
   const pick = (c: (typeof connectors)[number]) => {
     setOpen(false);
-    connect({ connector: c });
+    connect({ connector: c, chainId: network.chain.id });
   };
   return (
     <>

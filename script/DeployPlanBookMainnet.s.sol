@@ -142,6 +142,8 @@ contract DeployPlanBookMainnet is Script {
     function _record(Listings.Listing[12] memory ls, uint128[12] memory caps, address safe, uint256 closures) internal {
         string memory o = "planbook";
         vm.serializeUint(o, "chainId", block.chainid);
+        // block.number is the block the script ran against, a little before the real one. After a broadcast, set
+        // deployBlock in the record to the block of the PlanBook creation receipt (broadcast/.../run-latest.json).
         vm.serializeUint(o, "deployBlock", block.number);
         vm.serializeAddress(o, "PlanBook", address(book));
         vm.serializeAddress(o, "MarketCalendar", address(calendar));

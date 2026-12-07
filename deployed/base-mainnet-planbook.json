@@ -35,7 +35,7 @@
   "USDC": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "chainId": 8453,
   "closures": 22,
-  "deployBlock": 67228801,
+  "deployBlock": 67228988,
   "deployer": "0xe647e700Eacb603F36e59111e4485E209FEb52e6",
   "funder": "0x56055da65DB89Af96F996232Ab81e2b6611d9b4a",
   "pendingOwner": "0x56055da65DB89Af96F996232Ab81e2b6611d9b4a",
