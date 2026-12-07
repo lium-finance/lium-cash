@@ -232,12 +232,12 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     uint8 public immutable usdcDecimals;
     /// @notice One cent of `usdc` in token units (10,000 for 6 decimals); instalments are whole cents.
     uint256 public immutable cent;
-    /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets). Replaced by the owner.
+    /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets). The owner can only switch it off.
     IAggregatorV3 public sequencerFeed;
     /// @notice Listed exchange holidays and early closes, treated like the weekend; zero skips the check.
     IMarketCalendar public immutable calendar;
-    /// @notice Coinbase oracle registry (corporate-action pause flag); zero skips the check (testnets). Replaced by
-    ///         the owner.
+    /// @notice Coinbase oracle registry (corporate-action pause flag); zero skips the check (testnets). The owner can
+    ///         only switch it off.
     IOracleRegistry public oracleRegistry;
 
     /// @notice Signs quotes. Rotated by the owner.
@@ -347,15 +347,16 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         _setFunder(funder_);
     }
 
-    /// @notice Replace the sequencer uptime feed, or pass zero to skip the check. Applies to open plans too.
-    function setSequencerFeed(address feed) external onlyOwner {
-        _setSequencerFeed(feed);
+    /// @notice Stop checking the sequencer uptime feed, for open plans too. One way: no address can be set again, so
+    ///         the owner can never point this check at a contract that blocks settling.
+    function disableSequencerCheck() external onlyOwner {
+        _setSequencerFeed(address(0));
     }
 
-    /// @notice Replace the oracle registry, or pass zero to skip the corporate-action check. Applies to open plans
-    ///         too.
-    function setOracleRegistry(address registry) external onlyOwner {
-        _setOracleRegistry(registry);
+    /// @notice Stop checking the oracle registry (the corporate-action pause), for open plans too. One way, for the
+    ///         same reason.
+    function disableRegistryCheck() external onlyOwner {
+        _setOracleRegistry(address(0));
     }
 
     /// @notice Stop new plans. Paying, settling and claiming keep working.

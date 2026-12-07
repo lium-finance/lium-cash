@@ -740,9 +740,9 @@ contract PlanBookTest is BaseTest {
         vm.expectRevert();
         book.setFunder(stranger);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        book.setSequencerFeed(address(0));
+        book.disableSequencerCheck();
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        book.setOracleRegistry(address(0));
+        book.disableRegistryCheck();
         vm.stopPrank();
     }
 
@@ -1193,35 +1193,39 @@ contract PlanBookTest is BaseTest {
         assertEq(book.claimable(funder, address(stock)), 2 * 666_666_666);
     }
 
-    // ---------------------------------------------------------------- replacing the registry and the sequencer feed
+    // ---------------------------------------------------------------- switching off the registry and sequencer checks
 
-    function test_setOracleRegistry_ownerOnlyAndEvent() public {
-        MockOracleRegistry next = new MockOracleRegistry();
+    function test_disableRegistryCheck_ownerOnlyAndEvent() public {
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        book.setOracleRegistry(address(next));
+        book.disableRegistryCheck();
         assertEq(address(book.oracleRegistry()), address(registry));
 
-        vm.expectEmit(address(book));
-        emit PlanBook.OracleRegistrySet(address(next));
-        vm.prank(admin);
-        book.setOracleRegistry(address(next));
-        assertEq(address(book.oracleRegistry()), address(next));
-
-        vm.prank(admin);
-        vm.expectRevert(PlanBook.BadConfig.selector);
-        book.setOracleRegistry(makeAddr("no code"));
-
-        next.setPaused(address(stock), true);
+        registry.setPaused(address(stock), true);
         assertTrue(book.registryPaused(address(stock)));
         vm.expectEmit(address(book));
         emit PlanBook.OracleRegistrySet(address(0));
         vm.prank(admin);
-        book.setOracleRegistry(address(0)); // zero skips the check
+        book.disableRegistryCheck();
+        assertEq(address(book.oracleRegistry()), address(0));
         assertFalse(book.registryPaused(address(stock)));
     }
 
-    function test_setOracleRegistry_revertingRegistryStopsBlockingSettle() public {
+    /// @dev The owner can only switch the two checks off. With no way to set an address, it cannot point either at a
+    ///      contract that blocks `settle` and walk-away.
+    function test_ownerCannotPointTheChecksElsewhere() public {
+        MockOracleRegistry next = new MockOracleRegistry();
+        vm.startPrank(admin);
+        (bool ok,) = address(book).call(abi.encodeWithSignature("setOracleRegistry(address)", address(next)));
+        assertFalse(ok);
+        (ok,) = address(book).call(abi.encodeWithSignature("setSequencerFeed(address)", address(next)));
+        assertFalse(ok);
+        vm.stopPrank();
+        assertEq(address(book.oracleRegistry()), address(registry));
+        assertEq(address(book.sequencerFeed()), address(0));
+    }
+
+    function test_disableRegistryCheck_revertingRegistryStopsBlockingSettle() public {
         uint256 p = _open();
         _warpLive(book.defaultAt(p) + 1);
         registry.setBroken(true); // Coinbase retired the registry: every call reverts
@@ -1237,9 +1241,8 @@ contract PlanBookTest is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(PlanBook.PriceLive.selector, p));
         book.settleWithoutPrice(p); // and the price feed is alive, so there is no other way out
 
-        MockOracleRegistry next = new MockOracleRegistry();
         vm.prank(admin);
-        book.setOracleRegistry(address(next));
+        book.disableRegistryCheck();
         vm.prank(stranger);
         book.settle(p);
         assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
@@ -1247,7 +1250,7 @@ contract PlanBookTest is BaseTest {
         assertEq(book.claimable(buyer, address(stock)), 666_666_666 - 471_333_334);
     }
 
-    function test_setOracleRegistry_stuckPauseStopsBlockingSettle() public {
+    function test_disableRegistryCheck_stuckPauseStopsBlockingSettle() public {
         uint256 p = _open();
         _warpLive(book.defaultAt(p) + 1);
         registry.setPaused(address(stock), true); // the old registry is left reporting a pause for good
@@ -1257,68 +1260,56 @@ contract PlanBookTest is BaseTest {
         book.settle(p);
 
         vm.prank(admin);
-        book.setOracleRegistry(address(0));
+        book.disableRegistryCheck();
         vm.prank(stranger);
         book.settle(p);
         assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
         assertEq(book.claimable(buyer, address(stock)), 666_666_666 - 471_333_334);
     }
 
-    function test_setSequencerFeed_ownerOnlyEventAndReplace() public {
-        TestFeed seq = new TestFeed("sequencer", admin); // never set: reads as down
+    function test_disableSequencerCheck_ownerOnlyEventAndUnblocksSettle() public {
+        TestFeed seq = new TestFeed("sequencer", admin);
+        PlanBook b2 = _newBook(address(seq), address(0));
+        vm.prank(admin);
+        b2.setStock(address(stock), true, address(feed), address(market), 25 hours, 1000, 100, MAX_PRINCIPAL, MAX_OPEN);
+        _approveAll(address(b2));
+        vm.prank(admin);
+        seq.setAnswer(0); // up
+        vm.warp(block.timestamp + 61 minutes); // past SEQUENCER_GRACE
+        _setPrice(PRICE);
+        uint256 p = _openQuote(b2, _quote());
+
         vm.prank(stranger);
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, stranger));
-        book.setSequencerFeed(address(seq));
-        assertEq(address(book.sequencerFeed()), address(0));
+        b2.disableSequencerCheck();
+        assertEq(address(b2.sequencerFeed()), address(seq));
 
-        uint256 p = _open();
-        _warpLive(book.defaultAt(p) + 1);
-
-        vm.expectEmit(address(book));
-        emit PlanBook.SequencerFeedSet(address(seq));
         vm.prank(admin);
-        book.setSequencerFeed(address(seq));
-        assertEq(address(book.sequencerFeed()), address(seq));
-        vm.prank(stranger);
-        vm.expectRevert(PlanBook.SequencerDown.selector);
-        book.settle(p);
-
-        vm.etch(address(seq), ""); // the feed contract is retired: the call itself fails
-        vm.prank(stranger);
-        vm.expectRevert();
-        book.settle(p);
-
-        TestFeed next = new TestFeed("sequencer 2", admin);
-        vm.prank(admin);
-        next.setAnswer(0); // up
-        _warpLive(block.timestamp + 1 hours); // past SEQUENCER_GRACE
-        vm.prank(admin);
-        book.setSequencerFeed(address(next));
-        vm.prank(stranger);
-        book.settle(p);
-        assertEq(uint8(book.getPlan(p).status), uint8(PlanBook.Status.Settled));
-
-        uint256 p2 = _open();
-        vm.prank(admin);
-        next.setAnswer(1); // down again
+        seq.setAnswer(1); // down
         vm.prank(buyer);
         vm.expectRevert(PlanBook.SequencerDown.selector);
-        book.settle(p2);
-        vm.expectEmit(address(book));
+        b2.settle(p); // walking away is blocked
+        vm.etch(address(seq), ""); // the feed contract is retired: the call itself fails
+        vm.prank(buyer);
+        vm.expectRevert();
+        b2.settle(p);
+
+        vm.expectEmit(address(b2));
         emit PlanBook.SequencerFeedSet(address(0));
         vm.prank(admin);
-        book.setSequencerFeed(address(0)); // zero skips the check
+        b2.disableSequencerCheck();
+        assertEq(address(b2.sequencerFeed()), address(0));
         vm.prank(buyer);
-        book.settle(p2);
+        b2.settle(p);
+        assertEq(uint8(b2.getPlan(p).status), uint8(PlanBook.Status.Settled));
     }
 
-    /// @dev The two setters reach open plans only through the checks in `settle`: nothing stored changes.
-    function test_replacingRegistryOrSequencerFeedLeavesPlansUntouched() public {
+    /// @dev Switching the two checks off reaches open plans only through the checks in `settle`: nothing stored
+    ///      changes.
+    function test_disablingTheChecksLeavesPlansUntouched() public {
         uint256 p = _open();
         vm.prank(buyer);
         book.pay(p);
-        MockOracleRegistry nextRegistry = new MockOracleRegistry();
-        TestFeed nextSequencer = new TestFeed("sequencer", admin);
         bytes32 planBefore = keccak256(abi.encode(book.getPlan(p)));
         bytes32 stockBefore = keccak256(abi.encode(book.stockConfig(address(stock))));
         bytes32 termsBefore = keccak256(abi.encode(book.terms()));
@@ -1326,10 +1317,8 @@ contract PlanBookTest is BaseTest {
         uint256 funderUsdcBefore = book.claimable(funder, address(usdc));
 
         vm.startPrank(admin);
-        book.setOracleRegistry(address(nextRegistry));
-        book.setSequencerFeed(address(nextSequencer));
-        book.setOracleRegistry(address(0));
-        book.setSequencerFeed(address(0));
+        book.disableRegistryCheck();
+        book.disableSequencerCheck();
         vm.stopPrank();
 
         assertEq(keccak256(abi.encode(book.getPlan(p))), planBefore, "plan: feed, terms, balance and units");

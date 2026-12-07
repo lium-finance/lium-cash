@@ -406,6 +406,20 @@
  },
  {
   "type": "function",
+  "name": "disableRegistryCheck",
+  "inputs": [],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "disableSequencerCheck",
+  "inputs": [],
+  "outputs": [],
+  "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
   "name": "eip712Domain",
   "inputs": [],
   "outputs": [
@@ -1399,36 +1413,10 @@
  },
  {
   "type": "function",
-  "name": "setOracleRegistry",
-  "inputs": [
-   {
-    "name": "registry",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
   "name": "setQuoteSigner",
   "inputs": [
    {
     "name": "signer",
-    "type": "address",
-    "internalType": "address"
-   }
-  ],
-  "outputs": [],
-  "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "setSequencerFeed",
-  "inputs": [
-   {
-    "name": "feed",
     "type": "address",
     "internalType": "address"
    }
