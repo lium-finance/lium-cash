@@ -27,7 +27,7 @@ You can still pay what's due during that wait.
 
 ## If the price feed stops working
 
-If a missed plan can't be priced because its price feed has stopped updating for more than 7 days (30 days during a Coinbase pause), the plan can be settled without a price. **In that case LIUM takes all of the plan's stock.** This rule exists so a plan can't stay open forever if a feed is retired; it can't happen during a short outage. Paying on time avoids it entirely.
+If a missed plan can't be priced because its price feed has stopped updating for more than 30 days, whether or not Coinbase has paused the stock, and more than 7 days have passed since the grace days ended, the plan can be settled without a price. **In that case LIUM takes all of the plan's stock.** This rule exists so a plan can't stay open forever if a feed is retired; it can't happen during a short outage. Paying on time avoids it entirely.
 
 ## Afterwards
 

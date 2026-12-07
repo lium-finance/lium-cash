@@ -3,7 +3,7 @@
 lium.cash lets you buy a US stock today and pay for it over 3 or 6 months. You pay part of the price now in USDC. LIUM Finance pays the rest, buys the whole position at today's price, and holds it for you while you pay. When you finish paying, the stock is yours and is sent to your wallet.
 
 {% hint style="warning" %}
-lium.cash is not open yet. These pages describe how it will work at launch, on Base, by invitation only. Details can change before launch, and the legal terms are pending LIUM's legal review.
+These pages describe lium.cash on Base, by invitation only. The legal terms are pending LIUM's legal review.
 {% endhint %}
 
 ## In one minute

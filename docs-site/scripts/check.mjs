@@ -12,7 +12,12 @@ const BANNED_BUYER = [/\bnotes?\b/i, /\bloans?\b/i, /\blend(s|ing|er|ers)?\b/i, 
 
 const facts = JSON.parse(readFileSync('facts.json', 'utf8'))
 const m = facts.baseMainnet
-const known = new Set([...Object.values(m.addresses), ...Object.values(m.stocks).flatMap((s) => [s.token, s.feed])].map((a) => a.toLowerCase()))
+const plan = facts.planBook.baseMainnet
+const known = new Set([
+  ...Object.values(m.addresses),
+  ...Object.values(m.stocks).flatMap((s) => [s.token, s.feed]),
+  ...(plan ? Object.values(plan.addresses) : []),
+].map((a) => a.toLowerCase()))
 
 const walk = (dir) => readdirSync(dir).flatMap((name) => {
   const p = join(dir, name)
