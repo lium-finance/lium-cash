@@ -2,10 +2,10 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { parseAbi } from 'viem';
-import { useAccount, useConnect, useDisconnect, useWriteContract } from 'wagmi';
+import { useAccount, useConfig, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, network } from '../config';
 import { short } from '../lib/format';
-import { DATA_SUFFIX } from '../lib/tx';
+import { DATA_SUFFIX, switchToAppChain } from '../lib/tx';
 import { Sheet } from './Sheet';
 
 const faucetAbi = parseAbi(['function faucet()']);
@@ -18,6 +18,7 @@ const faucetAbi = parseAbi(['function faucet()']);
 function TestUsdcButton() {
   const { address, isConnected } = useAccount();
   const { writeContractAsync } = useWriteContract();
+  const config = useConfig();
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState('');
@@ -45,7 +46,8 @@ function TestUsdcButton() {
           setNote('Sending…');
           try {
             if (!(await serverFaucet())) {
-              await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', dataSuffix: DATA_SUFFIX });
+              await switchToAppChain(config);
+              await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', chainId: network.chain.id, dataSuffix: DATA_SUFFIX });
               setNote('Sent: 10,000 test USDC.');
             }
             await queryClient.invalidateQueries();

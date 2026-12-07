@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Attribution } from 'ox/erc8021';
 import type { Abi, Address, Hex } from 'viem';
-import { useAccount, useBalance, useCapabilities, useConfig, usePublicClient } from 'wagmi';
+import { useAccount, useBalance, useCapabilities, useConfig, usePublicClient, type Config } from 'wagmi';
 import { getAccount, sendCalls, switchChain, waitForCallsStatus, writeContract } from 'wagmi/actions';
 import { network } from '../config';
 
@@ -39,6 +39,14 @@ export function isRejection(e: unknown): boolean {
   return /reject|denied|cancel/i.test(String(err?.message ?? e)) || (err?.cause !== undefined && err.cause !== e && isRejection(err.cause));
 }
 
+/** Asks a wallet that sits on another network to switch to the app's. Callers also name the chain on the send itself. */
+export async function switchToAppChain(config: Config, onAsk: () => void = () => {}): Promise<void> {
+  const walletChain = getAccount(config).chainId;
+  if (walletChain === undefined || walletChain === network.chain.id) return;
+  onAsk();
+  await switchChain(config, { chainId: network.chain.id });
+}
+
 /** What the connected wallet can do here. */
 export function useWallet() {
   const { address } = useAccount();
@@ -69,11 +77,7 @@ export function useSend() {
   /** Sends the calls; resolves once they are confirmed, throws if they fail, revert or are rejected. */
   async function send(calls: TxCall[], onStep: (text: string) => void, opts: { sponsor: boolean } = { sponsor: true }): Promise<void> {
     const chainId = network.chain.id;
-    const walletChain = getAccount(config).chainId;
-    if (walletChain !== undefined && walletChain !== chainId) {
-      onStep(`Switch your wallet to ${network.chain.name}.`);
-      await switchChain(config, { chainId });
-    }
+    await switchToAppChain(config, () => onStep(`Switch your wallet to ${network.chain.name}.`));
     if (wallet.batches) {
       const sponsorIt = opts.sponsor && wallet.sponsored;
       const capabilities = {
