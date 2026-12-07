@@ -2,7 +2,7 @@ import type { LocalAccount } from 'viem';
 import type { OwnerSource } from './smartAccount';
 
 /**
- * Bridge between Privy's React hooks (components/PrivyRoot.tsx, loaded only when VITE_PRIVY_APP_ID is set) and the
+ * Bridge between Privy's React hooks (components/PrivyRoot.tsx) and the
  * wagmi passkey connector, which lives outside React. PrivyRoot writes the sign-in state here; the connector reads it.
  * No Privy import here, so the Privy bundle stays out of the main chunk.
  */

@@ -1,7 +1,7 @@
 import { parseAbi } from 'viem';
 
 /**
- * The PlanBook functions the quote service reads. api-tests/abi.test.ts checks every entry against the compiled
+ * The PlanBook functions the quote service reads. api-tests/contract.test.ts checks every entry against the compiled
  * contract (out/PlanBook.sol/PlanBook.json), so a contract change cannot silently break the service.
  */
 export const planBookAbi = parseAbi([
@@ -30,7 +30,7 @@ export const planBookAbi = parseAbi([
   'error SequencerDown()',
 ]);
 
-/** EIP-712 type of a PlanBook quote. Must match PlanBook.QUOTE_TYPEHASH (checked in api-tests/abi.test.ts). */
+/** EIP-712 type of a PlanBook quote. Must match PlanBook.QUOTE_TYPEHASH (checked in api-tests/contract.test.ts). */
 export const quoteTypes = {
   Quote: [
     { name: 'buyer', type: 'address' },
