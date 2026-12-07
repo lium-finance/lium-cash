@@ -6,9 +6,9 @@
 |---|---|
 | lium.cash app | Not open yet |
 | PlanBook on Base Sepolia (test network) | Not deployed yet |
-| PlanBook on Base | Not deployed yet |
+| PlanBook on Base | `0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E` |
 
-This page will list the PlanBook addresses when they exist. Use only addresses listed here or shown in the lium.cash app.
+Use only addresses listed here or shown in the lium.cash app.
 
 ## What PlanBook uses on Base (chain 8453)
 
@@ -16,7 +16,7 @@ This page will list the PlanBook addresses when they exist. Use only addresses l
 |---|---|
 | USDC | `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913` |
 | Market adapter (AeroMarket) | `0x2021ccFA97d34149dC2BC07C6F50408f6c267805` |
-| Market calendar | `0x1bef51984182C993Ff4C1F3CaFA249D143E4df7c` |
+| Market calendar | `0x366A857dB2537f51ecCb5bbc397964550C7EBFea` |
 | Coinbase oracle registry | `0x3f3E8cf41cdd3b1D118c16471aB0113DfDDd5CaD` |
 
 ## Stock tokens and price feeds on Base

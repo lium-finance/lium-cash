@@ -21,5 +21,14 @@
     },
     "source": "Coinbase token list and Chainlink Base equity feeds as read on 2026-11-26 (own/research/2026-11-26-autocallables/data); AeroMarket and MarketCalendar from deployed/base-mainnet.json"
   },
-  "planBook": { "baseMainnet": null, "baseSepolia": null, "note_for_editors": "not deployed yet; add addresses here when they exist" }
+  "planBook": {
+    "baseMainnet": {
+      "addresses": {
+        "planBook": "0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E",
+        "marketCalendar": "0x366A857dB2537f51ecCb5bbc397964550C7EBFea"
+      },
+      "source": "deployed/base-mainnet-planbook.json"
+    },
+    "baseSepolia": null
+  }
 }

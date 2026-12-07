@@ -19,7 +19,7 @@ You can lose everything you pay into a plan. Read this page before you start one
 
 ## Price feeds
 
-lium.cash depends on Chainlink price feeds. If a feed for a stock stops updating for more than 7 days (30 days during a Coinbase pause), a missed plan on that stock can be settled with LIUM taking all of its stock. See [if a payment is missed](../using/missed-payments.md).
+lium.cash depends on Chainlink price feeds. If a feed for a stock stops updating for more than 30 days, whether or not Coinbase has paused it, a missed plan can be settled with LIUM taking all of its stock once more than 7 days have passed since the grace days ended. See [if a payment is missed](../using/missed-payments.md).
 
 ## Software
 

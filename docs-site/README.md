@@ -15,7 +15,7 @@ GitBook Git Sync mirrors `cash/` to the public GitBook space behind docs.lium.ca
 ## Connecting GitBook (one-time, done by the account owner)
 
 1. In GitBook, create an organization space named "lium.cash".
-2. Open Configure, then Git Sync. Choose GitHub, install the GitBook app on `lium-finance/lium-strike`, and pick the branch (`main`).
+2. Open Configure, then Git Sync. Choose GitHub, install the GitBook app on `lium-finance/lium-cash`, and pick the branch (`main`).
 3. Set the project directory to `docs-site/cash`.
 4. For the first sync choose "GitHub to GitBook", so these files become the content.
 5. When lium.cash is bought, add the custom domain `docs.lium.cash` under the space's domain settings, and create the CNAME record GitBook shows.

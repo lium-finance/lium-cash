@@ -33,6 +33,7 @@ LIUM's admin account is a multi-signature Safe. It can:
 - set the limits above and each stock's limit on open plans
 - change the key that signs prices
 - change the account that funds new plans
+- switch off the sequencer uptime check (`disableSequencerCheck`) and the Coinbase registry check (`disableRegistryCheck`), for open plans too. Each switch is one way: no address can be set again, so the check cannot be pointed at a contract that blocks settling
 
 ## What LIUM can't do
 
