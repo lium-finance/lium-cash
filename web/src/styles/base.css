@@ -119,7 +119,7 @@ a { color: inherit; }
 
 /* ---------------------------------------------------------------- sheet */
 .backdrop { position: fixed; inset: 0; background: var(--backdrop); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
-.sheet { width: 100%; max-width: var(--tablet-column); background: var(--surface); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--sheet-shadow); padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
+.sheet { width: 100%; max-width: var(--tablet-column); background: var(--surface); color: var(--ink); border-radius: var(--radius-sheet) var(--radius-sheet) 0 0; box-shadow: var(--sheet-shadow); padding: var(--space-6) var(--space-4) calc(var(--space-6) + env(safe-area-inset-bottom)); max-height: 92vh; overflow: auto; }
 @media (min-width: 1280px) { .backdrop { align-items: center; } .sheet { border-radius: var(--radius-sheet); max-width: 480px; } }
 
 /* ---------------------------------------------------------------- desktop grid */

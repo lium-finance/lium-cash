@@ -72,9 +72,10 @@ function Mark() {
 }
 
 /**
- * Connect (D7): the lium.cash account first (Privy: email or passkey sign-in, gas paid by lium.cash), then any browser
- * wallet the page can see (EIP-6963 or window.ethereum). Coinbase wallets are left out for now: new Coinbase Smart
- * Wallet accounts cannot send on test networks (base/account-sdk#363).
+ * Connect (D7). Test network: the lium.cash account first (Privy: email or passkey sign-in, gas paid by lium.cash),
+ * then any browser wallet the page can see (EIP-6963 or window.ethereum), Coinbase wallets left out because new
+ * Coinbase Smart Wallet accounts cannot send on test networks (base/account-sdk#363). Base: browser wallets only,
+ * Coinbase Wallet included, because the wallet itself must hold the Coinbase verifications.
  */
 export function WalletButton({ onInk = true }: { onInk?: boolean }) {
   const { address, isConnected } = useAccount();
@@ -90,7 +91,7 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
     );
   }
   const hasWindowWallet = typeof window !== 'undefined' && 'ethereum' in window;
-  const isCoinbase = (c: (typeof connectors)[number]) => /coinbase/i.test(`${c.id} ${c.name}`);
+  const isCoinbase = (c: (typeof connectors)[number]) => network.testnet && /coinbase/i.test(`${c.id} ${c.name}`);
   const discovered = connectors.filter((c) => c.id !== 'injected' && c.id !== 'privy' && !isCoinbase(c));
   const options = [
     ...connectors.filter((c) => c.id === 'privy'),
@@ -118,6 +119,12 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
               </small>
             </button>
           ))}
+          {options.length === 0 && (
+            <>
+              <p className="row-sub">No wallet found in this browser. Open lium.cash inside your wallet app, or in a browser with a wallet extension.</p>
+              <button className="btn btn-outline" onClick={() => setOpen(false)}>Close</button>
+            </>
+          )}
         </Sheet>
       )}
     </>
