@@ -382,6 +382,12 @@ State: approved
 Actual answer: A) Apply this change (recommended), user answer of 27 Nov 2026 (AskUserQuestion D19-D22)
 Accepted scope: settleWithoutPrice allowed only when the feed's last update is older than 7 days (or answer <= 0 or the call reverts); during a corporate-action pause only when older than 30 days; test_settleWithoutPrice_paths updated as a listed R9 exception, plus tests for each branch
 History: first asked as an earlier D-number; actual answer "Investigate first" (27 Nov 2026); bounded investigation done (docs.base.org/specifications/b20/tokenized-stocks-on-base.md lines 133-153; live feed reads 27 Nov: NVDA updatedAt 1795652276, age 19.9 h at 1795723994 over Thanksgiving)
+Amendment (7 Dec 2026, from the security review; applies from the next PlanBook version; awaiting the user's sign-off): one age for both cases. `settleWithoutPrice` is allowed only when the feed's last update is older than 30 days (or answer <= 0 or the call reverts), with or without a corporate-action pause. `feedDead` no longer asks the registry.
+- Why: with two ages, right after a pause longer than 7 days ended and before the feed posted its next round, a missed plan could be settled without a price, and the buyer lost their whole share. A registry that reverted also counted as "not paused".
+- Cost: when a feed really stops outside a pause, the funder waits 30 days, not 7.
+- Keeper: it no longer sends `settleWithoutPrice`. It alerts once, and a person checks the feed and sends it.
+- First mainnet PlanBook (main at 402620a): unchanged, 7 days, and 30 days during a pause.
+- Tests: test_settleWithoutPrice_paths, test_settleWithoutPrice_brokenRegistryDoesNotShortenTheWait, test_settleWithoutPrice_pauseEndedFeedNotYetUpdated.
 
 ### R14: Corporate-action guard on settlement (Codex 2, High)
 Finding: Codex 2, High, confidence 9/10, src/StrikeBook.sol:475-498 has no corporate-action check; src/AeroMarket.sol:168-169 has one, reviewer: Codex, verified by Claude.
@@ -509,6 +515,10 @@ Contract `PlanBook` (git mv from StrikeBook, edited in place):
 - `claimFor(account, token)` pays an account its own balance (R10); `planIdsOf(owner)` (R12); permit variants with try/catch permit.
 - Offers removed; `noteholder` renamed `funder`. Existing pay/payoff/settle/claim assertions kept as the regression contract (R9).
 - Admin Safe owns from mainnet deployment (R8).
+- Next PlanBook version (7 Dec 2026 hardening; a separate deployment; awaiting the user's sign-off):
+  - `settleWithoutPrice` needs the feed's last update to be over 30 days old, with or without a pause (R13 amendment).
+  - The owner can replace the sequencer uptime feed and the oracle registry (`setSequencerFeed`, `setOracleRegistry`; the zero address switches that check off). Both were fixed at deployment before, so a registry Coinbase retired would have locked every open plan's stock while the price feeds kept updating.
+  - What this changes in "admin cannot reprice a plan": the owner still cannot change a plan's price feed, feed age, terms, balance or units. It can now change, for open plans too, the two checks that decide when `settle` accepts that feed's price: switch off or redirect the corporate-action check (R14) and the sequencer check, or point either at a contract that blocks `settle` and walk-away until it is replaced again. Paying, paying off and claiming never use them.
 
 Quote service (Vercel): refuses on geo (landing, picker and quote API only, R18), missing invite code (R17), missing Coinbase Verified Account or allowed Verified Country (R7), market closed, stale menu (over 48 h), cap. Reads `quoteDown` and `instalmentFor` from the contract (C2).
 
@@ -548,7 +558,7 @@ Docs at docs.lium.cash (F8): product, risks, fees, how settlement works, operati
 | Paymaster | policy budget exhausted | fallback to user-paid gas | message asking for a little ETH |
 | Keeper | Railway down over a weekend | anyone can settle; cap bounds exposure; alert | nothing |
 | Settlement | corporate-action pause | R14 revert, retry after | "Settlement waits until the stock's corporate action finishes" |
-| Fallback | feed dead | R13 after 7 days | plan shows "waiting for a price" |
+| Fallback | feed dead | R13 after 7 days (30 days from the next PlanBook version) | plan shows "waiting for a price" |
 No critical gaps (every path has handling and a visible state).
 
 ## Worktree parallelization strategy
