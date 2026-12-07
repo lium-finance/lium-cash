@@ -60,7 +60,7 @@ class Config:
 
     @property
     def keeper_enabled(self) -> bool:
-        """False until PlanBook is deployed: the service then only prices and publishes the menu."""
+        """When this is false, the service only prices and publishes the menu."""
         return bool(self.planbook)
 
 
@@ -104,7 +104,7 @@ def load(env=None, need_chain: bool = True) -> Config:
         raise ConfigError("KEEPER_CHAIN_ID must be 8453 (Base), 84532 (Base Sepolia) or 31337 (local)")
     rpc = (env.get("KEEPER_RPC_URL") or "").strip()
     planbook = (env.get("PLANBOOK_ADDRESS") or "").strip()
-    # Without PLANBOOK_ADDRESS the service runs pricing only (before PlanBook is deployed).
+    # Without PLANBOOK_ADDRESS the service runs pricing only.
     keeper_on = need_chain and bool(planbook)
     if keeper_on and not rpc:
         raise ConfigError("KEEPER_RPC_URL must be set with PLANBOOK_ADDRESS")

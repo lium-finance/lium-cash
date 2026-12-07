@@ -151,11 +151,8 @@ forge test --match-path test/QuoteSignature.t.sol
 
 ## Not done here
 
-- **Middleware:** narrowing the geo-block to the landing page, stock picker and quote API (R18) waits for the T6 routes. The current middleware still blocks US and GB on every route, including both APIs.
 - **No rate limit:** per IP or per wallet. The 120-second expiry, nonces, caps and the Safe allowance bound the damage.
 - **KMS signer:** the signer is an environment key for now. A KMS signer can replace it behind the same `QuoteSigner` interface.
 - **Tested only against fakes so far:**
-  - **Chain reader** (`web/api/_lib/chain.ts`): it has never read a deployed PlanBook, including how it maps revert reasons to "price unavailable". Its first real run is on the Base Sepolia PlanBook (T8).
   - **Invite store:** the Upstash `EVAL` call and `web/scripts/invites.mjs` have never run against a real store.
-  - **Vercel:** this has not run on a Vercel deployment with real settings.
 - **Tested live:** the Coinbase Verifications read is the only integration checked against Base mainnet.
