@@ -29,7 +29,7 @@ const NETWORKS: Record<NetworkName, Network> = {
     name: 'base',
     label: 'Base',
     chain: base,
-    planBook: null, // set after the mainnet deploy
+    planBook: '0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E', // deployed/base-mainnet-planbook.json
     usdc: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
     explorer: 'https://basescan.org',
     testnet: false,
@@ -41,8 +41,10 @@ export const DOCS_URL = 'https://docs.lium.cash';
 /**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
  * for the privy-spike branch only; before merging, move it to VITE_PRIVY_APP_ID per Vercel environment.
+ * Test network only: on Base a plan needs Coinbase verifications on the buyer's own wallet, and the account this
+ * sign-in creates cannot hold them.
  */
-export const PRIVY_APP_ID = ((import.meta.env.VITE_PRIVY_APP_ID as string | undefined) ?? 'cmx619a3400j00gkx6czpq650').trim();
+export const PRIVY_APP_ID = network.testnet ? ((import.meta.env.VITE_PRIVY_APP_ID as string | undefined) ?? 'cmx619a3400j00gkx6czpq650').trim() : '';
 export const MAX_POSITION_CENTS = 100_000n; // $1,000 a plan during launch (D16)
 export const MIN_POSITION_CENTS = 5_000n; // $50
 export const AMOUNT_CHIPS = [100, 250, 500, 1000];

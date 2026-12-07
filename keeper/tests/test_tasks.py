@@ -71,7 +71,7 @@ class FakeBook:
         if fn in self.fail:
             return SendResult(False, error=self.fail[fn])
         self.sent.append((fn, *args))
-        if fn == "settle" or fn == "settleWithoutPrice":
+        if fn == "settle":
             self.plans[args[0]] = replace(self.plans[args[0]], status=SETTLED)
         if fn == "claimFor":
             self.claims[(args[0], args[1])] = 0
@@ -164,7 +164,7 @@ def test_corporate_action_pause_waits_and_alerts_once():
     assert len(k.ops.posts) == 1 and "corporate action" in k.ops.posts[0]
 
 
-def test_falls_back_to_settle_without_price_only_when_the_feed_is_dead_after_the_delay():
+def test_a_dead_feed_after_the_delay_is_alerted_once_and_settle_without_price_is_never_sent():
     b = FakeBook([plan()])
     b.fail["settle"] = "StalePrice"
     k = keeper(b)
@@ -172,10 +172,13 @@ def test_falls_back_to_settle_without_price_only_when_the_feed_is_dead_after_the
     k.settle_due(k.plans(), t)
     assert b.sent == [] and "StalePrice" in k.ops.posts[0]
     b.dead = True
-    k.settle_due(k.plans(), t)  # still inside FALLBACK_DELAY
-    assert b.sent == []
-    ev = k.settle_due(k.plans(), b.default_at(1) + 7 * DAY + 1)
-    assert b.sent == [("settleWithoutPrice", 1)] and "without a price" in ev[0]
+    k.settle_due(k.plans(), t)  # still inside FALLBACK_DELAY: the same alert, not repeated
+    assert b.sent == [] and len(k.ops.posts) == 1
+    late = b.default_at(1) + 7 * DAY + 1
+    assert k.settle_due(k.plans(), late) == []
+    assert k.settle_due(k.plans(), late + 300) == []
+    assert b.sent == []  # settleWithoutPrice gives every unit to the funder: a person decides, not the keeper
+    assert len(k.ops.posts) == 2 and "settleWithoutPrice" in k.ops.posts[1] and "does not send" in k.ops.posts[1]
 
 
 def test_repaid_and_settled_plans_are_left_alone():

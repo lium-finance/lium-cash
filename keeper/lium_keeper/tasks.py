@@ -82,14 +82,11 @@ class Keeper:
             if r.ok:
                 events.append(f"settled plan {p.id}" + (f" ({r.tx})" if r.tx else f" [{r.error}]"))
                 continue
-            reason = r.error
             if now > at + self.book.fallback_delay and self.book.feed_dead(p.id):
-                r2 = self.book.send("settleWithoutPrice", p.id)
-                if r2.ok:
-                    events.append(f"settled plan {p.id} without a price (feed dead)" + (f" ({r2.tx})" if r2.tx else f" [{r2.error}]"))
-                    continue
-                reason = f"{reason}; without price: {r2.error}"
-            self.ops.once(f"stuck:{p.id}:{reason}", f"Plan {p.id} is past grace but could not be settled: {reason}")
+                # Never sent from here: settleWithoutPrice gives every unit to the funder, so a person decides.
+                self.ops.once(f"deadfeed:{p.id}", f"Plan {p.id} is past grace and could not be settled ({r.error}), and its price feed looks dead. settleWithoutPrice is open and would give every unit to the funder. The keeper does not send it: check the feed and decide.")
+                continue
+            self.ops.once(f"stuck:{p.id}:{r.error}", f"Plan {p.id} is past grace but could not be settled: {r.error}")
         return events
 
     # ------------------------------------------------------------------ sweeps

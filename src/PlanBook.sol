@@ -32,17 +32,19 @@ import {IOracleRegistry} from "./interfaces/IAero.sol";
 ///           settle (walk away) at any time. Settlement splits the units at the oracle price: the funder takes
 ///           units worth what it is owed (all of them if they are worth less), and the buyer keeps the rest.
 ///           Nothing is ever sold on price.
-///         - If the price feed has stopped publishing (no update for FEED_DEAD_AGE, or PAUSED_FEED_DEAD_AGE during a
-///           corporate-action pause) and the plan has been settleable for FALLBACK_DELAY, anyone may settle it
-///           without a price: every unit goes to the funder. The owner can avoid this at any time by paying the
-///           missed instalment or paying off, neither of which needs a price.
+///         - If the price feed has stopped publishing (no update for FEED_DEAD_AGE) and the plan has been settleable
+///           for FALLBACK_DELAY, anyone may settle it without a price: every unit goes to the funder. The owner can
+///           avoid this at any time by paying the missed instalment or paying off, neither of which needs a price.
 /// @dev All amounts owed to people are credited to `claimable` and pulled with `claim` (or pushed to the account
 ///      itself with `claimFor`), so a blocklisted address cannot stop a plan.
 ///      The owner (a Safe on mainnet) sets the quote signer, the funder, the term envelope and the stocks, and can
 ///      pause new plans; pausing never stops paying, settling or claiming. A leaked signer key is bounded by the
 ///      envelope, the per-plan and per-stock caps, and the funder's USDC allowance to this contract.
 ///      Each plan copies its stock's feed, decimals and feed age at open, and stores its funder, so later admin
-///      changes cannot reprice a plan or redirect its payments.
+///      changes cannot give a plan another price source or redirect its payments.
+///      The owner can replace the sequencer uptime feed and the oracle registry (zero switches that check off), so a
+///      retired one cannot lock settlement. This reaches open plans: it changes when `settle` accepts a plan's own
+///      feed price, never the feed, the terms, the balance or the units.
 ///      Quotes must leave the position worth at least one period's debt at the worst fill the price band allows,
 ///      so no plan starts underwater.
 ///      Prices are read only while the market is open (outside the weekend window and every closure in the market
@@ -78,10 +80,9 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     uint256 public constant MAX_FEED_AGE = 25 hours;
     /// @notice How long a plan must have been settleable before it can be settled without a price.
     uint256 public constant FALLBACK_DELAY = 7 days;
-    /// @notice A feed with no update for this long has stopped (normal frozen spells last 3 to 4 days at most).
-    uint256 public constant FEED_DEAD_AGE = 7 days;
-    /// @notice During a corporate-action pause the feed is frozen on purpose; only this long counts as stopped.
-    uint256 public constant PAUSED_FEED_DEAD_AGE = 30 days;
+    /// @notice A feed with no update for this long has stopped. Long because a corporate-action pause freezes the
+    ///         feed on purpose, and the same with or without a pause, so the end of a pause opens nothing.
+    uint256 public constant FEED_DEAD_AGE = 30 days;
 
     /// @notice EIP-712 type of a signed quote.
     bytes32 public constant QUOTE_TYPEHASH = keccak256(
@@ -205,6 +206,8 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     event TermsSet(Terms terms);
     event QuoteSignerSet(address indexed signer);
     event FunderSet(address indexed funder);
+    event SequencerFeedSet(address indexed feed);
+    event OracleRegistrySet(address indexed registry);
     event PlanOpened(uint256 indexed planId, address indexed owner, address indexed stock, uint256 nonce, Plan plan);
     event Paid(
         uint256 indexed planId, address indexed payer, uint256 number, uint256 amount, uint256 interest, uint256 balance
@@ -229,12 +232,13 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     uint8 public immutable usdcDecimals;
     /// @notice One cent of `usdc` in token units (10,000 for 6 decimals); instalments are whole cents.
     uint256 public immutable cent;
-    /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets).
-    IAggregatorV3 public immutable sequencerFeed;
+    /// @notice Chainlink L2 sequencer uptime feed; zero skips the check (testnets). The owner can only switch it off.
+    IAggregatorV3 public sequencerFeed;
     /// @notice Listed exchange holidays and early closes, treated like the weekend; zero skips the check.
     IMarketCalendar public immutable calendar;
-    /// @notice Coinbase oracle registry (corporate-action pause flag); zero skips the check (testnets).
-    IOracleRegistry public immutable oracleRegistry;
+    /// @notice Coinbase oracle registry (corporate-action pause flag); zero skips the check (testnets). The owner can
+    ///         only switch it off.
+    IOracleRegistry public oracleRegistry;
 
     /// @notice Signs quotes. Rotated by the owner.
     address public quoteSigner;
@@ -277,15 +281,14 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         usdcDecimals = IERC20Metadata(usdc_).decimals();
         if (usdcDecimals > 18) revert BadConfig();
         cent = usdcDecimals > 2 ? 10 ** (uint256(usdcDecimals) - 2) : 1;
-        sequencerFeed = IAggregatorV3(sequencerFeed_);
+        _setSequencerFeed(sequencerFeed_);
         if (calendar_ != address(0)) {
             // The address is immutable: refuse anything that cannot answer, or every priced call would revert forever.
             if (calendar_.code.length == 0) revert BadConfig();
             IMarketCalendar(calendar_).isClosed(block.timestamp);
         }
         calendar = IMarketCalendar(calendar_);
-        if (oracleRegistry_ != address(0) && oracleRegistry_.code.length == 0) revert BadConfig();
-        oracleRegistry = IOracleRegistry(oracleRegistry_);
+        _setOracleRegistry(oracleRegistry_);
         _setQuoteSigner(quoteSigner_);
         _setFunder(funder_);
         _setTerms(terms_);
@@ -344,6 +347,18 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         _setFunder(funder_);
     }
 
+    /// @notice Stop checking the sequencer uptime feed, for open plans too. One way: no address can be set again, so
+    ///         the owner can never point this check at a contract that blocks settling.
+    function disableSequencerCheck() external onlyOwner {
+        _setSequencerFeed(address(0));
+    }
+
+    /// @notice Stop checking the oracle registry (the corporate-action pause), for open plans too. One way, for the
+    ///         same reason.
+    function disableRegistryCheck() external onlyOwner {
+        _setOracleRegistry(address(0));
+    }
+
     /// @notice Stop new plans. Paying, settling and claiming keep working.
     function pause() external onlyOwner {
         _pause();
@@ -379,6 +394,17 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
         if (funder_ == address(0)) revert ZeroAddress();
         funder = funder_;
         emit FunderSet(funder_);
+    }
+
+    function _setSequencerFeed(address feed) internal {
+        sequencerFeed = IAggregatorV3(feed);
+        emit SequencerFeedSet(feed);
+    }
+
+    function _setOracleRegistry(address registry) internal {
+        if (registry != address(0) && registry.code.length == 0) revert BadConfig();
+        oracleRegistry = IOracleRegistry(registry);
+        emit OracleRegistrySet(registry);
     }
 
     // ------------------------------------------------------------------ buyer side
@@ -606,16 +632,12 @@ contract PlanBook is Ownable2Step, Pausable, ReentrancyGuardTransient, EIP712 {
     }
 
     /// @notice True when the plan's feed has stopped: it reverts, answers zero or less, reports a future update, or
-    ///         has not updated for FEED_DEAD_AGE (PAUSED_FEED_DEAD_AGE while the corporate-action pause is on, so a
-    ///         delisting cannot trap units forever). A registry that cannot answer counts as not paused.
+    ///         has not updated for FEED_DEAD_AGE. The registry is not asked: the age is the same during a
+    ///         corporate-action pause and after it, and it is finite, so a delisting cannot trap units forever.
     function feedDead(uint256 planId) public view returns (bool) {
-        uint256 deadAge = FEED_DEAD_AGE;
-        try this.registryPaused(_plans[planId].stock) returns (bool paused) {
-            if (paused) deadAge = PAUSED_FEED_DEAD_AGE;
-        } catch {}
         try this.lastPriceUpdate(planId) returns (int256 answer, uint256 updatedAt) {
             if (answer <= 0 || updatedAt > block.timestamp) return true;
-            return block.timestamp - updatedAt > deadAge;
+            return block.timestamp - updatedAt > FEED_DEAD_AGE;
         } catch {
             return true;
         }
