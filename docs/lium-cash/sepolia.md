@@ -1,4 +1,4 @@
-# lium.cash on Base Sepolia (T8, test network)
+# LIUM Own on Base Sepolia (T8, test network)
 
 Deployed 2 Dec 2026. Everything here uses test keys and test tokens. Nothing has real value.
 

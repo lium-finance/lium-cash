@@ -1,6 +1,6 @@
 ---
 # gstack: design-md-format=spec
-name: lium.cash
+name: LIUM Own
 description: Gallery monochrome. White walls, black labels, graphite; the stock you own and its numbers are the art on the wall.
 colors:
   ink: "#0A0A0A"
@@ -183,14 +183,14 @@ components:
     rounded: "{rounded.sheet}"
 ---
 
-# lium.cash
+# LIUM Own
 
 ## Overview
 
 **Creative North Star:** Gallery monochrome. The stock you own, its logo and its numbers are the only things on the wall. This serves the memorable thing: "I own the whole stock today, and pay it off over months."
 
 **Product context:**
-- **What it is:** lium.cash is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
+- **What it is:** LIUM Own is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
 - **Who it's for:** crypto-comfortable retail buyers in Asia, invite-only at launch, Coinbase-verified wallets.
 - **Peers:** Affirm and Klarna (instalments); Robinhood and Public (stocks).
 - **Project type:** a web app, phone first, with a desktop layout.
