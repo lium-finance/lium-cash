@@ -9,6 +9,7 @@ import { network } from '../config';
  * Every transaction the app sends goes through this module (D7, DT5):
  * - Builder Code: the ERC-8021 suffix from VITE_BUILDER_CODE goes on every call (Base docs: wagmi does not apply a
  *   config-level dataSuffix to connected wallets, so it is passed per call). Unset: no suffix.
+ *   A transaction the app builds itself gets TX_SUFFIX, which keeps the code last when MetaMask re-routes it.
  * - Smart wallets that batch: one confirmation for approve + action, with gas sponsored through /api/paymaster when
  *   the server has CDP_PAYMASTER_URL. If sponsorship fails, the buyer is asked to pay the fee instead.
  *   With a Builder Code, only wallets that say they append it (the dataSuffix capability) batch: a MetaMask smart
@@ -23,6 +24,20 @@ export function builderSuffix(code: string): Hex | undefined {
   return /^bc_[0-9a-z]+$/i.test(code) ? Attribution.toDataSuffix({ codes: [code] }) : undefined;
 }
 export const DATA_SUFFIX = builderSuffix(CODE);
+
+/**
+ * The suffix for a transaction the app builds itself. MetaMask can send such a transaction through its own contract
+ * ("Added protection", seen on Base in 0xc345da2c…9480c884): it packs target (20 bytes) + value (32) + calldata into
+ * the last argument of that call, which the encoding zero-pads to a multiple of 32 bytes. Base reads the code only at
+ * the very end of the input, so the padding hides it. Zero bytes in front of the suffix (after a 4-byte selector and
+ * 32-byte arguments) make the packed length a multiple of 32: nothing follows the code, re-routed or not.
+ */
+export function txSuffix(suffix: Hex | undefined): Hex | undefined {
+  if (!suffix) return undefined;
+  const zeros = (32 - ((20 + 32 + 4 + (suffix.length - 2) / 2) % 32)) % 32;
+  return `0x${'00'.repeat(zeros)}${suffix.slice(2)}`;
+}
+export const TX_SUFFIX = txSuffix(DATA_SUFFIX);
 
 export interface TxCall {
   label: string; // "allow USDC", "start plan"
@@ -108,7 +123,7 @@ export function useSend() {
       const c = calls[i];
       const step = calls.length > 1 ? `Step ${i + 1} of ${calls.length}: ${c.label}. ` : '';
       onStep(`${step}Confirm in your wallet.`);
-      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: DATA_SUFFIX } as never);
+      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: TX_SUFFIX } as never);
       onStep(`${step}Waiting for the network…`);
       const receipt = await client!.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') throw new Error('The transaction did not go through.');

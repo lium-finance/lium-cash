@@ -5,7 +5,7 @@ import { parseAbi } from 'viem';
 import { useAccount, useConfig, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, network } from '../config';
 import { short } from '../lib/format';
-import { DATA_SUFFIX, switchToAppChain } from '../lib/tx';
+import { TX_SUFFIX, switchToAppChain } from '../lib/tx';
 import { Sheet } from './Sheet';
 
 const faucetAbi = parseAbi(['function faucet()']);
@@ -47,7 +47,7 @@ function TestUsdcButton() {
           try {
             if (!(await serverFaucet())) {
               await switchToAppChain(config);
-              await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', chainId: network.chain.id, dataSuffix: DATA_SUFFIX });
+              await writeContractAsync({ address: network.usdc, abi: faucetAbi, functionName: 'faucet', chainId: network.chain.id, dataSuffix: TX_SUFFIX });
               setNote('Sent: 10,000 test USDC.');
             }
             await queryClient.invalidateQueries();
