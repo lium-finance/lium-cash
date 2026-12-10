@@ -8,8 +8,8 @@
 #   [SITE_FALLBACK_URL=https://<another address of the same site>] \
 #   web/scripts/reminders-setup.sh <keys file>
 #
-# SITE_URL is the address buyers use. If it does not answer yet (a new domain whose DNS record is still
-# pending), the script uses SITE_FALLBACK_URL for now; run it again once SITE_URL answers.
+# SITE_URL is the address buyers use. If it is not serving the site yet (a new domain whose DNS record is
+# still pending, or still parked), the script uses SITE_FALLBACK_URL for now; run it again once SITE_URL is.
 #
 # The keys file holds three lines:
 #   RESEND_API_KEY=...          a Resend key with sending access
@@ -36,11 +36,15 @@ for tool in vercel railway curl jq openssl; do
   command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
 
-# Telegram refuses a webhook on an address that does not resolve, and reminder links to it would be dead.
-if ! curl -sS -o /dev/null --max-time 15 "$SITE_URL/" 2>/dev/null; then
-  [ -n "${SITE_FALLBACK_URL:-}" ] || { echo "$SITE_URL does not answer. Fix it or set SITE_FALLBACK_URL." >&2; exit 1; }
-  echo "$SITE_URL does not answer yet: using ${SITE_FALLBACK_URL%/} for now. Run this again once it does."
-  SITE_URL="${SITE_FALLBACK_URL%/}"
+# The address must be this site, not just any page: its webhook refuses a plain GET in its own words. A parked
+# domain or a missing deployment answers something else, and sign-ups and reminder links would go nowhere.
+is_site() { [ "$(curl -sS --max-time 15 "$1/api/telegram" 2>/dev/null | jq -r '.error? // empty' 2>/dev/null)" = "method_not_allowed" ]; }
+if ! is_site "$SITE_URL"; then
+  fallback="${SITE_FALLBACK_URL:-}"; fallback="${fallback%/}"
+  [ -n "$fallback" ] || { echo "$SITE_URL is not serving the site. Fix it or set SITE_FALLBACK_URL." >&2; exit 1; }
+  is_site "$fallback" || { echo "Neither $SITE_URL nor $fallback is serving the site. Nothing was changed." >&2; exit 1; }
+  echo "$SITE_URL is not serving the site yet: using $fallback for now. Run this again once it is."
+  SITE_URL="$fallback"
 fi
 
 # Reads NAME=value from a file without running it; quotes around the value are optional.
