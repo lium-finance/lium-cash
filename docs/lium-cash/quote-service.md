@@ -122,6 +122,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `PLANBOOK_ADDRESS` | `0x…` | After the T8 deploy |
 | `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
 | `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
+| `BASKET_BOOK_ADDRESS` | `0x…` | Optional. BasketBook, for `POST /api/basket-quote` (pooled basket plans). Unset: that endpoint refuses and nothing else changes. Its `quoteSigner()` must be the same key as `QUOTE_SIGNER_KEY`. The app shows baskets only when `VITE_BASKET_BOOK` is also set at build time |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
 | `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on for mainnet, where invites are forced on. Both can be off on Base Sepolia |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
