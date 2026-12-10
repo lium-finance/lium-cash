@@ -65,7 +65,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
       <ol className="check-list" aria-busy={checking}>
         <Step done={inviteDone} title={a?.invite === 'off' ? 'Invite: not needed' + (network.testnet ? ' on the test network' : '') : 'Invite code'}>
           {a?.invite === 'ok' && <p className="row-sub" style={{ margin: 0 }}>Accepted for this wallet.</p>}
-          {a?.invite === 'pending' && <p className="row-sub" style={{ margin: 0 }}>Checked once your Coinbase check passes.</p>}
+          {a?.invite === 'pending' && !coinbaseDone && <p className="row-sub" style={{ margin: 0 }}>Checked once your Coinbase check passes.</p>}
           {a?.invite === 'unavailable' && <p className="row-sub" style={{ margin: 0 }}>We couldn't check invites right now. Try again in a few minutes.</p>}
           {(a?.invite === 'required' || a?.invite === 'unknown' || a?.invite === 'taken') && (
             <form className="invite-form" onSubmit={(e) => { e.preventDefault(); recheck(code); }}>

@@ -53,7 +53,11 @@ describe('access checklist (DT2)', () => {
     const off = cfg({ requireVerifications: false });
     expect(await checkAccess(W, undefined, 'SG', { config: off, verifier: null, invites: invites('invite_required') })).toEqual({ country: 'ok', coinbase: 'off', invite: 'required', ready: false });
     expect(await checkAccess(W, 'LIUM-1234', 'SG', { config: off, verifier: null, invites: invites('admitted') })).toEqual({ country: 'ok', coinbase: 'off', invite: 'ok', ready: true });
-    expect(await checkAccess(W, 'LIUM-1234', 'US', { config: off, verifier: null, invites: invites('admitted') })).toMatchObject({ country: 'blocked', ready: false });
+    for (const [ip, country] of [['US', 'blocked'], [undefined, 'unknown']] as const) {
+      const unused = invites('admitted');
+      expect(await checkAccess(W, 'LIUM-1234', ip, { config: off, verifier: null, invites: unused })).toEqual({ country, coinbase: 'off', invite: 'pending', ready: false });
+      expect(unused.admit).not.toHaveBeenCalled(); // a wallet that cannot start a plan from here does not spend its code
+    }
   });
 
   it('parses only { wallet, invite? }', () => {
