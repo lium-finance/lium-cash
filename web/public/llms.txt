@@ -1,0 +1,37 @@
+# LIUM Own
+
+LIUM Own is buy now, pay later for stock tokens on Base. A person buys a stock with a plan: part is paid at the
+start and the rest in scheduled payments. Payments are never taken automatically.
+
+An AI agent can read a wallet's plans here, remind the person, and prepare a payment for the person to approve.
+Everything below is public chain data. There is no sign-in and no key.
+
+## Read a wallet's plans
+
+GET /api/agent/plans?wallet=<wallet address>
+
+JSON. Each open plan has `nextPayment` (amount, due date, last day to pay) and `paymentsToCome`. Dates are UTC.
+
+## Calendar
+
+GET /api/agent/calendar?wallet=<wallet address>
+
+An iCalendar feed with one event per payment still to come.
+
+## Connector (Model Context Protocol)
+
+POST /api/mcp
+
+Streamable HTTP, no sign-in. Tools: `list_plans` (wallet), `get_plan` (plan_id), `prepare_payment` (plan_id, payer).
+
+## Paying
+
+- `nextPayment.pay` and `prepare_payment` give unsigned transactions: a USDC approval, then the payment.
+- The paying wallet signs and sends them. LIUM Own never signs, sends or holds anything.
+- Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send it twice.
+- Get the person's approval before sending anything. Read the plan again afterwards.
+- A payment still unpaid after `lastDayToPay` means the plan can be ended and the stock split at that day's price.
+
+## For people
+
+The plan page is at /plans/<plan number>. Help is at https://docs.lium.cash

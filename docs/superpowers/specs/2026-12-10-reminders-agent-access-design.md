@@ -44,7 +44,11 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 - The links expose only what is already public on Base. No email address, Telegram id or invite data is served.
 - An unknown plan number is "not found": `getPlan` returns an empty record instead of reverting.
 - A plan that is not open returns no transactions.
-- The plain link and the calendar are cached for a minute at the edge; the connector is not cached.
+- The plain link and the connector are never cached: an agent reads the plan again right after paying, and a
+  stale answer could make it pay twice. The calendar may be kept at the edge for 5 minutes.
+- **Name.** The owner set the product's final name to LIUM Own on 10 Dec 2026, with lium.cash's look. Everything
+  new here is named through one constant, `BRAND` in `web/api/_lib/plans.ts`. Calendar event ids carry the
+  contract address, not the name. The rest of the app, the emails and the docs are renamed separately.
 
 ## Not in this change
 
@@ -57,6 +61,8 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 - Calendar apps decide whether a subscribed feed may show alerts and how often it refreshes. The feed carries
   alerts 3 days and 1 day before each due date, but the app copy promises only the due dates.
 - The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps.
+- On Base Sepolia, `web/scripts/agent-smoke.ts` opened a test plan and paid one payment with exactly the
+  transactions `prepare_payment` returned (plan 10, 10 Dec 2026).
 - A real email, a real Telegram message and a real agent payment on mainnet are untested until the owner's keys
   exist and the owner tests a plan.
 
