@@ -175,3 +175,115 @@ def test_validate_rejects_duplicates_and_bad_terms():
         validate({**good, "stocks": [{**good["stocks"][0], "terms": [{"periods": 3, "downBps": 9500, "ratePpb": 1, "feeBps": 0}]}]})
     with pytest.raises(jsonschema.ValidationError):
         validate({**good, "extra": 1})
+
+
+# ---------------------------------------------------------------------------------------------- baskets
+
+from lium_keeper.pricing.baskets import BASKETS_PATH, BasketModel, build_baskets, load_baskets  # noqa: E402
+from lium_keeper.pricing.baskets import quote as basket_quote  # noqa: E402
+import numpy as np  # noqa: E402
+
+BIG_TECH = ["AAPL", "MSFT", "AMZN", "GOOGL", "META"]
+
+
+def research_vols(t: str) -> Vols:
+    v = RESEARCH["vols"][t]
+    return Vols(spot=100.0, iv_1m=v["iv_1m"], iv_3m=v["iv_3m"], iv_6m=v["iv_6m"], as_of=dt.date(2026, 11, 25))
+
+
+@pytest.fixture(scope="module")
+def basket_model():
+    _, corr = load_baskets(8453)
+    return BasketModel(corr["tickers"], corr["matrix"])
+
+
+def sig_for(names):
+    return np.array([sigmas(*(RESEARCH["vols"][t][k] for k in ("iv_1m", "iv_3m", "iv_6m"))) for t in names])
+
+
+def test_basket_file_matches_the_deploy_script():
+    """Ids 1 to 4 in the order DeployBasketBookMainnet adds them, every ticker with a correlation row."""
+    listed, corr = load_baskets(8453)
+    assert [(b["id"], b["name"], len(b["stocks"])) for b in listed] == [
+        (1, "Big Tech 5", 5), (2, "Mag 7", 7), (3, "AI Stack 6", 6), (4, "Streaming and Shopping", 4)]
+    script = (REPO / "script" / "DeployBasketBookMainnet.s.sol").read_text() + (REPO / "script" / "Listings.sol").read_text()
+    for b in listed:
+        for s in b["stocks"]:
+            assert s["address"] in script, s["symbol"]
+            assert s["symbol"][:-1] in corr["tickers"]
+    np.linalg.cholesky(np.array(corr["matrix"]))
+    assert load_baskets(84532)[0] == []
+
+
+def test_one_stock_basket_is_the_stock_model(basket_model, contract):
+    """Different random draws, same model: break-even within 0.4 points of model.py's."""
+    v = RESEARCH["vols"]["AAPL"]
+    sig = sigmas(v["iv_1m"], v["iv_3m"], v["iv_6m"])
+    for n, d in ((3, 0.25), (6, 0.25), (6, 0.40)):
+        single = contract.fair(sig, n, d, 0.05)
+        pooled = basket_model.fair(sig_for(["AAPL"]), basket_model.shocks(["AAPL"]), n, d)
+        assert pooled == pytest.approx(single, abs=0.004)
+
+
+def test_pooling_lowers_the_break_even_and_matches_the_research(basket_model):
+    """Big Tech 5, Pay in 6 at 25% down: 5.2% in the 11 Dec research run (monthly convention), well under any of
+    its stocks alone (6.1% to 8.0%). More down payment never raises it."""
+    x = basket_model.shocks(BIG_TECH)
+    sig = sig_for(BIG_TECH)
+    fair = basket_model.fair(sig, x, 6, 0.25)
+    assert fair == pytest.approx(0.052, abs=0.004)
+    lowest_single = min(basket_model.fair(sig_for([t]), basket_model.shocks([t]), 6, 0.25) for t in BIG_TECH)
+    assert fair < lowest_single
+    fairs = [basket_model.fair(sig, x, 6, d) for d in (0.25, 0.30, 0.40, 0.50)]
+    assert fairs == sorted(fairs, reverse=True)
+    assert fairs[-1] == pytest.approx(0.043, abs=0.002)  # at 50% down only the funding cost is left
+
+
+def test_perfect_correlation_gives_no_pooling_benefit():
+    m = BasketModel(["A", "B"], [[1.0, 0.999999], [0.999999, 1.0]], paths=20_000)
+    v = RESEARCH["vols"]["TSLA"]
+    one = np.array([sigmas(v["iv_1m"], v["iv_3m"], v["iv_6m"])])
+    two = np.repeat(one, 2, axis=0)
+    assert m.fair(two, m.shocks(["A", "B"]), 6, 0.25) == pytest.approx(m.fair(one, m.shocks(["A"]), 6, 0.25), abs=0.002)
+
+
+def test_basket_quote_rule():
+    assert basket_quote(0.052) == pytest.approx(0.067)
+    assert basket_quote(0.0521) == pytest.approx(0.068)  # rounded up to 0.1%
+    assert basket_quote(None) is None
+
+
+def test_builds_basket_entries_and_leaves_out_unpriced(basket_model):
+    listed, _ = load_baskets(8453)
+    known = {t: research_vols(t) for t in ("AAPL", "MSFT")}
+    fetched = []
+
+    def vols_for(t):
+        fetched.append(t)
+        if t in RESEARCH["vols"]:
+            return research_vols(t)
+        raise FetchError(f"{t}: no chain")
+
+    entries, results = build_baskets(listed, basket_model, vols_for, known, lambda s: s[:-1])
+    # AMD, ORCL, PLTR and NFLX have no option data here: their two baskets are left out, never priced on a guess.
+    assert [e["name"] for e in entries] == ["Big Tech 5", "Mag 7"]
+    assert [r.error is None for r in results] == [True, True, False, False]
+    assert "AMD" in results[2].error and "NFLX" in results[3].error
+    assert "AAPL" not in fetched and fetched.count("AMD") == 1  # known vols reused; a failure is not retried
+    for e in entries:
+        pairs = [(t["periods"], t["downBps"]) for t in e["terms"]]
+        assert pairs == [(n, d) for n in (3, 6) for d in (2500, 3000, 4000, 5000)]
+        for n in (3, 6):
+            rates = [t["ratePpb"] for t in e["terms"] if t["periods"] == n]
+            assert rates == sorted(rates, reverse=True)  # more down, lower rate
+            assert rates[-1] >= 4_000_000  # BasketBook's rate floor
+        assert all(t["ratePpb"] <= rate_ppb(0.12) for t in e["terms"])
+    menu = {"version": 1, "chainId": 8453, "generatedAt": "2026-12-11T15:00:00Z",
+            "stocks": [{"symbol": "AAPLc", "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+                        "terms": [{"periods": 3, "downBps": 2500, "ratePpb": 9863014, "feeBps": 0}]}],
+            "baskets": entries}
+    validate(menu)
+    menu["baskets"].append(dict(entries[0]))
+    with pytest.raises(jsonschema.ValidationError):
+        validate(menu)
+    print({e["name"]: [(t["periods"], t["downBps"], round(t["ratePpb"] / 1e9 * 365 / 30 * 100, 1)) for t in e["terms"]] for e in entries})

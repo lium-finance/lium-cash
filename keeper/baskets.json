@@ -1,0 +1,147 @@
+{
+  "note": "Baskets the pricing job prices, per chain id. `id` is the basket's id in BasketBook, and the stocks are in the order of its legs (script/DeployBasketBookMainnet.s.sol); weights are equal. `correlation` is the correlation of daily log returns the model uses (own/research/2026-12-11-baskets/corr.py): the full common history of the eleven tickers, which is higher on average than the last two years.",
+  "correlation": {
+    "asOf": "2026-11-12",
+    "window": "1538 trading days",
+    "tickers": [
+      "AAPL",
+      "MSFT",
+      "AMZN",
+      "GOOGL",
+      "META",
+      "NVDA",
+      "TSLA",
+      "AMD",
+      "ORCL",
+      "PLTR",
+      "NFLX"
+    ],
+    "matrix": [
+      [1.0, 0.547, 0.5053, 0.503, 0.4454, 0.469, 0.4484, 0.4142, 0.2294, 0.337, 0.3716],
+      [0.547, 1.0, 0.6196, 0.5561, 0.5117, 0.5606, 0.3798, 0.4542, 0.4313, 0.3912, 0.3985],
+      [0.5053, 0.6196, 1.0, 0.6147, 0.5768, 0.523, 0.4277, 0.4597, 0.3031, 0.4028, 0.4413],
+      [0.503, 0.5561, 0.6147, 1.0, 0.5205, 0.4836, 0.3917, 0.4486, 0.3008, 0.3237, 0.3417],
+      [0.4454, 0.5117, 0.5768, 0.5205, 1.0, 0.4734, 0.3401, 0.4172, 0.2555, 0.3433, 0.4106],
+      [0.469, 0.5606, 0.523, 0.4836, 0.4734, 1.0, 0.4645, 0.6526, 0.4011, 0.4367, 0.3805],
+      [0.4484, 0.3798, 0.4277, 0.3917, 0.3401, 0.4645, 1.0, 0.448, 0.2673, 0.4513, 0.3003],
+      [0.4142, 0.4542, 0.4597, 0.4486, 0.4172, 0.6526, 0.448, 1.0, 0.3521, 0.3881, 0.2955],
+      [0.2294, 0.4313, 0.3031, 0.3008, 0.2555, 0.4011, 0.2673, 0.3521, 1.0, 0.2773, 0.1854],
+      [0.337, 0.3912, 0.4028, 0.3237, 0.3433, 0.4367, 0.4513, 0.3881, 0.2773, 1.0, 0.3193],
+      [0.3716, 0.3985, 0.4413, 0.3417, 0.4106, 0.3805, 0.3003, 0.2955, 0.1854, 0.3193, 1.0]
+    ]
+  },
+  "8453": [
+    {
+      "id": 1,
+      "name": "Big Tech 5",
+      "stocks": [
+        {
+          "symbol": "AAPLc",
+          "address": "0xb200000000000000000000C2e324d24d7eEcd1fb"
+        },
+        {
+          "symbol": "MSFTc",
+          "address": "0xB200000000000000000000Ab99cFa739E253872B"
+        },
+        {
+          "symbol": "AMZNc",
+          "address": "0xb200000000000000000000d9192b6B456483C2E8"
+        },
+        {
+          "symbol": "GOOGLc",
+          "address": "0xb2000000000000000000002D0BA3164cc74f58B7"
+        },
+        {
+          "symbol": "METAc",
+          "address": "0xb2000000000000000000008bC8786B856E61707C"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "name": "Mag 7",
+      "stocks": [
+        {
+          "symbol": "AAPLc",
+          "address": "0xb200000000000000000000C2e324d24d7eEcd1fb"
+        },
+        {
+          "symbol": "MSFTc",
+          "address": "0xB200000000000000000000Ab99cFa739E253872B"
+        },
+        {
+          "symbol": "AMZNc",
+          "address": "0xb200000000000000000000d9192b6B456483C2E8"
+        },
+        {
+          "symbol": "GOOGLc",
+          "address": "0xb2000000000000000000002D0BA3164cc74f58B7"
+        },
+        {
+          "symbol": "METAc",
+          "address": "0xb2000000000000000000008bC8786B856E61707C"
+        },
+        {
+          "symbol": "NVDAc",
+          "address": "0xb20000000000000000000078ee7ce2fE4908108C"
+        },
+        {
+          "symbol": "TSLAc",
+          "address": "0xb2000000000000000000001e800a7f5189430cD0"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "name": "AI Stack 6",
+      "stocks": [
+        {
+          "symbol": "NVDAc",
+          "address": "0xb20000000000000000000078ee7ce2fE4908108C"
+        },
+        {
+          "symbol": "AMDc",
+          "address": "0xB2000000000000000000000d8Ce462E99ee7A47B"
+        },
+        {
+          "symbol": "MSFTc",
+          "address": "0xB200000000000000000000Ab99cFa739E253872B"
+        },
+        {
+          "symbol": "GOOGLc",
+          "address": "0xb2000000000000000000002D0BA3164cc74f58B7"
+        },
+        {
+          "symbol": "ORCLc",
+          "address": "0xb200000000000000000000347AFbA223D7B6b63C"
+        },
+        {
+          "symbol": "PLTRc",
+          "address": "0xb2000000000000000000007d16372840dF4dAbbe"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "name": "Streaming and Shopping",
+      "stocks": [
+        {
+          "symbol": "NFLXc",
+          "address": "0xb20000000000000000000058B8c947e44011dFE6"
+        },
+        {
+          "symbol": "AMZNc",
+          "address": "0xb200000000000000000000d9192b6B456483C2E8"
+        },
+        {
+          "symbol": "METAc",
+          "address": "0xb2000000000000000000008bC8786B856E61707C"
+        },
+        {
+          "symbol": "AAPLc",
+          "address": "0xb200000000000000000000C2e324d24d7eEcd1fb"
+        }
+      ]
+    }
+  ]
+}
