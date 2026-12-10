@@ -3,6 +3,7 @@ import { PriceUnavailable, type BookReader, type BookSnapshot } from './chain.js
 import type { Config } from './config.js';
 import type { InviteStore } from './invites.js';
 import { findTerm, menuAge, type Menu, type MenuTerm } from './menu.js';
+import { BRAND } from './plans.js';
 import { paymentSchedule, RATE_SCALE } from './schedule.js';
 import type { Verifier } from './verifications.js';
 
@@ -53,18 +54,18 @@ export interface Granted {
   body: Record<string, unknown>;
 }
 
-/** Buyer-facing text for every refusal (lium.cash copy rules: plain dollars and dates, no instrument words). */
+/** Buyer-facing text for every refusal (LIUM Own copy rules: plain dollars and dates, no instrument words). */
 const MESSAGES: Record<string, [number, string]> = {
   bad_request: [400, 'Something in the request is missing or malformed.'],
   amount_out_of_range: [400, 'Choose an amount within the limits shown.'],
-  country_blocked: [451, 'lium.cash is not available in your country.'],
+  country_blocked: [451, `${BRAND} is not available in your country.`],
   country_unknown: [451, 'We could not confirm where you are connecting from.'],
   not_offered: [404, 'That stock or plan length is not offered right now.'],
   prices_unavailable: [503, 'Prices are updating. Try again in a few minutes.'],
   not_verified: [403, 'Your wallet needs a Coinbase Verified Account to start a plan.'],
   country_not_verified: [403, 'Your wallet needs a Coinbase Verified Country to start a plan.'],
   verification_unavailable: [503, 'We could not check your Coinbase Verification. Try again in a few minutes.'],
-  invite_required: [403, 'lium.cash is invite-only for now. Enter your invite code.'],
+  invite_required: [403, `${BRAND} is invite-only for now. Enter your invite code.`],
   invite_unknown: [403, 'That invite code is not valid.'],
   invite_taken: [403, 'That invite code is already used by another wallet.'],
   invite_unavailable: [503, 'We could not check your invite. Try again in a few minutes.'],

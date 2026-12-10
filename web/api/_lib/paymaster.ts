@@ -2,7 +2,7 @@ import { decodeFunctionData, getAddress, isAddress, isHex, parseAbi, slice, toFu
 
 /**
  * Gas sponsorship (ERC-7677) for smart wallets, through a proxy so the CDP paymaster URL (which carries its key)
- * never reaches the browser. The proxy sponsors a user operation only when every call in it is lium.cash's own:
+ * never reaches the browser. The proxy sponsors a user operation only when every call in it is LIUM Own's:
  * a PlanBook action, or USDC.approve with PlanBook as the spender. Anything else is refused before CDP sees it.
  * CDP's own allowlist and per-user limits (set in the CDP dashboard) still apply on top.
  */
@@ -30,7 +30,7 @@ const approveAbi = parseAbi(['function approve(address spender, uint256 amount)'
 
 export interface Allowed { planBook: Address; usdc: Address }
 
-/** Null when every call in the user operation is one lium.cash sponsors; otherwise the reason it is refused. */
+/** Null when every call in the user operation is one LIUM Own sponsors; otherwise the reason it is refused. */
 export function checkCallData(callData: unknown, allowed: Allowed): string | null {
   if (!isHex(callData) || callData.length < 10) return 'callData is missing';
   let calls: readonly { target: Address; value: bigint; data: Hex }[];

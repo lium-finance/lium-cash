@@ -9,7 +9,7 @@ const rpcError = (id: unknown, code: number, message: string, status = 200) =>
 /**
  * GET /api/paymaster: {"enabled": true|false}. The app only asks wallets for sponsored gas when this says true.
  * POST /api/paymaster: the ERC-7677 paymaster service URL given to the wallet. Forwards pm_getPaymasterStubData and
- * pm_getPaymasterData to CDP_PAYMASTER_URL after checking the chain and that every call is lium.cash's own.
+ * pm_getPaymasterData to CDP_PAYMASTER_URL after checking the chain and that every call is LIUM Own's.
  */
 export default {
   async fetch(request: Request): Promise<Response> {
