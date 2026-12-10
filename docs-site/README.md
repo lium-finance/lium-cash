@@ -1,10 +1,10 @@
 # docs-site: retired on 10 Dec 2026
 
-The buyer docs moved to the `lium-finance/lium-docs` repo, folder `docs/stock-plans/`. That folder is the only source now.
+The buyer docs moved to the `lium-finance/lium-docs` repo, folder `docs/own/`. That folder is the only source now.
 
-- **Public address:** https://docs.lium.finance/stock-plans (GitBook, synced from `lium-docs` `main`). The app's `DOCS_URL` in `web/src/config.ts` points there.
+- **Public address:** https://docs.lium.finance/own (GitBook, synced from `lium-docs` `main`). The app's `DOCS_URL` in `web/src/config.ts` points there.
 - **To change a page:** open a pull request on `lium-docs`. Merging to `main` publishes.
-- **Page addresses:** the file path is the address. `docs/stock-plans/using/paying.md` is `https://docs.lium.finance/stock-plans/using/paying`.
+- **Page addresses:** the file path is the address. `docs/own/using/paying.md` is `https://docs.lium.finance/own/using/paying`.
 - **Checks:** `npm run check` in `lium-docs`. It holds the buyer pages to the copy rule (none of the words note, loan, lend, leverage, option, autocall, certificate, strike or collateral, and never "down": write "35% now"), and every address must be in that repo's `facts.json`.
 
 ## What is left in this folder
