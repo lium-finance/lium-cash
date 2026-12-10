@@ -5,7 +5,7 @@ import { network } from '../config';
 import { passkeyBridge } from '../lib/passkey';
 
 /**
- * Passkey sign-in (spike). Privy holds the buyer's key in its secure enclave and unlocks it with their passkey; that
+ * Privy holds the buyer's key in its secure enclave and unlocks it with their passkey; that
  * key owns the buyer's lium.cash smart account (lib/smartAccount.ts). Rendered beside the app, not around it: only
  * Bridge needs Privy's hooks, and the rest of the app talks to it through the wagmi connector.
  */

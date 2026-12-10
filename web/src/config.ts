@@ -39,8 +39,6 @@ const NETWORKS: Record<NetworkName, Network> = {
 export const network: Network = NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'];
 export const DOCS_URL = 'https://docs.lium.finance/own';
 /**
- * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
- * for the privy-spike branch only; before merging, move it to VITE_PRIVY_APP_ID per Vercel environment.
  * Test network only: on Base a plan needs Coinbase verifications on the buyer's own wallet, and the account this
  * sign-in creates cannot hold them.
  */
