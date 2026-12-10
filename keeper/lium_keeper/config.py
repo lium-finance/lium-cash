@@ -168,5 +168,6 @@ def load(env=None, need_chain: bool = True) -> Config:
         upstash_token=(env.get("UPSTASH_REDIS_REST_TOKEN") or env.get("KV_REST_API_TOKEN") or "").strip() or None,
         resend_key=(env.get("RESEND_API_KEY") or "").strip() or None,
         reminder_from=(env.get("REMINDER_FROM_EMAIL") or "").strip() or None,
-        app_url=((env.get("APP_URL") or "").strip() or "https://lium.cash").rstrip("/"),
+        # The site buyers use on this network, so a reminder never links a test plan to the mainnet site.
+        app_url=((env.get("APP_URL") or "").strip() or ("https://own.lium.finance" if chain_id == 8453 else "https://lium-strike.vercel.app")).rstrip("/"),
     )

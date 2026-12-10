@@ -53,14 +53,19 @@ export interface PlansDeps {
   reader: PlansReader;
 }
 
+/** A raw transaction in the plain shape wallets and wallet services take: exactly these four fields. */
 export interface UnsignedTx {
-  step: 'approve' | 'pay';
   to: Address;
   data: Hex;
-  /** Wei, always "0": payments are in USDC. */
+  /** Wei as a decimal string, always "0": payments are in USDC. */
   value: '0';
   chainId: number;
-  description: string;
+}
+
+/** The transactions that pay one payment, in the order to send them, with one line of plain words for each. */
+export interface PaymentSteps {
+  steps: string[];
+  transactions: UnsignedTx[];
 }
 
 export interface Payment {
@@ -83,7 +88,7 @@ export interface AgentPlan {
   paymentsTotal: number;
   url: string;
   /** Open plans only: the next payment and the unsigned transactions that pay it. */
-  nextPayment?: Payment & { pay: UnsignedTx[] };
+  nextPayment?: Payment & { pay: PaymentSteps };
   /** Open plans only: every payment still to come, on schedule, the next one first. */
   paymentsToCome?: Payment[];
 }
@@ -110,28 +115,28 @@ export function utc(sec: bigint | number): string {
  * The transactions that pay one payment: a USDC approval for exactly that amount, then PlanBook.pay. Pass the
  * paying wallet's allowance to leave the approval out when it already covers the amount.
  */
-export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'planBook'>, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): UnsignedTx[] {
+export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'planBook'>, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): PaymentSteps {
   const usd = `$${cents(amount, usdc.decimals)} USDC`;
   const approve: UnsignedTx = {
-    step: 'approve',
     to: usdc.address,
     data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [deps.planBook, amount] }),
     value: '0',
     chainId: deps.chainId,
-    description:
-      allowance === undefined
-        ? `Let PlanBook take ${usd} from the paying wallet. Skip this when the wallet's USDC allowance for PlanBook already covers it.`
-        : `Let PlanBook take ${usd} from the paying wallet.`,
   };
   const pay: UnsignedTx = {
-    step: 'pay',
     to: deps.planBook,
     data: encodeFunctionData({ abi: planBookAbi, functionName: 'pay', args: [planId] }),
     value: '0',
     chainId: deps.chainId,
-    description: `Pay the next payment of plan ${planId}: ${usd}. Each send pays exactly one payment.`,
   };
-  return allowance !== undefined && allowance >= amount ? [pay] : [approve, pay];
+  const approveStep =
+    allowance === undefined
+      ? `Approve: let PlanBook take ${usd} from the paying wallet. Skip this when the wallet's USDC allowance for PlanBook already covers it.`
+      : `Approve: let PlanBook take ${usd} from the paying wallet.`;
+  const payStep = `Pay: the next payment of plan ${planId}, ${usd}. Each send pays exactly one payment.`;
+  return allowance !== undefined && allowance >= amount
+    ? { steps: [payStep], transactions: [pay] }
+    : { steps: [approveStep, payStep], transactions: [approve, pay] };
 }
 
 /** The payments an open plan still has to make, mirroring PlanBook._pay through paymentSchedule. */
@@ -183,7 +188,7 @@ export async function walletPlans(wallet: Address, deps: PlansDeps, origin: stri
     asOf: new Date(now * 1000).toISOString(),
     plans: plans.map((p) => agentPlan(p, usdc, deps, origin)),
     notes: [
-      'Payments are never taken automatically. Each open plan lists the unsigned transactions that pay its next payment; the paying wallet signs and sends them. ' + BRAND + ' never signs or sends anything.',
+      'Payments are never taken automatically. Each open plan lists, under nextPayment.pay, the unsigned transactions that pay its next payment (to, data, value, chainId) in the order to send them; the paying wallet signs and sends them. ' + BRAND + ' never signs or sends anything.',
       "Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send the pay transaction twice.",
       "Get the person's approval before sending anything, and read the plan again afterwards.",
       'A payment still unpaid after lastDayToPay means the plan can be ended and the stock split at that day\'s price.',
@@ -200,18 +205,20 @@ export async function preparePayment(planId: bigint, payer: Address, deps: Plans
   const where = network(deps.chainId);
   if (!plan.nextPayment) {
     const why = plan.status === 'paid_off' ? 'is paid off' : 'has ended';
-    return { summary: `Plan ${plan.id} ${why}. There is nothing to pay.`, plan, transactions: [] as UnsignedTx[] };
+    return { summary: `Plan ${plan.id} ${why}. There is nothing to pay.`, plan, steps: [] as string[], transactions: [] as UnsignedTx[] };
   }
   const amount = BigInt(plan.nextPayment.amountUnits);
   const { allowance, balance } = await deps.reader.payer(usdc.address, payer);
   const next = plan.nextPayment;
+  const pay = paymentTxs(deps, usdc, planId, amount, allowance);
   return {
     summary:
       `Payment ${next.number} of ${plan.paymentsTotal} for the ${plan.stock.symbol} plan ${plan.id} (owner ${plan.owner}): ` +
       `$${next.amount} USDC, due ${utc(raw.nextDue)}, on ${where}.`,
     plan,
     payer: { address: payer, usdcBalance: cents(balance, usdc.decimals), hasEnough: balance >= amount, allowanceCoversIt: allowance >= amount },
-    transactions: paymentTxs(deps, usdc, planId, amount, allowance),
+    steps: pay.steps,
+    transactions: pay.transactions,
     rules: [
       "Get the person's approval first: show them the amount, the plan, its owner and the paying wallet.",
       `Send the transactions in order from ${payer} on ${where} (chain id ${deps.chainId}). ${BRAND} never signs or sends anything.`,

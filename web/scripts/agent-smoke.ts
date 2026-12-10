@@ -33,7 +33,7 @@ process.env.QUOTE_CHAIN_ID = '84532';
 process.env.QUOTE_RPC_URL = RPC;
 process.env.PLANBOOK_ADDRESS = PLANBOOK;
 
-interface Tx { step: string; to: Address; data: Hex; value: string; chainId: number }
+interface Tx { to: Address; data: Hex; value: string; chainId: number }
 
 async function tool(name: string, args: Record<string, string>) {
   const res = await mcpHandler.fetch(new Request(`${ORIGIN}/api/mcp`, {
@@ -72,19 +72,20 @@ async function main() {
   console.log('calendar events', (ics.match(/BEGIN:VEVENT/g) ?? []).length);
 
   const prepared = await tool('prepare_payment', { plan_id: before.id, payer: buyer.address });
-  console.log('prepared', prepared.summary, '| steps:', prepared.transactions.map((t: Tx) => t.step).join(', '), '| payer:', JSON.stringify(prepared.payer));
+  console.log('prepared', prepared.summary, '| steps:', prepared.steps.join(' / '), '| payer:', JSON.stringify(prepared.payer));
   const hashes: string[] = [];
-  for (const t of prepared.transactions as Tx[]) {
+  for (const [i, t] of (prepared.transactions as Tx[]).entries()) {
+    const step = String(prepared.steps[i]).split(':')[0];
     if (t.chainId !== baseSepolia.id) throw new Error(`wrong network in the prepared transaction: ${t.chainId}`);
     const hash = await w.sendTransaction({ to: t.to, data: t.data, value: BigInt(t.value) });
     const receipt = await pub.waitForTransactionReceipt({ hash });
-    if (receipt.status !== 'success') throw new Error(`${t.step} failed: ${hash}`);
-    hashes.push(`${t.step} ${hash}`);
+    if (receipt.status !== 'success') throw new Error(`${step} failed: ${hash}`);
+    hashes.push(`${step} ${hash}`);
   }
 
   const after = await tool('get_plan', { plan_id: before.id });
   const again = await tool('prepare_payment', { plan_id: before.id, payer: buyer.address });
-  console.log(JSON.stringify({ sent: hashes, paymentsMadeBefore: before.paymentsMade, paymentsMadeAfter: after.paymentsMade, nextNumberAfter: after.nextPayment?.number, nextStepsAfter: again.transactions.map((t: Tx) => t.step) }));
+  console.log(JSON.stringify({ sent: hashes, paymentsMadeBefore: before.paymentsMade, paymentsMadeAfter: after.paymentsMade, nextNumberAfter: after.nextPayment?.number, nextStepsAfter: again.steps.length }));
   if (after.paymentsMade !== before.paymentsMade + 1) throw new Error('the plan did not move on by one payment');
   console.log('OK: the agent paid exactly one payment with the transactions it was given');
 }

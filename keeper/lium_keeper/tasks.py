@@ -49,7 +49,7 @@ class Keeper:
     resend_key: str | None = None
     reminder_from: str | None = None
     telegram_token: str | None = None
-    app_url: str = "https://lium.cash"
+    app_url: str = "https://own.lium.finance"
     min_sweep_usdc: float = 10.0
     min_keeper_eth: float = 0.002
     done: set[int] = field(default_factory=set)  # plans closed and fully swept: never read again
@@ -160,7 +160,7 @@ class Keeper:
             sent = []
             if sub.get("telegram") and self.telegram_token and telegram(self.telegram_token, str(sub["telegram"]), text):
                 sent.append("telegram")
-            if sub.get("email") and self.resend_key and self.reminder_from and email(self.resend_key, self.reminder_from, sub["email"], "Your lium.cash payment is coming up", text):
+            if sub.get("email") and self.resend_key and self.reminder_from and email(self.resend_key, self.reminder_from, sub["email"], "Your LIUM Own payment is coming up", text):
                 sent.append("email")
             if sent:
                 self.store.mark(key, 10 * DAY)
@@ -181,7 +181,7 @@ class Keeper:
 
     def report(self, plans: list[Plan], now: int, menu_note: str = "") -> str:
         book = self.book
-        lines = [f"lium.cash daily report, {dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
+        lines = [f"LIUM Own daily report,{dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
         dec = book.usdc_decimals
         by_stock: dict[str, list[Plan]] = {}
         for p in plans:

@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import type { Address } from 'viem';
 import { useSignMessage } from 'wagmi';
-import { DOCS_URL, network } from '../config';
+import { network } from '../config';
 import { EMAIL_RE } from '../../api/_lib/reminderMessage';
 import { changeReminders, postReminders, useReminderStatus, type ReminderStatus } from '../lib/reminders';
 import { isRejection } from '../lib/tx';
@@ -167,8 +167,7 @@ function RemindersSheet({ wallet, status, onClose }: { wallet: Address; status: 
         <h3 id="remind-agent-h" className="row-name" style={{ margin: 0 }}>AI agent</h3>
         <CopyLink id="remind-agent" labelledBy="remind-agent-h" link={`${base}/plans?wallet=${wallet}`} />
         <p className="field-help">
-          Give this link to your AI agent, such as Claude or ChatGPT. It can read your plans and due dates and get a payment ready for you to approve. The link cannot move money.{' '}
-          <a href={`${DOCS_URL}/using/ai-agent`} target="_blank" rel="noreferrer">How to set it up</a>
+          Give this link to your AI agent, such as Claude or ChatGPT. It can read your plans and due dates and get a payment ready for you to approve. The link cannot move money.
         </p>
       </section>
 

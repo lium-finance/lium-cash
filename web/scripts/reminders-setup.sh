@@ -5,7 +5,11 @@
 #   VERCEL_DIR=<folder linked to the site's Vercel project> \
 #   STORE_DIR=<folder linked to a Vercel project whose development settings hold the store> \
 #   RAILWAY_PROJECT_ID=<id> SITE_URL=https://<site> \
+#   [SITE_FALLBACK_URL=https://<another address of the same site>] \
 #   web/scripts/reminders-setup.sh <keys file>
+#
+# SITE_URL is the address buyers use. If it does not answer yet (a new domain whose DNS record is still
+# pending), the script uses SITE_FALLBACK_URL for now; run it again once SITE_URL answers.
 #
 # The keys file holds three lines:
 #   RESEND_API_KEY=...          a Resend key with sending access
@@ -31,6 +35,13 @@ SITE_URL="${SITE_URL%/}"
 for tool in vercel railway curl jq openssl; do
   command -v "$tool" >/dev/null || { echo "Missing tool: $tool" >&2; exit 1; }
 done
+
+# Telegram refuses a webhook on an address that does not resolve, and reminder links to it would be dead.
+if ! curl -sS -o /dev/null --max-time 15 "$SITE_URL/" 2>/dev/null; then
+  [ -n "${SITE_FALLBACK_URL:-}" ] || { echo "$SITE_URL does not answer. Fix it or set SITE_FALLBACK_URL." >&2; exit 1; }
+  echo "$SITE_URL does not answer yet: using ${SITE_FALLBACK_URL%/} for now. Run this again once it does."
+  SITE_URL="${SITE_FALLBACK_URL%/}"
+fi
 
 # Reads NAME=value from a file without running it; quotes around the value are optional.
 value_of() { { grep -E "^$2=" "$1" || true; } | head -1 | cut -d= -f2- | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//'; }
@@ -77,4 +88,4 @@ curl -sS --fail "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
   --form-string "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
   --form-string 'allowed_updates=["message"]' | jq -r '"  " + (.description // "no answer")'
 
-echo "Done. Bot: @${TELEGRAM_BOT_NAME}. Reminders start after the site and the keeper are next deployed."
+echo "Done for ${SITE_URL}. Bot: @${TELEGRAM_BOT_NAME}. Reminders start after the site and the keeper are next deployed."

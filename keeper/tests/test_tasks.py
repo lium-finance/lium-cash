@@ -298,3 +298,11 @@ def test_the_reminder_store_is_found_under_the_vercel_names():
     from lium_keeper import config as cfgmod
     c = cfgmod.load({"KEEPER_CHAIN_ID": "84532", "KV_REST_API_URL": "https://kv.example", "KV_REST_API_TOKEN": "t"}, need_chain=False)
     assert (c.upstash_url, c.upstash_token) == ("https://kv.example", "t")
+
+
+def test_reminder_links_go_to_the_site_for_the_keepers_own_network():
+    from lium_keeper import config as cfgmod
+    site = lambda env: cfgmod.load(env, need_chain=False).app_url
+    assert site({"KEEPER_CHAIN_ID": "8453"}) == "https://own.lium.finance"
+    assert site({"KEEPER_CHAIN_ID": "84532"}) == "https://lium-strike.vercel.app"
+    assert site({"KEEPER_CHAIN_ID": "8453", "APP_URL": " https://other.example/ "}) == "https://other.example"

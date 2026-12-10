@@ -88,23 +88,35 @@ describe('plans for an agent', () => {
 
 describe('payment transactions', () => {
   it('approve exactly the payment, then call PlanBook.pay, as the compiled contract defines it', () => {
-    const [approve, pay] = paymentTxs(deps([]), USDC, 12n, 112_070_000n);
-    expect(approve).toMatchObject({ step: 'approve', to: USDC.address, value: '0', chainId: 8453 });
+    const { steps, transactions } = paymentTxs(deps([]), USDC, 12n, 112_070_000n);
+    const [approve, pay] = transactions;
+    // The plain shape wallets and wallet services take: exactly these four fields.
+    expect(approve).toEqual({ to: USDC.address, data: approve.data, value: '0', chainId: 8453 });
+    expect(steps).toEqual([
+      "Approve: let PlanBook take $112.07 USDC from the paying wallet. Skip this when the wallet's USDC allowance for PlanBook already covers it.",
+      'Pay: the next payment of plan 12, $112.07 USDC. Each send pays exactly one payment.',
+    ]);
     expect(decodeFunctionData({ abi: erc20Abi, data: approve.data })).toEqual({ functionName: 'approve', args: [PLANBOOK, 112_070_000n] });
-    expect(pay).toMatchObject({ step: 'pay', to: PLANBOOK, value: '0', chainId: 8453 });
+    expect(pay).toEqual({ to: PLANBOOK, data: pay.data, value: '0', chainId: 8453 });
     expect(decodeFunctionData({ abi: compiled, data: pay.data })).toEqual({ functionName: 'pay', args: [12n] });
   });
 
   it('leave the approval out only when the allowance already covers the payment', () => {
-    expect(paymentTxs(deps([]), USDC, 12n, 100n, 100n).map((t) => t.step)).toEqual(['pay']);
-    expect(paymentTxs(deps([]), USDC, 12n, 100n, 99n).map((t) => t.step)).toEqual(['approve', 'pay']);
-    expect(paymentTxs(deps([]), USDC, 12n, 100n).map((t) => t.step)).toEqual(['approve', 'pay']);
+    const order = (allowance?: bigint) => {
+      const { steps, transactions } = paymentTxs(deps([]), USDC, 12n, 100n, allowance);
+      expect(steps).toHaveLength(transactions.length);
+      return transactions.map((t) => (t.to === PLANBOOK ? 'pay' : 'approve'));
+    };
+    expect(order(100n)).toEqual(['pay']);
+    expect(order(99n)).toEqual(['approve', 'pay']);
+    expect(order()).toEqual(['approve', 'pay']);
   });
 
   it('are prepared for a paying wallet with the amount, the owner, the network and the one-payment rule', async () => {
     const r = (await preparePayment(12n, PAYER, deps([plan()]), ORIGIN))!;
     expect(r.summary).toBe(`Payment 3 of 6 for the NVDAc plan 12 (owner ${BUYER}): $112.07 USDC, due 6 Dec 2026, 12:00 UTC, on Base.`);
-    expect(r.transactions.map((t) => t.step)).toEqual(['approve', 'pay']);
+    expect(r.transactions.map((t) => t.to)).toEqual([USDC.address, PLANBOOK]);
+    expect(r.steps.map((s) => s.split(':')[0])).toEqual(['Approve', 'Pay']);
     expect(r.payer).toEqual({ address: PAYER, usdcBalance: '500.00', hasEnough: true, allowanceCoversIt: false });
     expect(r.rules!.join(' ')).toMatch(/approval first/);
     expect(r.rules!.join(' ')).toMatch(/exactly one payment/);
@@ -113,14 +125,14 @@ describe('payment transactions', () => {
 
   it('warn when the paying wallet holds too little, and skip the approval when it is already given', async () => {
     const r = (await preparePayment(12n, PAYER, deps([plan()], { allowance: 112_070_000n, balance: 1_000_000n }), ORIGIN))!;
-    expect(r.transactions.map((t) => t.step)).toEqual(['pay']);
+    expect(r.transactions.map((t) => t.to)).toEqual([PLANBOOK]);
     expect(r.payer).toMatchObject({ hasEnough: false, allowanceCoversIt: true });
     expect(r.rules!.at(-1)).toMatch(/holds \$1\.00 USDC, less than the payment/);
   });
 
   it('are empty for a plan that is not open, and there is no answer for an unknown plan', async () => {
     const r = (await preparePayment(12n, PAYER, deps([plan({ status: 2, balance: 0n })]), ORIGIN))!;
-    expect(r).toMatchObject({ summary: 'Plan 12 is paid off. There is nothing to pay.', transactions: [] });
+    expect(r).toMatchObject({ summary: 'Plan 12 is paid off. There is nothing to pay.', steps: [], transactions: [] });
     expect(await preparePayment(99n, PAYER, deps([plan()]), ORIGIN)).toBeNull();
   });
 });
@@ -254,7 +266,8 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
     const one = JSON.parse(textOf(await client.callTool({ name: 'get_plan', arguments: { plan_id: '12' } })));
     expect(one.url).toBe('https://lium.cash/plans/12');
     const prepared = JSON.parse(textOf(await client.callTool({ name: 'prepare_payment', arguments: { plan_id: '12', payer: PAYER } })));
-    expect(prepared.transactions.map((t: { step: string }) => t.step)).toEqual(['approve', 'pay']);
+    expect(prepared.steps).toHaveLength(2);
+    expect(Object.keys(prepared.transactions[0]).sort()).toEqual(['chainId', 'data', 'to', 'value']);
     expect(prepared.transactions[1].to).toBe(PLANBOOK);
   });
 
