@@ -18,7 +18,8 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
 
 /**
  * The access checklist (D4, DT2): invite, Coinbase check, acknowledgement. Opens from Pay on the first plan;
- * never shown on Your plans. `onReady` continues to Pay once all three are done.
+ * never shown on Your plans. `onReady` continues to Pay once all three are done. On Base the Coinbase step is
+ * left out while the service has that check switched off.
  */
 export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onClose }: {
   wallet: Address;
@@ -78,20 +79,22 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
             </form>
           )}
         </Step>
-        <Step done={coinbaseDone} title={a?.coinbase === 'off' ? 'Coinbase check: not needed' + (network.testnet ? ' on the test network' : '') : 'Coinbase Verified Account and Country'}>
-          {a?.coinbase === 'ok' && <p className="row-sub" style={{ margin: 0 }}>Verified.</p>}
-          {(a?.coinbase === 'not_verified' || a?.coinbase === 'no_country') && (
-            <p className="row-sub" style={{ margin: 0 }}>
-              <a href={COINBASE_VERIFY_URL} target="_blank" rel="noreferrer">Verify this address at Coinbase</a>
-              {a.coinbase === 'no_country' ? ', including your country' : ''}, then{' '}
-              <button className="link-btn" disabled={checking} onClick={() => recheck()}>check again</button>.
-            </p>
-          )}
-          {a?.coinbase === 'country_blocked' && <p className="row-sub danger-text" style={{ margin: 0 }}>Your country isn't supported.</p>}
-          {a?.coinbase === 'unavailable' && (
-            <p className="row-sub" style={{ margin: 0 }}>We couldn't check right now. <button className="link-btn" disabled={checking} onClick={() => recheck()}>Check again</button></p>
-          )}
-        </Step>
+        {(a?.coinbase !== 'off' || network.testnet) && (
+          <Step done={coinbaseDone} title={a?.coinbase === 'off' ? 'Coinbase check: not needed on the test network' : 'Coinbase Verified Account and Country'}>
+            {a?.coinbase === 'ok' && <p className="row-sub" style={{ margin: 0 }}>Verified.</p>}
+            {(a?.coinbase === 'not_verified' || a?.coinbase === 'no_country') && (
+              <p className="row-sub" style={{ margin: 0 }}>
+                <a href={COINBASE_VERIFY_URL} target="_blank" rel="noreferrer">Verify this address at Coinbase</a>
+                {a.coinbase === 'no_country' ? ', including your country' : ''}, then{' '}
+                <button className="link-btn" disabled={checking} onClick={() => recheck()}>check again</button>.
+              </p>
+            )}
+            {a?.coinbase === 'country_blocked' && <p className="row-sub danger-text" style={{ margin: 0 }}>Your country isn't supported.</p>}
+            {a?.coinbase === 'unavailable' && (
+              <p className="row-sub" style={{ margin: 0 }}>We couldn't check right now. <button className="link-btn" disabled={checking} onClick={() => recheck()}>Check again</button></p>
+            )}
+          </Step>
+        )}
         <Step done={ack} title="How it works">
           <label className="ack">
             <input type="checkbox" checked={ticked || ack} disabled={ack} onChange={(e) => setTicked(e.target.checked)} />
