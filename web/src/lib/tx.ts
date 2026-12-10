@@ -11,6 +11,8 @@ import { network } from '../config';
  *   config-level dataSuffix to connected wallets, so it is passed per call). Unset: no suffix.
  * - Smart wallets that batch: one confirmation for approve + action, with gas sponsored through /api/paymaster when
  *   the server has CDP_PAYMASTER_URL. If sponsorship fails, the buyer is asked to pay the fee instead.
+ *   With a Builder Code, only wallets that say they append it (the dataSuffix capability) batch: a MetaMask smart
+ *   account batches but drops the code, so it counts as an other wallet.
  * - Other wallets: one transaction per call, the buyer pays the network fee.
  * - Network: a wallet on another network is asked to switch first, and every send names the app's chain, so the
  *   wallet refuses rather than send the call anywhere else.
@@ -58,8 +60,8 @@ export function useWallet() {
     retry: 0,
   });
   const eth = useBalance({ address, query: { enabled: !!address, refetchInterval: 60_000 } });
-  const c = (caps.data as Record<number, { atomic?: { status?: string }; paymasterService?: { supported?: boolean } }> | undefined)?.[network.chain.id];
-  const batches = c?.atomic?.status === 'supported' || c?.atomic?.status === 'ready';
+  const c = (caps.data as Record<number, { atomic?: { status?: string }; paymasterService?: { supported?: boolean }; dataSuffix?: { supported?: boolean } }> | undefined)?.[network.chain.id];
+  const batches = (c?.atomic?.status === 'supported' || c?.atomic?.status === 'ready') && (!DATA_SUFFIX || !!c?.dataSuffix?.supported);
   const sponsored = batches && !!c?.paymasterService?.supported && sponsor.data?.enabled === true && sponsor.data.chainId === network.chain.id;
   return {
     batches,
@@ -81,7 +83,7 @@ export function useSend() {
     if (wallet.batches) {
       const sponsorIt = opts.sponsor && wallet.sponsored;
       const capabilities = {
-        ...(DATA_SUFFIX ? { dataSuffix: { value: DATA_SUFFIX, optional: true } } : {}),
+        ...(DATA_SUFFIX ? { dataSuffix: { value: DATA_SUFFIX } } : {}), // required: a wallet that cannot append it refuses
         ...(sponsorIt ? { paymasterService: { url: `${window.location.origin}/api/paymaster` } } : {}),
       };
       onStep('Confirm in your wallet.');

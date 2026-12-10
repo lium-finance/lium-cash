@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { isRejection, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, isRejection, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -11,21 +11,25 @@ import { isRejection, useSend, type TxCall } from './tx';
  */
 const ME = '0x00000000000000000000000000000000000000aa';
 const ETHEREUM = 1;
-const wallet = vi.hoisted(() => ({
-  chain: 1,
-  /** What the wallet does when asked to switch network. */
-  onSwitch: 'switches' as 'switches' | 'refuses' | 'says yes but stays',
-  batches: false,
-  asked: [] as { method: string; params?: unknown }[],
-  config: undefined as unknown,
-}));
+const wallet = vi.hoisted(() => {
+  vi.stubEnv('VITE_BUILDER_CODE', 'bc_test1234'); // ./tx reads it when it loads
+  return {
+    chain: 1,
+    /** What the wallet does when asked to switch network. */
+    onSwitch: 'switches' as 'switches' | 'refuses' | 'says yes but stays',
+    /** What the wallet says it can do on the app network. Undefined: an ordinary wallet. */
+    caps: undefined as object | undefined,
+    asked: [] as { method: string; params?: unknown }[],
+    config: undefined as unknown,
+  };
+});
 
 vi.mock('@tanstack/react-query', async (original) => ({ ...(await original<object>()), useQuery: () => ({ data: undefined }) }));
 vi.mock('wagmi', async (original) => ({
   ...(await original<object>()),
   useAccount: () => ({ address: ME }),
   useBalance: () => ({ data: { value: 1n } }),
-  useCapabilities: () => ({ data: wallet.batches ? { [network.chain.id]: { atomic: { status: 'supported' } } } : undefined }),
+  useCapabilities: () => ({ data: wallet.caps ? { [network.chain.id]: wallet.caps } : undefined }),
   useConfig: () => wallet.config,
   usePublicClient: () => ({ waitForTransactionReceipt: async () => ({ status: 'success' }) }),
 }));
@@ -70,9 +74,12 @@ const APPROVE: TxCall = {
   args: [ME, 1n],
 };
 const asked = (method: string) => wallet.asked.filter((a) => a.method === method);
+/** A wallet that batches and appends the Builder Code itself, like the app's own account (smartAccount.ts). */
+const TAKES_CODE = { atomic: { status: 'supported' }, dataSuffix: { supported: true } };
+const MARKER = '80218021802180218021802180218021'; // every ERC-8021 suffix ends with it
 
-async function connectOn(chain: number, onSwitch: typeof wallet.onSwitch, batches = false) {
-  Object.assign(wallet, { chain, onSwitch, batches, asked: [] });
+async function connectOn(chain: number, onSwitch: typeof wallet.onSwitch, caps?: object) {
+  Object.assign(wallet, { chain, onSwitch, caps, asked: [] });
   const config = createConfig({ chains: [network.chain], connectors: [fakeWallet], transports: { [network.chain.id]: http() } }) as unknown as Config;
   wallet.config = config;
   await connect(config, { connector: config.connectors[0] });
@@ -110,9 +117,40 @@ describe('useSend and the wallet network', () => {
   });
 
   it('asks for the switch before a batched send too, and names the app network on it', async () => {
-    await connectOn(ETHEREUM, 'switches', true);
+    await connectOn(ETHEREUM, 'switches', TAKES_CODE);
     await useSend().send([APPROVE], () => {});
     expect(asked('wallet_sendCalls')).toHaveLength(1);
     expect((asked('wallet_sendCalls')[0].params as [{ chainId: string }])[0].chainId).toBe(numberToHex(network.chain.id));
+  });
+});
+
+describe('useSend and the Builder Code', () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it('has a Builder Code in these tests', () => {
+    expect(DATA_SUFFIX).toMatch(new RegExp(`${MARKER}$`));
+  });
+
+  // A MetaMask smart account says only `atomic`, and drops a dataSuffix it is handed. A plain transaction always
+  // carries the code, so such a wallet gets one transaction per call.
+  it.each(['supported', 'ready'])('sends one by one, each with the code, to a wallet that batches (%s) but does not take the code', async (status) => {
+    await connectOn(network.chain.id, 'switches', { atomic: { status } });
+    const tx = useSend();
+    expect(tx.batches).toBe(false);
+    await tx.send([APPROVE, APPROVE], () => {});
+    expect(asked('wallet_sendCalls')).toHaveLength(0);
+    const sent = asked('eth_sendTransaction').map((a) => (a.params as [{ data: string }])[0].data);
+    expect(sent).toHaveLength(2);
+    for (const data of sent) expect(data.endsWith(MARKER)).toBe(true);
+  });
+
+  it('batches for a wallet that takes the code, and requires it', async () => {
+    await connectOn(network.chain.id, 'switches', TAKES_CODE);
+    const tx = useSend();
+    expect(tx.batches).toBe(true);
+    await tx.send([APPROVE, APPROVE], () => {});
+    expect(asked('eth_sendTransaction')).toHaveLength(0);
+    const [{ capabilities }] = asked('wallet_sendCalls')[0].params as [{ capabilities: { dataSuffix: object } }];
+    expect(capabilities.dataSuffix).toEqual({ value: DATA_SUFFIX }); // not optional: a wallet that cannot append it must refuse
   });
 });
