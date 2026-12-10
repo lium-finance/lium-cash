@@ -20,8 +20,10 @@ Every due date has 3 grace days. A payment made during the grace days counts as 
 
 You can ask lium.cash to remind you 3 days and 1 day before each due date, by email or Telegram. Turn reminders on from the plan page or right after your plan starts.
 
-- **Email:** we send a link to confirm the address.
+- **Email:** we email a 6-digit code to confirm the address.
 - **Telegram:** you open the lium.cash bot from a link and press Start.
+
+You can also put every due date in your calendar, or let your AI agent keep track: see [use your AI agent](ai-agent.md).
 
 We keep only what we need to send reminders, linked to your wallet address, and never on chain. Every reminder has a link to stop them, and you can delete your contact details from the plan page at any time. We don't send anything else.
 

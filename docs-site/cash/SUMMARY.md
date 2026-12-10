@@ -8,6 +8,7 @@
 * [Before your first plan](using/before-your-first-plan.md)
 * [Wallets and network fees](using/wallets-and-fees.md)
 * [Paying](using/paying.md)
+* [Use your AI agent](using/ai-agent.md)
 * [Paying off early](using/paying-off-early.md)
 * [Walking away](using/walking-away.md)
 * [If a payment is missed](using/missed-payments.md)
