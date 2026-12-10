@@ -20,7 +20,7 @@ Deployed 2 Dec 2026. Everything here uses test keys and test tokens. Nothing has
 
 The keys are in `keys/` and `.env`, both gitignored.
 
-The old StrikeBook test deployment stays in `deployed/base-sepolia.json`. `script/post-prices.sh` no longer works: the feeds belong to the keeper now, and it posts the prices.
+The old StrikeBook test deployment stays in `deployed/base-sepolia.json`. The keeper owns the test feeds and posts the prices.
 
 ## Demo clock
 

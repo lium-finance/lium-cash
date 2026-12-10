@@ -239,7 +239,7 @@ pricing job (daily): option IVs -> menu.py model -> menu.json -> quote API
 
 ### Section 2: Code quality
 
-- C1 [P2] (confidence 9/10) test/StrikeBook.t.sol:264,278,475,489,499 and Base.t.sol helpers build plans through `createOffer`; removing offers means rewriting setup helpers, `script/demo.sh` and `web/`. Common work under the approved structure (D4 smaller arrangement).
+- C1 [P2] (confidence 9/10) test/StrikeBook.t.sol:264,278,475,489,499 and Base.t.sol helpers build plans through `createOffer`; removing offers means rewriting setup helpers and `web/`. Common work under the approved structure (D4 smaller arrangement).
 - C2 [P2] (confidence 8/10) plan §2.2 pricing: the quote API must compute the same down payment and instalment as the contract. Read `quoteDown` and `instalmentFor` from the deployed PlanBook (view calls) instead of porting the maths, so there is one source of truth (src/StrikeBook.sol:548,554). Common work.
 - C3 [P2] (confidence 7/10) D3 automate: menu.py needs numpy and the Nasdaq option-chain API, which may block cloud IPs. Host and data-source choice pending D11.
 - C4 [P3] (confidence 8/10) rename `noteholder` to `funder` in struct, events and views; drop `Offer` types and `OfferCreated`/`OfferCancelled` events. Common work.
