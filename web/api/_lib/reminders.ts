@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
 import type { Redis } from './redis.js';
+import { BRAND } from './plans.js';
 import { EMAIL_RE, normaliseEmail, reminderMessage, type ReminderAction, type ReminderChannel } from './reminderMessage.js';
 
 /**
@@ -110,7 +111,7 @@ export async function handleReminders(raw: unknown, d: RemindersDeps): Promise<R
     if (fresh !== 'OK') return err(429, 'slow_down', 'We just sent a code. Wait a minute before asking for another.');
     const code = d.randomCode();
     await d.redis.cmd('SET', `remind-code:${w}`, JSON.stringify({ email, hash: hashCode(w, code), tries: 0 }), 'EX', CODE_TTL);
-    const sent = await d.sendEmail(email, 'Your lium.cash code', `Your lium.cash code is ${code}. It works for 15 minutes.\n\nYou asked for payment reminders for wallet ${wallet}. If that wasn't you, ignore this email.`);
+    const sent = await d.sendEmail(email, `Your ${BRAND} code`, `Your ${BRAND} code is ${code}. It works for 15 minutes.\n\nYou asked for payment reminders for wallet ${wallet}. If that wasn't you, ignore this email.`);
     if (!sent) return err(502, 'email_failed', 'We could not send the code. Check the address and try again.');
     return { status: 200, body: { sent: true } };
   }
@@ -176,7 +177,7 @@ export async function handleTelegramUpdate(update: unknown, redis: Redis, reply:
   if (start) {
     const wallet = await redis.cmd<string | null>('GET', `tglink:${start[1]}`);
     if (!wallet) {
-      await reply(chatId, 'That link has expired. Open lium.cash and press "Link Telegram" again.');
+      await reply(chatId, `That link has expired. Open ${BRAND} and press "Link Telegram" again.`);
       return 'expired';
     }
     await redis.cmd('DEL', `tglink:${start[1]}`);
@@ -194,9 +195,9 @@ export async function handleTelegramUpdate(update: unknown, redis: Redis, reply:
       if (sub.telegram === chatId) await writeSub(redis, wallet as Address, { ...sub, telegram: undefined });
       await redis.cmd('DEL', `tgchat:${chatId}`);
     }
-    await reply(chatId, 'Telegram reminders are off. You can turn them on again on lium.cash.');
+    await reply(chatId, `Telegram reminders are off. You can turn them on again on ${BRAND}.`);
     return 'stopped';
   }
-  await reply(chatId, 'This bot sends lium.cash payment reminders. Turn them on from your plan on lium.cash.');
+  await reply(chatId, `This bot sends ${BRAND} payment reminders. Turn them on from your plan on ${BRAND}.`);
   return 'help';
 }

@@ -3,6 +3,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import remindersHandler from '../api/reminders.js';
 import telegramHandler from '../api/telegram.js';
+import { BRAND } from '../api/_lib/plans.js';
 import type { Redis } from '../api/_lib/redis.js';
 import { normaliseEmail, reminderMessage, type ReminderRequest } from '../api/_lib/reminderMessage.js';
 import { handleReminders, handleTelegramUpdate, MAX_TRIES, reminderStatus, type RemindersDeps } from '../api/_lib/reminders.js';
@@ -126,7 +127,7 @@ describe('reminders opt-in (DT9)', () => {
 
   it('the message says exactly what is being changed', () => {
     const msg = reminderMessage({ action: 'email', wallet: buyer.address as Address, email: 'a@b.co', issued: ISSUED });
-    expect(msg).toBe(`lium.cash reminders\nSend payment reminders to a@b.co\nWallet: ${buyer.address}\nIssued: ${ISSUED}`);
+    expect(msg).toBe(`${BRAND} reminders\nSend payment reminders to a@b.co\nWallet: ${buyer.address}\nIssued: ${ISSUED}`);
   });
 });
 

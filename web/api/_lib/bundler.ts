@@ -2,7 +2,7 @@ import { isHex, type Hex } from 'viem';
 import { checkCallData, type Allowed } from './paymaster.js';
 
 /**
- * ERC-4337 bundler calls for lium.cash's own smart accounts (the passkey sign-in), through a proxy so the CDP URL
+ * ERC-4337 bundler calls for LIUM Own's smart accounts (the passkey sign-in), through a proxy so the CDP URL
  * (which carries its key and serves both the bundler and the paymaster) never reaches the browser.
  *
  * Coinbase Smart Wallet and other wallet apps bring their own bundler; only accounts the app builds itself use

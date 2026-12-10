@@ -60,7 +60,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
           We couldn't check access right now. <button className="link-btn" onClick={() => recheck()}>Try again</button>
         </p>
       )}
-      {a?.country === 'blocked' && <p className="notice notice-error" role="alert">lium.cash doesn't offer new plans where you are.</p>}
+      {a?.country === 'blocked' && <p className="notice notice-error" role="alert">LIUM Own doesn't offer new plans where you are.</p>}
       {a?.country === 'unknown' && <p className="notice" role="alert">We couldn't tell where you're connecting from, so new plans can't start. Try again on another network.</p>}
       <ol className="check-list" aria-busy={checking}>
         <Step done={inviteDone} title={a?.invite === 'off' ? 'Invite: not needed' + (network.testnet ? ' on the test network' : '') : 'Invite code'}>
@@ -74,7 +74,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
                 aria-invalid={a.invite !== 'required'} aria-describedby="invite-help" placeholder="LIUM-XXXX" data-autofocus />
               <button className="btn btn-outline btn-sm" disabled={checking || code.trim().length < 4}>Use code</button>
               <p id="invite-help" className={a.invite === 'required' ? 'field-help' : 'field-error'} style={{ flexBasis: '100%' }}>
-                {a.invite === 'required' ? 'lium.cash is invite-only for now.' : a.invite === 'unknown' ? 'That invite code is not valid.' : 'That code is already used by another wallet.'}
+                {a.invite === 'required' ? 'LIUM Own is invite-only for now.' : a.invite === 'unknown' ? 'That invite code is not valid.' : 'That code is already used by another wallet.'}
               </p>
             </form>
           )}

@@ -1,4 +1,4 @@
-"""The lium.cash menu model, ported from own/research/2026-11-27-lium-funded-bnpl/menu.py and pick.py.
+"""The LIUM Own menu model, ported from own/research/2026-11-27-lium-funded-bnpl/menu.py and pick.py.
 
 For each stock and plan length: simulate the stock with month one at the ~30-day put volatility and later months at
 the forward volatilities from the 3- and 6-month puts. At each due date the buyer walks away when what is owed is
