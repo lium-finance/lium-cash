@@ -5,7 +5,7 @@ import {Test, console2} from "forge-std/Test.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DeployBasketBookMainnet} from "../../script/DeployBasketBookMainnet.s.sol";
 import {BasketBook} from "../../src/BasketBook.sol";
-import {IAggregatorV3} from "../../src/interfaces/IAggregatorV3.sol";
+import {AeroMarket} from "../../src/AeroMarket.sol";
 
 /// @dev Rehearsal of script/DeployBasketBookMainnet.s.sol: runs the script itself on a Base mainnet fork, plays the
 ///      Safe's part, then opens a real $1,000 plan on every basket through the Aerodrome pools.
@@ -88,6 +88,52 @@ contract DeployBasketBookMainnetForkTest is Test {
                 assertTrue(ok, d);
             }
             assertEq(total, 10_000);
+        }
+    }
+
+    /// @dev Run after the real deploy and before the funder Safe approves any USDC, against the latest block:
+    ///      LIVE_BASKET_BOOK=0x... OWNER_SAFE=0x... FUNDER_SAFE=0x... QUOTE_SIGNER=0x... REHEARSAL_BLOCK=0 FORK_TESTS=true
+    ///      forge test --match-test test_liveDeploymentMatchesTheScript -vv
+    ///      Checks that nothing was changed between the deploy and the handover: owner, signer, funder, terms, and
+    ///      every basket's stocks, feeds, weights and limits equal a fresh run of the script.
+    function test_liveDeploymentMatchesTheScript() public forked {
+        address liveAddr = vm.envOr("LIVE_BASKET_BOOK", address(0));
+        if (liveAddr == address(0)) return;
+        BasketBook live = BasketBook(liveAddr);
+        address ownerSafe = vm.envAddress("OWNER_SAFE");
+        assertTrue(live.owner() == ownerSafe || live.pendingOwner() == ownerSafe, "owner");
+        assertEq(live.funder(), vm.envAddress("FUNDER_SAFE"), "funder");
+        assertEq(live.quoteSigner(), vm.envAddress("QUOTE_SIGNER"), "signer");
+        assertFalse(live.paused());
+        assertEq(address(live.usdc()), USDC);
+        assertEq(address(live.calendar()), address(book.calendar()));
+        assertEq(address(live.sequencerFeed()), address(book.sequencerFeed()));
+        assertEq(address(live.oracleRegistry()), address(book.oracleRegistry()));
+        assertEq(keccak256(abi.encode(live.terms())), keccak256(abi.encode(book.terms())), "terms");
+        assertEq(live.basketCount(), book.basketCount(), "basket count");
+        assertEq(live.planCount(), 0);
+        address router = address(AeroMarket(address(book.getBasket(1).legs[0].market)).router());
+        for (uint32 id = 1; id <= book.basketCount(); ++id) {
+            BasketBook.Basket memory want = book.getBasket(id);
+            BasketBook.Basket memory got = live.getBasket(id);
+            assertEq(got.name, want.name);
+            assertEq(got.enabled, want.enabled);
+            assertEq(got.minDownBps, want.minDownBps);
+            assertEq(got.bandBps, want.bandBps);
+            assertEq(got.maxFeedAge, want.maxFeedAge);
+            assertEq(got.maxPrincipal, want.maxPrincipal);
+            assertEq(got.maxOpen, want.maxOpen);
+            assertEq(got.legs.length, want.legs.length);
+            for (uint256 i; i < want.legs.length; ++i) {
+                assertEq(got.legs[i].stock, want.legs[i].stock);
+                assertEq(address(got.legs[i].feed), address(want.legs[i].feed));
+                assertEq(got.legs[i].weightBps, want.legs[i].weightBps);
+                // the market is the live AeroMarket or the second one: same code, same router, a route for the stock
+                AeroMarket m = AeroMarket(address(got.legs[i].market));
+                assertEq(address(m).codehash, address(want.legs[i].market).codehash, "market code");
+                assertEq(address(m.router()), router);
+                assertTrue(m.routeOf(got.legs[i].stock).pool != address(0));
+            }
         }
     }
 
