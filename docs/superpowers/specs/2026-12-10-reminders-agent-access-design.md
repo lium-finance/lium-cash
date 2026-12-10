@@ -66,8 +66,9 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 - The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps,
   and not with a Bankr wallet (its steps on the buyer page come from Bankr's documentation).
 - The mainnet site's address is `https://own.lium.finance`. It did not answer on 10 Dec 2026 (DNS pending), so the
-  setup script falls back to `https://lium-cash.vercel.app` until it does; run the script again after that. No
-  link in the code names either address: they come from the request, or from `APP_URL` in the keeper.
+  setup script falls back to `https://lium-cash.vercel.app` until it does; run the script again after that. The
+  site's own links name neither address: they come from the request. The keeper's reminder links use `APP_URL`,
+  which the script sets and which otherwise defaults to the site for the keeper's network.
 - The reminders sheet has no link to the guide page: the docs address in `web/src/config.ts` does not resolve.
   Add the link back once the docs have a live address.
 - On Base Sepolia, `web/scripts/agent-smoke.ts` opened a test plan and paid one payment with exactly the

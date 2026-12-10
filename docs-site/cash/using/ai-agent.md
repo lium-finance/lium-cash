@@ -76,7 +76,7 @@ Before you approve, check three things: the amount matches your plan page, the n
 
 ### Bankr wallets
 
-The connector is built to work with Bankr wallets, whose agent can add a connector by its address and send the prepared steps itself. In the Bankr console, open the account menu, choose **Connections**, press **Connect** on **Custom MCPs**, paste the connector address, and pick **HTTP** with no sign-in. Each prepared step is a plain contract call on Base, so Bankr sends it only when the wallet has **Enable arbitrary contract calls** switched on and its permitted-recipients list off, and the wallet pays its own network fee in ETH. We followed Bankr's published documentation and have not yet tested this with a Bankr wallet.
+The connector is built to work with Bankr wallets, whose agent can add a connector by its address and send the prepared steps itself. In the Bankr console, open the account menu, choose **Connections**, press **Connect** on **Custom MCPs**, paste the connector address, and pick **HTTP** with no sign-in. Each prepared step is a plain contract call on Base, so Bankr refuses it unless the wallet has **Enable arbitrary contract calls** switched on, two-step sign-in set up and its permitted-recipients list off. The wallet pays its own network fee in ETH. We followed Bankr's published documentation and have not yet tested this with a Bankr wallet.
 
 ## What the links show
 

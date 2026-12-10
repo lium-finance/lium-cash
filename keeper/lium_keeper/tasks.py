@@ -181,7 +181,7 @@ class Keeper:
 
     def report(self, plans: list[Plan], now: int, menu_note: str = "") -> str:
         book = self.book
-        lines = [f"LIUM Own daily report,{dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
+        lines = [f"LIUM Own daily report, {dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
         dec = book.usdc_decimals
         by_stock: dict[str, list[Plan]] = {}
         for p in plans:

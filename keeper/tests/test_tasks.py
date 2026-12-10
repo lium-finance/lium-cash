@@ -222,7 +222,7 @@ def test_a_failed_claim_is_alerted_once_and_the_plan_stays_watched():
 def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     sent = []
     monkeypatch.setattr("lium_keeper.tasks.telegram", lambda tok, chat, text: sent.append(("tg", chat, text)) or True)
-    monkeypatch.setattr("lium_keeper.tasks.email", lambda key, frm, to, subj, text: sent.append(("mail", to, text)) or True)
+    monkeypatch.setattr("lium_keeper.tasks.email", lambda key, frm, to, subj, text: sent.append(("mail", to, text, subj)) or True)
     b = FakeBook([plan()])
     store = FakeStore({BUYER: {"telegram": "42", "email": "buyer@example.com"}})
     k = keeper(b, store)
@@ -236,6 +236,7 @@ def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     assert ev == ["reminder 1d plan 1: telegram, email"]
     text = sent[0][2]
     assert "payment 1 of 6, $112.11" in text and "/plans/1" in text
+    assert sent[1][3] == "Your LIUM Own payment is coming up"
     for word in ("loan", "note", "leverage", "option", "collateral", "liquidat"):
         assert word not in text.lower()
 
@@ -285,6 +286,7 @@ def test_daily_report_lists_exposure_and_funding():
     b = FakeBook([plan(1), plan(2, start=T0 - 31 * DAY), plan(3, start=T0 - 40 * DAY)])
     k = keeper(b)
     text = k.report(k.plans(), T0 + 60)
+    assert text.startswith("LIUM Own daily report, ")
     assert "NVDAc: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
     assert "allowance to PlanBook $10,000.00" in text
 
