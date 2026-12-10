@@ -1,0 +1,68 @@
+# Reminders on mainnet and AI-agent access (10 Dec 2026)
+
+Approved by the owner on 10 Dec 2026. Decisions: agents may read a wallet's plans, remind the buyer and get a
+ready-made payment transaction; email and Telegram reminders go on for mainnet; WhatsApp waits until after 12 Dec.
+
+## Why
+
+- A mainnet buyer gets no reminder today. Email and Telegram reminders are built (app, server, keeper) but were
+  never switched on anywhere.
+- Payments are not taken automatically. `PlanBook.pay` lets any wallet pay a plan's next payment, so a buyer's
+  agent with its own funded wallet can pay with no contract change.
+
+## What is built
+
+1. **Reminders on mainnet: settings only.** `web/scripts/reminders-setup.sh` is run by the owner. It reads the
+   Resend key, the sender address and the Telegram bot token from a local file, sets them on the Vercel site and
+   the Railway keeper, and points the bot at `/api/telegram`. Nobody else sees the keys.
+2. **Plans for a wallet** (`web/api/_lib/plans.ts`). One read-only module: a multicall of `planIdsOf`, `getPlan`,
+   `nextDue`, `defaultAt` and each stock's `symbol`. Every figure comes from the contract or mirrors
+   `PlanBook._pay` through the existing `paymentSchedule`.
+3. **Three outputs on top of it,** all public, with no sign-in, readable from every country:
+   - `GET /api/agent/plans?wallet=0x…`: JSON. Each open plan carries its next payment, due date, last day to pay,
+     plan page link and the unsigned transactions that pay it.
+   - `GET /api/agent/calendar?wallet=0x…`: an iCalendar feed with one event per payment still to come.
+   - `POST /api/mcp`: a stateless agent connector (Model Context Protocol, JSON answers) with three tools:
+     `list_plans`, `get_plan`, `prepare_payment`.
+   - `/llms.txt` describes the three.
+4. **Payment preparation.** `prepare_payment` returns unsigned transactions only: a USDC approval for exactly the
+   next payment when the paying wallet's allowance is short, then `PlanBook.pay(planId)`. The server never signs
+   and never holds funds. The answer names the amount, the plan's owner, the contract and the network, says that
+   each send pays one payment, and tells the agent to get the person's approval first.
+5. **Keeper.** The "already reminded" record gains the network: `reminded:<chain id>:<plan>:<paid>:<window>`.
+   The mainnet and test sites share one store, and plan numbers start from 1 on both.
+6. **App.** The reminders sheet gains two sections in the existing pattern, "Calendar" and "AI agent", each with
+   a link to copy. The reminders row now shows for any wallet with an open plan, because the two links need no
+   email or Telegram setup.
+7. **Docs.** A buyer page "Use your AI agent", and the operator notes in `docs/lium-cash/keeper.md` and
+   `docs/lium-cash/quote-service.md`.
+
+## Rules that apply
+
+- Buyer-facing words stay with plan, payment and due date (DESIGN.md: no instrument words). This covers the tool
+  descriptions and the JSON text an agent will read out.
+- The links expose only what is already public on Base. No email address, Telegram id or invite data is served.
+- An unknown plan number is "not found": `getPlan` returns an empty record instead of reverting.
+- A plan that is not open returns no transactions.
+- The plain link and the calendar are cached for a minute at the edge; the connector is not cached.
+
+## Not in this change
+
+- WhatsApp (after 12 Dec).
+- A LIUM-run chat bot, automatic payments, or any signing by LIUM's server.
+- Paying off early or walking away through an agent. The plan page does both.
+
+## Known limits
+
+- Calendar apps decide whether a subscribed feed may show alerts and how often it refreshes. The feed carries
+  alerts 3 days and 1 day before each due date, but the app copy promises only the due dates.
+- The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps.
+- A real email, a real Telegram message and a real agent payment on mainnet are untested until the owner's keys
+  exist and the owner tests a plan.
+
+## Go-live order
+
+1. The owner runs `reminders-setup.sh` (no restart, no deploy).
+2. Merge on both repos.
+3. Upload the keeper (new record name, new settings).
+4. Deploy the mainnet site (new settings, new links).
