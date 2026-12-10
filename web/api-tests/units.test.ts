@@ -21,7 +21,6 @@ describe('config', () => {
   });
 
   it.each([
-    ['checks off on mainnet', { REQUIRE_COINBASE_VERIFICATIONS: 'false' }],
     ['invites off on mainnet', { REQUIRE_INVITE: 'false' }],
     ['no invite store', { UPSTASH_REDIS_REST_URL: '' }],
     ['US unblocked on mainnet', { BLOCKED_COUNTRIES: 'GB' }],
@@ -43,6 +42,13 @@ describe('config', () => {
     expect(loadConfig({ ...vercel, UPSTASH_REDIS_REST_URL: 'https://redis.example', UPSTASH_REDIS_REST_TOKEN: 'test-token' }).upstash).toEqual({ url: 'https://redis.example', token: 'test-token' });
     // A URL from one pair and no token anywhere is still no store.
     expect(() => loadConfig({ ...vercel, KV_REST_API_TOKEN: '' })).toThrow(ConfigError);
+  });
+
+  it('lets Base mainnet turn the Coinbase check off; invites and the country block stay on', () => {
+    const c = loadConfig({ ...ENV, REQUIRE_COINBASE_VERIFICATIONS: 'false' });
+    expect(c.requireVerifications).toBe(false);
+    expect(c.requireInvite).toBe(true);
+    expect([...c.blockedCountries]).toEqual(['US', 'GB']);
   });
 
   it('lets Base Sepolia turn the checks off', () => {

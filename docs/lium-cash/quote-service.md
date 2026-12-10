@@ -88,7 +88,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 
 **Order of checks:** Coinbase Verifications run before the invite check, so an unverified wallet cannot use up a code.
 
-**Mainnet locks:** on Base mainnet, Verifications and invites cannot be turned off, and US and GB must stay blocked.
+**Mainnet locks:** on Base mainnet, invites cannot be turned off, and US and GB must stay blocked. The Coinbase Verifications check is on by default there and can be switched off with `REQUIRE_COINBASE_VERIFICATIONS=false`; the invite, the IP country block and the buyer's own statement on the first-plan sheet then remain.
 
 ## Settings (Vercel environment variables)
 
@@ -100,7 +100,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
 | `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
-| `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on, and forced on, for mainnet. Can be off on Base Sepolia |
+| `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on for mainnet, where invites are forced on. Both can be off on Base Sepolia |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
 | `MIN_POSITION_USD`, `MAX_POSITION_USD` | `50`, `1000` | Launch limits |
 | `QUOTE_TTL_SECONDS` | `120` | 30 to 600 |

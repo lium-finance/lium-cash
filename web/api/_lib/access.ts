@@ -10,7 +10,8 @@ import type { Verifier } from './verifications.js';
  *   country   the request's IP country (R18)
  *   coinbase  Coinbase Verified Account + Country (R7), "off" when the deployment does not require it
  *   invite    the wallet's invite (R17), "off" when not required. A code is bound to the wallet only after the
- *             Coinbase check passes, as in the quote service, so a wallet that cannot use it never spends it.
+ *             country and Coinbase checks pass, as in the quote service, so a wallet that cannot use it never
+ *             spends it.
  */
 export type CountryState = 'ok' | 'blocked' | 'unknown';
 export type CoinbaseState = 'off' | 'ok' | 'not_verified' | 'no_country' | 'country_blocked' | 'unavailable';
@@ -59,7 +60,7 @@ export async function checkAccess(wallet: `0x${string}`, invite: string | undefi
 
   let inviteState: InviteState = 'off';
   if (d.config.requireInvite) {
-    if (coinbase !== 'ok' && coinbase !== 'off') inviteState = 'pending';
+    if (country !== 'ok' || (coinbase !== 'ok' && coinbase !== 'off')) inviteState = 'pending';
     else if (!d.invites) inviteState = 'unavailable';
     else {
       try {

@@ -150,4 +150,16 @@ describe('refusals', () => {
     expect(verifier.checked).toHaveLength(0);
     expect(invites.calls).toHaveLength(0);
   });
+
+  it('with the Coinbase check off on Base, the invite still decides and no attestation is read', async () => {
+    const cfg = config({ REQUIRE_COINBASE_VERIFICATIONS: 'false' });
+    const none = deps({ config: cfg, verifier: null });
+    none.invites.result = 'invite_required';
+    expect(refused(await makeQuote(REQUEST, 'SG', none.d)).error).toBe('invite_required');
+    const ok = deps({ config: cfg, verifier: null });
+    granted(await makeQuote(REQUEST, 'SG', ok.d));
+    expect(ok.verifier.checked).toHaveLength(0);
+    expect(ok.invites.calls).toHaveLength(1);
+    expect(refused(await makeQuote(REQUEST, 'US', ok.d)).error).toBe('country_blocked');
+  });
 });
