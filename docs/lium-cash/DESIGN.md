@@ -198,7 +198,7 @@ components:
 **Mode per surface:**
 - **Persuade:** the pitch, at the top of `/`.
 - **Operate:** the picker, set your plan, the access sheet, your plans, your plan, the walk-away sheet.
-- **Read:** docs.lium.cash (the docs site's own pages; not covered here).
+- **Read:** docs.lium.finance/stock-plans (the docs site's own pages, kept in the lium-docs repo; not covered here).
 
 **Reference sites** (headless screenshots, 30 Nov 2026):
 - [affirm.com](https://www.affirm.com): light display face at 80px, white pill buttons, dark gradient grounds.
