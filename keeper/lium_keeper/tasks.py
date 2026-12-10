@@ -149,7 +149,8 @@ class Keeper:
             sub = self.store.subscription(p.owner)
             if not sub:
                 continue
-            key = f"reminded:{p.id}:{p.paid}:{window}"
+            # The network is in the key: the mainnet and test sites share one store, and plan numbers start at 1 on both.
+            key = f"reminded:{self.book.chain_id}:{p.id}:{p.paid}:{window}"
             if self.store.sent(key):
                 continue
             text = self.reminder_text(p, due)

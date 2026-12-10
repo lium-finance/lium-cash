@@ -32,6 +32,7 @@ class FakeBook:
         self.usdc_decimals = 6
         self.fallback_delay = 7 * DAY
         self.address = "0xBOOK"
+        self.chain_id = 8453
         self.account = None
         self.dry_run = False
 
@@ -230,6 +231,7 @@ def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     ev = k.remind(k.plans(), due - 3 * DAY + 60)
     assert ev == ["reminder 3d plan 1: telegram, email"]
     assert k.remind(k.plans(), due - 2 * DAY) == []  # already sent for this payment
+    assert store.marked == {"reminded:8453:1:0:3d"}  # the network is in the record: both sites share one store
     ev = k.remind(k.plans(), due - DAY + 60)
     assert ev == ["reminder 1d plan 1: telegram, email"]
     text = sent[0][2]
@@ -255,6 +257,17 @@ def test_a_failed_reminder_is_retried_and_dry_runs_send_nothing(monkeypatch):
     calls.clear()
     assert keeper(b2, FakeStore({BUYER: {"telegram": "42"}})).remind([plan()], t) == ["reminder 1d plan 1: dry run, not sent"]
     assert calls == []
+
+
+def test_a_reminder_sent_on_one_network_does_not_silence_the_other(monkeypatch):
+    monkeypatch.setattr("lium_keeper.tasks.telegram", lambda *a: True)
+    store = FakeStore({BUYER: {"telegram": "42"}})
+    test_net, mainnet = FakeBook([plan()]), FakeBook([plan()])
+    test_net.chain_id = 84532
+    t = mainnet.next_due(1) - DAY + 60
+    assert keeper(test_net, store).remind([plan()], t) == ["reminder 1d plan 1: telegram"]
+    assert keeper(mainnet, store).remind([plan()], t) == ["reminder 1d plan 1: telegram"]  # same plan number, other network
+    assert store.marked == {"reminded:84532:1:0:1d", "reminded:8453:1:0:1d"}
 
 
 def test_no_reminders_without_an_opt_in_or_a_store():
