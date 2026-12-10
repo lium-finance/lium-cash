@@ -15,6 +15,19 @@ async function axe(page: Page) {
 
 const shot = (page: Page, name: string) => page.screenshot({ path: `${SHOTS}/${name}-${test.info().project.name}.png`, fullPage: true });
 
+/**
+ * What a tNVDAc plan of `dollars` over 6 payments asks for today, e.g. "$250.00". The share comes from the menu
+ * the page loads, which is regenerated daily. Call before page.goto, await after.
+ */
+function payToday(page: Page, dollars: number): Promise<string> {
+  return page.waitForResponse((r) => r.ok() && /\/menu(-\d+\.json)?$/.test(new URL(r.url()).pathname)).then(async (r) => {
+    const body = await r.json();
+    const stocks: { symbol: string; terms: { periods: number; downBps: number }[] }[] = (body.menu ?? body).stocks;
+    const { downBps } = stocks.find((s) => s.symbol === 'tNVDAc')!.terms.find((t) => t.periods === 6)!;
+    return `$${((dollars * downBps) / 10_000).toFixed(2)}`;
+  });
+}
+
 test.beforeEach(async ({ page }) => {
   await usePricesFixture(page);
 });
@@ -33,6 +46,7 @@ test('stocks: rows with the day move, sparklines and pills (Paper 30 Nov)', asyn
 });
 
 test('set your plan: chart with ranges, amount clamp, numbers from PlanBook', async ({ page }) => {
+  const today = payToday(page, 1000);
   await page.goto('/plan/tNVDAc');
   await expect(page.locator('#stock-h + p')).toContainText('$');
   const chart = page.getByRole('img', { name: /NVIDIA, one day/ });
@@ -43,8 +57,8 @@ test('set your plan: chart with ranges, amount clamp, numbers from PlanBook', as
   await expect(page.getByRole('img', { name: /NVIDIA, past week/ })).toBeVisible();
   await page.getByRole('button', { name: '1D' }).click();
 
-  // $1,000 Pay in 6 at 25%: $250 today, then the instalments PlanBook computes, and the total.
-  await expect(page.locator('#deal-h + .money')).toHaveText('$250.00');
+  // $1,000 Pay in 6: the menu's share today, then the instalments PlanBook computes, and the total.
+  await expect(page.locator('#deal-h + .money')).toHaveText(await today);
   await expect(page.locator('.kv-total dd')).toHaveText(/^\$1,0\d\d\.\d\d$/);
 
   const amount = page.getByLabel('Amount in dollars');
@@ -79,11 +93,12 @@ test.describe('with the test buyer wallet', () => {
 
   test('access sheet before the first plan: checks, acknowledgement, keyboard', async ({ page }) => {
     await injectWallet(page, key!);
+    const today = payToday(page, 1000);
     await page.goto('/plan/tNVDAc');
     await connect(page);
     await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('lium.ack')).forEach((k) => localStorage.removeItem(k)));
     await page.reload();
-    const pay = page.getByRole('button', { name: /^Pay \$250\.00 USDC$/ });
+    const pay = page.getByRole('button', { name: `Pay ${await today} USDC`, exact: true });
     await expect(pay).toBeEnabled();
     await pay.click();
     const sheet = page.getByRole('dialog', { name: 'Before your first plan' });
@@ -178,10 +193,11 @@ test.describe('with the test buyer wallet', () => {
     test.setTimeout(240_000);
     await page.clock.setFixedTime(new Date()); // the quote's expiry is checked against real time
     const w = await injectWallet(page, key!);
+    const today = payToday(page, 50);
     await page.goto('/plan/tNVDAc');
     await connect(page);
     await page.getByLabel('Amount in dollars').fill('50');
-    const pay = page.getByRole('button', { name: /^Pay \$12\.50 USDC$/ });
+    const pay = page.getByRole('button', { name: `Pay ${await today} USDC`, exact: true });
     await expect(pay).toBeEnabled();
     await pay.click();
     const sheet = page.getByRole('dialog', { name: 'Before your first plan' });
