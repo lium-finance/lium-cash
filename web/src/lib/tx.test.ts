@@ -1,9 +1,10 @@
-import { numberToHex } from 'viem';
+import { Attribution } from 'ox/erc8021';
+import { concat, encodeFunctionData, numberToHex, pad, parseAbi, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { DATA_SUFFIX, isRejection, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, builderSuffix, isRejection, txSuffix, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -153,4 +154,35 @@ describe('useSend and the Builder Code', () => {
     const [{ capabilities }] = asked('wallet_sendCalls')[0].params as [{ capabilities: { dataSuffix: object } }];
     expect(capabilities.dataSuffix).toEqual({ value: DATA_SUFFIX }); // not optional: a wallet that cannot append it must refuse
   });
+
+  // MetaMask can send a single transaction through its own contract ("Added protection"), as it did with
+  // 0xc345da2c…9480c884 on Base: the call is packed as target + value + calldata into the last argument of
+  // redeemDelegations, and the encoding pads it with zeros. Base reads the code only at the very end of the input.
+  it('keeps the code last when MetaMask wraps a single transaction', async () => {
+    await connectOn(network.chain.id, 'switches');
+    await useSend().send([APPROVE], () => {});
+    const [{ to, data }] = asked('eth_sendTransaction')[0].params as [{ to: Hex; data: Hex }];
+    expect(data.endsWith(MARKER)).toBe(true);
+    expect(wrappedByMetaMask(to, data).endsWith(MARKER)).toBe(true);
+  });
 });
+
+describe('txSuffix', () => {
+  const TO = '0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E';
+  const CALL = `0x095ea7b3${'11'.repeat(64)}` as Hex; // a selector and two 32-byte arguments
+
+  it.each(['bc_a', 'bc_q2ncnjca', 'bc_0123456789abcdefghij'])('keeps %s last in a transaction MetaMask wraps', (code) => {
+    const data = concat([CALL, txSuffix(builderSuffix(code))!]);
+    expect(Attribution.fromData(data)?.codes).toEqual([code]);
+    expect(Attribution.fromData(wrappedByMetaMask(TO, data))?.codes).toEqual([code]);
+  });
+
+  it('is nothing without a Builder Code', () => expect(txSuffix(undefined)).toBeUndefined());
+});
+
+const wrappedByMetaMask = (to: Hex, data: Hex) =>
+  encodeFunctionData({
+    abi: parseAbi(['function redeemDelegations(bytes[] permissionContexts, bytes32[] modes, bytes[] executionCallDatas)']),
+    args: [['0x1234'], [pad('0x00')], [concat([to, pad('0x00'), data])]],
+  });
+
