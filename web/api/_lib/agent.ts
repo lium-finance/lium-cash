@@ -1,0 +1,108 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { getAddress, isAddress } from 'viem';
+import { z } from 'zod';
+import { json } from './deps.js';
+import { agentPlan, BRAND, preparePayment, walletPlans, type PlansDeps } from './plans.js';
+
+/**
+ * The agent connector at POST /api/mcp (Model Context Protocol, stateless, JSON answers). Three read-only tools
+ * over api/_lib/plans.ts. prepare_payment builds unsigned transactions; nothing here signs, sends or holds funds.
+ */
+
+const reply = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body, null, 1) }] });
+const refuse = (message: string) => ({ isError: true, content: [{ type: 'text' as const, text: message }] });
+const planNumber = (s: string) => (/^\d{1,20}$/.test(s.trim()) ? BigInt(s.trim()) : null);
+const BAD_WALLET = 'That is not a wallet address. Send the full address, starting with 0x.';
+const BAD_PLAN = 'That is not a plan number. Send the number from the plan page link, for example "12".';
+
+export function agentServer(deps: PlansDeps, origin: string, now: () => number): McpServer {
+  const where = deps.chainId === 8453 ? 'Base' : 'Base Sepolia (test network)';
+  const server = new McpServer(
+    { name: 'lium-own', version: '1.0.0' },
+    {
+      instructions:
+        `${BRAND} plans on ${where}. A person buys a stock token with a plan: part is paid at the start and the rest in scheduled payments. ` +
+        "These tools read a wallet's plans and prepare a payment. Payments are never taken automatically, and nothing here signs or sends a transaction: " +
+        "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything.",
+    },
+  );
+
+  /** Runs a read and turns a failed chain read into a plain refusal the agent can relay. */
+  const read = async (tool: string, fn: () => Promise<ReturnType<typeof reply>>) => {
+    try {
+      return await fn();
+    } catch (e) {
+      console.error(JSON.stringify({ service: 'agent', event: 'tool_error', tool, error: String(e) }));
+      return refuse(`${BRAND} could not read the plans right now. Try again in a minute.`);
+    }
+  };
+
+  server.registerTool(
+    'list_plans',
+    {
+      title: "List a wallet's plans",
+      description: `Every ${BRAND} plan a wallet owns: the stock, payments made, the next payment's amount and due date, the last day to pay it, and the plan page link.`,
+      inputSchema: { wallet: z.string().describe('The wallet address that owns the plans, starting with 0x') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ wallet }) => (isAddress(wallet) ? read('list_plans', async () => reply(await walletPlans(getAddress(wallet), deps, origin, now()))) : refuse(BAD_WALLET)),
+  );
+
+  server.registerTool(
+    'get_plan',
+    {
+      title: 'Get one plan',
+      description: `One ${BRAND} plan by its number: status, payments made, every payment still to come with its due date, and the plan page link.`,
+      inputSchema: { plan_id: z.string().describe('The plan number as text, for example "12"') },
+      annotations: { readOnlyHint: true },
+    },
+    ({ plan_id }) => {
+      const id = planNumber(plan_id);
+      if (id === null) return refuse(BAD_PLAN);
+      return read('get_plan', async () => {
+        const { usdc, plan } = await deps.reader.plan(id);
+        return plan ? reply(agentPlan(plan, usdc, deps, origin)) : refuse(`There is no plan ${id} on ${where}.`);
+      });
+    },
+  );
+
+  server.registerTool(
+    'prepare_payment',
+    {
+      title: 'Prepare the next payment',
+      description:
+        "Builds the unsigned transactions that pay a plan's next payment from the paying wallet: a USDC approval if it is needed, then the payment. " +
+        'It sends nothing. The paying wallet signs and sends them, after the person approves. Each send pays exactly one payment.',
+      inputSchema: {
+        plan_id: z.string().describe('The plan number as text, for example "12"'),
+        payer: z.string().describe('The wallet that will pay and holds the USDC, starting with 0x. It does not have to be the plan owner.'),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ plan_id, payer }) => {
+      const id = planNumber(plan_id);
+      if (id === null) return refuse(BAD_PLAN);
+      if (!isAddress(payer)) return refuse(BAD_WALLET);
+      return read('prepare_payment', async () => {
+        const prepared = await preparePayment(id, getAddress(payer), deps, origin);
+        return prepared ? reply(prepared) : refuse(`There is no plan ${id} on ${where}.`);
+      });
+    },
+  );
+
+  return server;
+}
+
+/** One request, one server: a stateless transport serves a single request. */
+export async function handleMcp(request: Request, deps: PlansDeps | null): Promise<Response> {
+  // No stream is offered, so a GET must not hold the function open.
+  if (request.method !== 'POST') {
+    return json({ error: 'method_not_allowed', message: `This is the ${BRAND} agent connector. Add this address to your AI agent as a connector, or read /llms.txt.` }, 405, { allow: 'POST' });
+  }
+  if (!deps) return json({ error: 'unavailable', message: 'The agent connector is unavailable right now.' }, 503);
+  const server = agentServer(deps, new URL(request.url).origin, () => Math.floor(Date.now() / 1000));
+  const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  await server.connect(transport);
+  return transport.handleRequest(request);
+}

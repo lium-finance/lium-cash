@@ -32,6 +32,7 @@ class FakeBook:
         self.usdc_decimals = 6
         self.fallback_delay = 7 * DAY
         self.address = "0xBOOK"
+        self.chain_id = 8453
         self.account = None
         self.dry_run = False
 
@@ -221,7 +222,7 @@ def test_a_failed_claim_is_alerted_once_and_the_plan_stays_watched():
 def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     sent = []
     monkeypatch.setattr("lium_keeper.tasks.telegram", lambda tok, chat, text: sent.append(("tg", chat, text)) or True)
-    monkeypatch.setattr("lium_keeper.tasks.email", lambda key, frm, to, subj, text: sent.append(("mail", to, text)) or True)
+    monkeypatch.setattr("lium_keeper.tasks.email", lambda key, frm, to, subj, text: sent.append(("mail", to, text, subj)) or True)
     b = FakeBook([plan()])
     store = FakeStore({BUYER: {"telegram": "42", "email": "buyer@example.com"}})
     k = keeper(b, store)
@@ -230,10 +231,12 @@ def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     ev = k.remind(k.plans(), due - 3 * DAY + 60)
     assert ev == ["reminder 3d plan 1: telegram, email"]
     assert k.remind(k.plans(), due - 2 * DAY) == []  # already sent for this payment
+    assert store.marked == {"reminded:8453:1:0:3d"}  # the network is in the record: both sites share one store
     ev = k.remind(k.plans(), due - DAY + 60)
     assert ev == ["reminder 1d plan 1: telegram, email"]
     text = sent[0][2]
     assert "payment 1 of 6, $112.11" in text and "/plans/1" in text
+    assert sent[1][3] == "Your LIUM Own payment is coming up"
     for word in ("loan", "note", "leverage", "option", "collateral", "liquidat"):
         assert word not in text.lower()
 
@@ -257,6 +260,17 @@ def test_a_failed_reminder_is_retried_and_dry_runs_send_nothing(monkeypatch):
     assert calls == []
 
 
+def test_a_reminder_sent_on_one_network_does_not_silence_the_other(monkeypatch):
+    monkeypatch.setattr("lium_keeper.tasks.telegram", lambda *a: True)
+    store = FakeStore({BUYER: {"telegram": "42"}})
+    test_net, mainnet = FakeBook([plan()]), FakeBook([plan()])
+    test_net.chain_id = 84532
+    t = mainnet.next_due(1) - DAY + 60
+    assert keeper(test_net, store).remind([plan()], t) == ["reminder 1d plan 1: telegram"]
+    assert keeper(mainnet, store).remind([plan()], t) == ["reminder 1d plan 1: telegram"]  # same plan number, other network
+    assert store.marked == {"reminded:84532:1:0:1d", "reminded:8453:1:0:1d"}
+
+
 def test_no_reminders_without_an_opt_in_or_a_store():
     b = FakeBook([plan()])
     due = b.next_due(1)
@@ -272,6 +286,7 @@ def test_daily_report_lists_exposure_and_funding():
     b = FakeBook([plan(1), plan(2, start=T0 - 31 * DAY), plan(3, start=T0 - 40 * DAY)])
     k = keeper(b)
     text = k.report(k.plans(), T0 + 60)
+    assert text.startswith("LIUM Own daily report, ")
     assert "NVDAc: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
     assert "allowance to PlanBook $10,000.00" in text
 
@@ -285,3 +300,11 @@ def test_the_reminder_store_is_found_under_the_vercel_names():
     from lium_keeper import config as cfgmod
     c = cfgmod.load({"KEEPER_CHAIN_ID": "84532", "KV_REST_API_URL": "https://kv.example", "KV_REST_API_TOKEN": "t"}, need_chain=False)
     assert (c.upstash_url, c.upstash_token) == ("https://kv.example", "t")
+
+
+def test_reminder_links_go_to_the_site_for_the_keepers_own_network():
+    from lium_keeper import config as cfgmod
+    site = lambda env: cfgmod.load(env, need_chain=False).app_url
+    assert site({"KEEPER_CHAIN_ID": "8453"}) == "https://own.lium.finance"
+    assert site({"KEEPER_CHAIN_ID": "84532"}) == "https://lium-strike.vercel.app"
+    assert site({"KEEPER_CHAIN_ID": "8453", "APP_URL": " https://other.example/ "}) == "https://other.example"

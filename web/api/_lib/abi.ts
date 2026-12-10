@@ -24,6 +24,13 @@ export const planBookAbi = parseAbi([
   'function hashQuote(Quote q) view returns (bytes32)',
   'function nonceUsed(address buyer, uint256 nonce) view returns (bool)',
   'function MAX_DOWN_BPS() view returns (uint256)',
+  // The agent links (api/_lib/plans.ts) read plans and build the pay call.
+  'struct Plan { address owner; uint8 status; uint16 periods; uint16 paid; uint32 ratePpb; address funder; uint32 period; uint32 grace; uint32 maxFeedAge; address stock; uint64 start; uint8 stockDecimals; uint8 feedDecimals; address feed; uint128 units; uint128 balance; uint128 instalment; uint128 principal; uint128 down; uint128 startPrice; uint128 fee; }',
+  'function planIdsOf(address owner_) view returns (uint256[])',
+  'function getPlan(uint256 planId) view returns (Plan)',
+  'function nextDue(uint256 planId) view returns (uint256)',
+  'function defaultAt(uint256 planId) view returns (uint256)',
+  'function pay(uint256 planId) returns (uint256 amount)',
   'error MarketClosed()',
   'error BadPrice(int256 answer)',
   'error StalePrice(uint256 updatedAt)',

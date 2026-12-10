@@ -55,6 +55,29 @@ How the amounts are worked out:
 - **Down payment, fee and instalment:** read from PlanBook (`quoteDown`, `quoteFee`, `instalmentFor`), so the contract is the only source of the maths (C2).
 - **Payment schedule:** follows `PlanBook._pay` exactly.
 
+### Agent links (read-only)
+
+Three functions let a calendar or an AI agent read a wallet's plans. They read PlanBook only: no quote signer key, no store, no sign-in, and no country check (they are not in `web/middleware.ts`), because everything they return is already public on chain. Code: `web/api/_lib/plans.ts`, `calendar.ts` and `agent.ts`. Buyer page: `docs-site/cash/using/ai-agent.md`. Spec: `docs/superpowers/specs/2026-12-10-reminders-agent-access-design.md`.
+
+| Address | Answers |
+|---|---|
+| `GET /api/agent/plans?wallet=0x…` | JSON: each plan's stock, status, payments made and total, the next payment (amount, due date, last day to pay) with the unsigned transactions that pay it, and every payment still to come. Never cached, so an agent that reads again right after paying sees the new state |
+| `GET /api/agent/calendar?wallet=0x…` | An iCalendar feed: one event per payment still to come, with alerts 3 days and 1 day before. Cached at the edge for 5 minutes |
+| `POST /api/mcp` | A stateless connector (Model Context Protocol, streamable HTTP, JSON answers). Tools: `list_plans`, `get_plan`, `prepare_payment`. `GET` answers 405 |
+| `GET /llms.txt` | A plain-text guide to the three above |
+
+- **Refusals:** 400 for a missing or malformed wallet, 405 for the wrong method, 503 when `PLANBOOK_ADDRESS` is not set or the chain cannot be read.
+- **Paying:** `prepare_payment` returns unsigned transactions only: a USDC `approve` for exactly the next payment when the payer's allowance is short, then `PlanBook.pay(planId)`. The server never signs, never sends and never holds funds. Any wallet can pay a plan, and each send pays exactly one payment.
+- **Shape:** the answer has `transactions`, in the order to send them, and `steps`, one line of plain words for each. A transaction is a plain object with exactly `to`, `data`, `value` (a decimal string, always `"0"`) and `chainId`: the raw-transaction shape wallets and wallet services take, Bankr's wallet API among them (read from its documentation, not tested with a Bankr wallet). The plain link carries the same pair under `nextPayment.pay`.
+- **Known limit, paying:** `PlanBook.pay` takes a plan number and no payment number, so a prepared pay step pays whichever payment is next when it lands. If another wallet pays first, the same step pays the following payment. The answer tells the agent to read the plan again right before sending and to stop if `paymentsMade` has moved. A payment-number check belongs in the next PlanBook.
+- **Counts:** `paymentsMade` is PlanBook's own count of regular payments. Paying off early ends a plan without adding to it, so such a plan reads `paid_off` with `paidOffEarly: true`.
+- **List size:** the plans link, `list_plans` and the calendar cover a wallet's newest 50 plans (`MAX_PLANS`). When there are more, the answer carries `olderPlansNotListed` and says so in its first line of advice; `get_plan` reads any plan by number. The calendar cannot say so.
+- **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
+- **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
+- **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.
+- **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another.
+- **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
+
 ## Refusals
 
 Every refusal is `{ "error": "<code>", "message": "<text for the buyer>" }`.
@@ -106,6 +129,10 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `QUOTE_TTL_SECONDS` | `120` | 30 to 600 |
 | `MENU_MAX_AGE_SECONDS` | `172800` | 48 hours |
 | `PLAN_PERIOD_SECONDS`, `PLAN_GRACE_SECONDS` | `2592000`, `259200` | Must fit PlanBook's envelope |
+| `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | | Email reminders: the confirmation code is sent from here. Without both, the email channel stays hidden. Sensitive |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_BOT_NAME`, `TELEGRAM_WEBHOOK_SECRET` | | Telegram reminders: the bot, its username, and the secret Telegram sends with each webhook call to `/api/telegram`. Without them the Telegram channel stays hidden. Sensitive |
+
+The reminder settings are pushed by `web/scripts/reminders-setup.sh`, which also sets the keeper's side and registers the bot's webhook; see `docs/lium-cash/keeper.md`. The reminder opt-ins live in the same store as the invites.
 
 ## Invites
 

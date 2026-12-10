@@ -19,21 +19,20 @@ The keeper:
 - no reminder goes out
 - the menu is priced but not published
 
-## Where it runs (set up 2 Dec 2026)
+## Where it runs (checked 10 Dec 2026)
 
 - **Railway:** project `lium-cash`, service `keeper`. It was deployed with `railway up` from `keeper/`, so it is not connected to GitHub yet.
   - **Start command:** `python -m lium_keeper run`, set on the service. `keeper/railway.json` has the same values, but Railway is retiring config files.
   - **Restart:** on failure, up to 10 times.
-  - **Mode:** pricing-only on Base mainnet (`KEEPER_CHAIN_ID=8453`, no `PLANBOOK_ADDRESS`, `DRY_RUN=false`).
+  - **Mode:** live on Base mainnet (`KEEPER_CHAIN_ID=8453`, `PLANBOOK_ADDRESS` is the mainnet PlanBook, `DRY_RUN=false`). It also prices and publishes the menu and the chart prices.
 - **Railway, service `keeper-sepolia`:** the live keeper on Base Sepolia. It runs every 2 minutes, posts test-feed prices and publishes `menu-84532.json`. See `docs/lium-cash/sepolia.md`.
 - **Vercel Blob:** store `lium-cash-menu`, public, region iad1, linked to the `lium-strike` Vercel project. The menu is at `https://3ardkxpx0h8s67ot.public.blob.vercel-storage.com/lium-cash/menu-8453.json`, which is the quote service's `MENU_URL`.
 - **Keeper key:** `0xaFb3A8301273215c8f48D7e117f94D917B7cb373`.
   - **Where the key is:** in `keys/lium-cash-keeper.json`, which is gitignored, and in the Railway variable `KEEPER_PRIVATE_KEY`.
-  - **Funding:** it holds no ETH yet. Fund it before the keeper goes live on a deployed PlanBook.
-- **Not set up yet:**
-  - the ops channel (`ALERT_WEBHOOK_URL`, or a Telegram bot)
-  - Resend
-  - the Upstash store for reminders and invites
+  - **Funding:** it needs a little ETH on Base for gas; check its balance before relying on it.
+- **Not set up yet on the mainnet keeper (10 Dec 2026):**
+  - the ops channel (`ALERT_WEBHOOK_URL`, or `OPS_TELEGRAM_CHAT_ID` with the bot)
+  - reminders: the store, Resend, the Telegram bot and `APP_URL` are all unset, so it sends no reminders. `web/scripts/reminders-setup.sh` sets them; see "To turn the channels on" below
 
 ## What it does
 
@@ -124,7 +123,10 @@ The app writes the opt-in through `/api/reminders` (`web/api/_lib/reminders.ts`)
 
 ```
 remind:<wallet in lower case>  {"email": "<address>", "telegram": "<chat id>"}   verified channels only
+reminded:<chain id>:<plan>:<payments made>:<3d or 1d>   written by the keeper once a reminder is delivered
 ```
+
+The opt-in is per wallet, not per network, and the mainnet and test sites share one store (the Vercel resource `upstash-lium-cash` is connected to both projects). So a wallet that opts in on one site gets reminders for its plans on both. The sent record carries the chain id because plan numbers start at 1 on each network; without it, a reminder sent for test plan 5 would silence the one for mainnet plan 5.
 
 - **Signed:** every change except the code check is signed by the wallet. The message text is in `web/api/_lib/reminderMessage.ts`, and smart wallets work through ERC-1271 and ERC-6492.
 - **Email:** stored only after the 6-digit code from the email comes back (15 minutes, 5 tries, one code a minute).
@@ -132,7 +134,26 @@ remind:<wallet in lower case>  {"email": "<address>", "telegram": "<chat id>"}  
 - **Off:** removing a channel deletes it. With no channel left, the key is deleted.
 - **Privacy:** `GET /api/reminders?wallet=` answers with booleans only.
 
-**To turn the channels on (Vercel env, and the keeper's Railway env for sending):**
+**To turn the channels on for mainnet, run one script.** It reads three values from a keys file that only the owner fills in (`RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `TELEGRAM_BOT_TOKEN`), and prints names only, never values:
+
+```bash
+VERCEL_DIR=<folder linked to the mainnet Vercel project> STORE_DIR=<folder linked to the project that has the store> RAILWAY_PROJECT_ID=<id> SITE_URL=https://own.lium.finance SITE_FALLBACK_URL=https://lium-cash.vercel.app web/scripts/reminders-setup.sh <keys file>
+```
+
+`SITE_URL` is the address buyers use. The script first checks that the address serves this site: `GET <address>/api/telegram` must answer `{"error":"method_not_allowed"}`, which a parked domain or a missing deployment does not. On 10 Dec 2026 `own.lium.finance` was attached to the Vercel project but its DNS record was pending, so the script then uses `SITE_FALLBACK_URL`, the project's own address, for both the webhook and `APP_URL`, and says so. The fallback gets the same check. With no fallback, or with a fallback that fails it, the script stops before changing anything.
+
+It asks Telegram for the bot's username, makes a new webhook secret, copies the store's address and token from the project that has them, sets five names on Vercel (Production, sensitive) and six on the keeper's Railway service (without a restart), and registers the webhook at `<SITE_URL>/api/telegram`. Every key reaches the other tools on their standard input, never in their arguments, so none shows in the process list. Nothing changes for buyers until the site is deployed again and the keeper is restarted:
+
+1. Run the script.
+2. Merge the code. The merge deploys the public test site: read `/api/agent/plans?wallet=<any wallet>` there and check that the links in the answer start with that site's own address.
+3. Bring the checkout you deploy from up to the merged `main`. Both uploads below send whatever is in that folder.
+4. Upload the keeper (`railway up . --path-as-root` from that checkout's `keeper/`), which also restarts it with the new settings.
+5. Deploy the mainnet site from the folder linked to the mainnet Vercel project.
+6. If step 1 used the fallback address: once `own.lium.finance` answers, run the script again, then repeat steps 4 and 5.
+
+Running the script again is safe: it overwrites the same names and makes a new webhook secret. Run it again once `own.lium.finance` answers, or whenever the site's address changes, because both the webhook and the links in reminders (`APP_URL`) use it. Each run after the first needs the site deployed again straight away and the keeper restarted: Telegram starts sending the new secret at once, the site learns it only on its next deployment, and until then the bot's Start and `/stop` are refused.
+
+**What the script sets (Vercel env, and the keeper's Railway env for sending):**
 - **Email:** `RESEND_API_KEY` and `REMINDER_FROM_EMAIL` (a sender on a domain verified in Resend).
 - **Telegram:** `TELEGRAM_BOT_TOKEN` and `TELEGRAM_BOT_NAME` (the bot's username), plus `TELEGRAM_WEBHOOK_SECRET` on Vercel only. Register the webhook once:
   ```bash
@@ -162,7 +183,7 @@ A channel without its settings stays hidden in the app.
 | `TELEGRAM_BOT_TOKEN`, `OPS_TELEGRAM_CHAT_ID` | | Telegram for ops, and the bot that sends buyer reminders |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Reminder opt-ins and de-duplication; same store as the invites |
 | `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | | Email reminders |
-| `APP_URL` | `https://lium.cash` | Links in reminders |
+| `APP_URL` | `https://own.lium.finance` on Base, `https://lium-strike.vercel.app` on other networks | Links in reminders: the site buyers use on the keeper's own network. The setup script sets it |
 | `STOCKS_FILE` | `keeper/stocks.json` | |
 
 ## Commands

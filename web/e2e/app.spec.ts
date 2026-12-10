@@ -142,9 +142,35 @@ test.describe('with the test buyer wallet', () => {
     await sheet.getByLabel('6-digit code from the email').fill('123456');
     await sheet.getByRole('button', { name: 'Confirm' }).click();
     await expect(sheet.getByText('On', { exact: true })).toBeVisible();
+    // The calendar and AI agent links sit under the message channels and carry this wallet.
+    await expect(sheet.getByRole('textbox', { name: 'Calendar' })).toHaveValue(new RegExp(`/api/agent/calendar\\?wallet=${w.address}$`));
+    await expect(sheet.getByRole('textbox', { name: 'AI agent' })).toHaveValue(new RegExp(`/api/agent/plans\\?wallet=${w.address}$`));
     await shot(page, 'reminders');
     await sheet.getByRole('button', { name: 'Done' }).click();
     await expect(row).toContainText('Reminders on: before each payment, by email.');
+  });
+
+  test('reminders with no email or Telegram set up: the calendar and AI agent links still show', async ({ page, context }) => {
+    const w = await injectWallet(page, key!);
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']).catch(() => undefined);
+    await page.route('**/api/reminders**', (route) => route.fulfill({ json: { on: false, email: false, telegram: false, pendingEmail: false, channels: { email: false, telegram: false } } }));
+    await page.goto('/plans');
+    await connect(page);
+    const row = page.locator('.remind-row');
+    await expect(row).toContainText('See every due date in your calendar or your AI agent.');
+    await row.getByRole('button', { name: 'Set up' }).click();
+    const sheet = page.getByRole('dialog', { name: 'Payment reminders' });
+    await expect(sheet.getByRole('heading', { name: 'Email' })).toHaveCount(0);
+    await expect(sheet.getByRole('heading', { name: 'Telegram' })).toHaveCount(0);
+    const calendar = sheet.getByRole('textbox', { name: 'Calendar' });
+    await expect(calendar).toHaveValue(new RegExp(`/api/agent/calendar\\?wallet=${w.address}$`));
+    await expect(sheet.getByRole('textbox', { name: 'AI agent' })).toHaveValue(new RegExp(`/api/agent/plans\\?wallet=${w.address}$`));
+    await sheet.getByRole('button', { name: 'Copy link' }).first().click();
+    await expect(sheet.getByRole('button', { name: 'Copied' })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(await calendar.inputValue());
+    await expect(sheet).not.toContainText(/email or Telegram/); // that promise belongs to the message channels only
+    await axe(page);
+    await shot(page, 'reminders-links');
   });
 
   test('opens a $50 plan on Base Sepolia (E2E_TX=1)', async ({ page }) => {

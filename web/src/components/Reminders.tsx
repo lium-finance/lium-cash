@@ -19,24 +19,50 @@ function Bell() {
   );
 }
 
+const NO_CHANNELS: ReminderStatus = { on: false, email: false, telegram: false, pendingEmail: false, channels: { email: false, telegram: false } };
+
 /**
- * The reminders row (Paper "You own it", D10, DT9): "Remind me" when off, "Reminders on" when on. Hidden when this
- * deployment has no reminder channel set up.
+ * The reminders row (Paper "You own it", D10, DT9): "Remind me" when off, "Reminders on" when on. When this
+ * deployment has no email or Telegram channel (or its status cannot be read), the row still opens the sheet for
+ * the calendar and AI agent links, which need neither.
  */
 export function RemindersRow({ wallet }: { wallet: Address }) {
   const status = useReminderStatus(wallet);
   const [open, setOpen] = useState(false);
-  const s = status.data;
-  if (!s || (!s.channels.email && !s.channels.telegram)) return null;
+  const s = status.data ?? (status.isError ? NO_CHANNELS : undefined);
+  if (!s) return null;
+  const messages = s.channels.email || s.channels.telegram;
   const by = [s.email && 'email', s.telegram && 'Telegram'].filter(Boolean).join(' and ');
   return (
     <div className="remind-row section">
       <Bell />
       <p style={{ margin: 0, flex: 1 }}>
-        {s.on ? `Reminders on: ${CADENCE}, by ${by}.` : s.pendingEmail ? 'Check your email for your code.' : `Get a reminder ${CADENCE}.`}
+        {!messages ? 'See every due date in your calendar or your AI agent.' : s.on ? `Reminders on: ${CADENCE}, by ${by}.` : s.pendingEmail ? 'Check your email for your code.' : `Get a reminder ${CADENCE}.`}
       </p>
-      <button className="btn btn-outline btn-sm" onClick={() => setOpen(true)}>{s.on ? 'Change' : s.pendingEmail ? 'Enter code' : 'Remind me'}</button>
+      <button className="btn btn-outline btn-sm" onClick={() => setOpen(true)}>{!messages ? 'Set up' : s.on ? 'Change' : s.pendingEmail ? 'Enter code' : 'Remind me'}</button>
       {open && <RemindersSheet wallet={wallet} status={s} onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/** A link the buyer copies into another app. Read-only: nothing here asks the wallet to sign. */
+function CopyLink({ id, labelledBy, link }: { id: string; labelledBy: string; link: string }) {
+  const [copied, setCopied] = useState(false);
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(link);
+    } catch {
+      (document.getElementById(id) as HTMLInputElement | null)?.select(); // no clipboard access: leave it selected to copy by hand
+      return;
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+  return (
+    <div className="invite-form">
+      <input id={id} className="input" readOnly value={link} aria-labelledby={labelledBy} onFocus={(e) => e.currentTarget.select()} style={{ textTransform: 'none' }} />
+      <button type="button" className="btn btn-outline btn-sm" onClick={copy}>{copied ? 'Copied' : 'Copy link'}</button>
+      <span className="sr-only" role="status">{copied ? 'Link copied' : ''}</span>
     </div>
   );
 }
@@ -68,10 +94,16 @@ function RemindersSheet({ wallet, status, onClose }: { wallet: Address; status: 
   }
 
   const emailOk = EMAIL_RE.test(email.trim());
+  const messages = status.channels.email || status.channels.telegram;
+  const base = `${window.location.origin}/api/agent`;
   return (
     <Sheet labelledBy="remind-h" onClose={onClose}>
       <h2 id="remind-h" className="heading">Payment reminders</h2>
-      <p className="muted" style={{ margin: 0 }}>We'll message you {CADENCE}. Your wallet asks you to sign each change; it costs nothing.</p>
+      <p className="muted" style={{ margin: 0 }}>
+        {messages
+          ? `We'll message you ${CADENCE}. Your wallet asks you to sign each change; it costs nothing.`
+          : 'See every due date in your calendar, or let your AI agent keep track of your payments.'}
+      </p>
 
       {status.channels.email && (
         <section className="remind-channel" aria-labelledby="remind-email-h">
@@ -125,8 +157,23 @@ function RemindersSheet({ wallet, status, onClose }: { wallet: Address; status: 
         </section>
       )}
 
+      <section className="remind-channel" aria-labelledby="remind-cal-h">
+        <h3 id="remind-cal-h" className="row-name" style={{ margin: 0 }}>Calendar</h3>
+        <CopyLink id="remind-cal" labelledBy="remind-cal-h" link={`${base}/calendar?wallet=${wallet}`} />
+        <p className="field-help">Add this link to your calendar app as a subscription. It shows every due date and keeps itself up to date. Alerts depend on your calendar app.</p>
+      </section>
+
+      <section className="remind-channel" aria-labelledby="remind-agent-h">
+        <h3 id="remind-agent-h" className="row-name" style={{ margin: 0 }}>AI agent</h3>
+        <CopyLink id="remind-agent" labelledBy="remind-agent-h" link={`${base}/plans?wallet=${wallet}`} />
+        <p className="field-help">
+          Give this link to your AI agent, such as Claude or ChatGPT. It can read your plans and due dates and get a payment ready for you to approve. The link cannot move money.
+        </p>
+      </section>
+
       <div aria-live="polite">{error && <p className="notice notice-error" role="alert">{error}</p>}</div>
-      <p className="legal">We use your email or Telegram only for these reminders. Nothing goes on chain. Turn them off here any time, or send /stop to the bot.</p>
+      {messages && <p className="legal">We use your email or Telegram only for these reminders. Nothing goes on chain. Turn them off here any time, or send /stop to the bot.</p>}
+      <p className="legal">Anyone who has a link can see this wallet's plans and due dates, which are already public on the network. The links cannot change anything.</p>
       {status.on && (
         <button className="btn btn-outline" disabled={!!busy} onClick={() => act('off-all', async () => refresh(await changeReminders(signMessageAsync, wallet, { action: 'off', channel: 'all' })))}>
           Turn all reminders off
