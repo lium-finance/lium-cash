@@ -6,9 +6,11 @@ import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { WagmiProvider } from 'wagmi';
 import { Layout } from './components/Layout';
+import { BasketPlanPage } from './pages/BasketPlanPage';
 import { Home } from './pages/Home';
 import { PlanPage } from './pages/PlanPage';
 import { Plans } from './pages/Plans';
+import { SetBasket } from './pages/SetBasket';
 import { SetPlan } from './pages/SetPlan';
 import { PRIVY_APP_ID } from './config';
 import { wagmiConfig } from './wagmi';
@@ -31,7 +33,9 @@ createRoot(document.getElementById('root')!).render(
             <Route element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="plan/:symbol" element={<SetPlan />} />
+              <Route path="basket/:id" element={<SetBasket />} />
               <Route path="plans" element={<Plans />} />
+              <Route path="plans/basket/:id" element={<BasketPlanPage />} />
               <Route path="plans/:id" element={<PlanPage />} />
               <Route path="*" element={<p className="section">That page doesn't exist.</p>} />
             </Route>

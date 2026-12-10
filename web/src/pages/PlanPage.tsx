@@ -17,7 +17,7 @@ import { RemindersRow } from '../components/Reminders';
 import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 /** The payments still to come, with their due dates (Paper "Schedule"). */
-function Schedule({ p }: { p: PlanView }) {
+export function Schedule({ p }: { p: Pick<PlanView, 'balance' | 'ratePpb' | 'periods' | 'paid' | 'instalment' | 'nextDue' | 'period'> }) {
   const left = paymentSchedule(p.balance, BigInt(p.ratePpb), p.periods - p.paid, p.instalment).payments;
   const due = (i: number) => Number(p.nextDue) + i * p.period;
   const day = (sec: number) => (network.testnet ? dateTime(sec) : new Date(sec * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }));

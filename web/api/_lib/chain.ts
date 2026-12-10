@@ -111,7 +111,7 @@ export function planBookReader(client: PublicClient, book: Address): BookReader 
   };
 }
 
-function priceErrorOr(e: Error): Error {
+export function priceErrorOr(e: Error): Error {
   if (e instanceof BaseError) {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError);
     if (revert instanceof ContractFunctionRevertedError && PRICE_ERRORS.has(revert.data?.errorName ?? '')) {
