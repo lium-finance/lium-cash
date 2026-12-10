@@ -29,12 +29,12 @@ function plan(over: Partial<RawPlan> = {}): RawPlan {
   };
 }
 
-function deps(plans: RawPlan[], payer = { allowance: 0n, balance: 500_000_000n }): PlansDeps {
+function deps(plans: RawPlan[], payer = { allowance: 0n, balance: 500_000_000n }, notListed = 0): PlansDeps {
   return {
     chainId: 8453,
     planBook: PLANBOOK,
     reader: {
-      plansOf: async () => ({ usdc: USDC, plans }),
+      plansOf: async () => ({ usdc: USDC, plans, notListed }),
       plan: async (id) => ({ usdc: USDC, plan: plans.find((p) => p.id === id) ?? null }),
       payer: async () => payer,
     },
@@ -64,9 +64,13 @@ describe('plans for an agent', () => {
   });
 
   it('gives a paid-off or ended plan no payment and no transactions', () => {
+    // PlanBook's own count: paying off early ends the plan without adding to it, so the answer says so instead.
     const paidOff = agentPlan(plan({ status: 2, balance: 0n, paid: 4 }), USDC, deps([]), ORIGIN);
-    expect(paidOff).toMatchObject({ status: 'paid_off', paymentsMade: 6 });
+    expect(paidOff).toMatchObject({ status: 'paid_off', paymentsMade: 4, paymentsTotal: 6, paidOffEarly: true });
     expect(paidOff.nextPayment).toBeUndefined();
+    const onSchedule = agentPlan(plan({ status: 2, balance: 0n, paid: 6 }), USDC, deps([]), ORIGIN);
+    expect(onSchedule).toMatchObject({ status: 'paid_off', paymentsMade: 6 });
+    expect(onSchedule).not.toHaveProperty('paidOffEarly');
     const ended = agentPlan(plan({ status: 3 }), USDC, deps([]), ORIGIN);
     expect(ended).toMatchObject({ status: 'ended', paymentsMade: 2 });
     expect(ended.nextPayment).toBeUndefined();
@@ -83,6 +87,13 @@ describe('plans for an agent', () => {
     expect(body).toMatchObject({ service: 'LIUM Own', network: { name: 'Base', chainId: 8453 }, planBook: PLANBOOK, wallet: BUYER, asOf: new Date(NOW * 1000).toISOString() });
     expect(body.more).toEqual({ calendar: `https://lium.cash/api/agent/calendar?wallet=${BUYER}`, connector: 'https://lium.cash/api/mcp', guide: 'https://lium.cash/llms.txt' });
     expect(JSON.stringify(body)).not.toMatch(/\b(loan|leverage|option|note|certificate|instalment|down payment)\b/i);
+    expect(body).not.toHaveProperty('olderPlansNotListed');
+  });
+
+  it('says so when older plans are left out of the list', async () => {
+    const body = await walletPlans(BUYER, deps([plan()], undefined, 3), ORIGIN, NOW);
+    expect(body).toMatchObject({ olderPlansNotListed: 3 });
+    expect(body.notes[0]).toBe("Only this wallet's newest 50 plans are listed. 3 older plans are left out and may still be open: read one by its number.");
   });
 });
 
@@ -120,6 +131,8 @@ describe('payment transactions', () => {
     expect(r.payer).toEqual({ address: PAYER, usdcBalance: '500.00', hasEnough: true, allowanceCoversIt: false });
     expect(r.rules!.join(' ')).toMatch(/approval first/);
     expect(r.rules!.join(' ')).toMatch(/exactly one payment/);
+    // PlanBook.pay takes no payment number: if someone else pays first, the same transaction pays the next one.
+    expect(r.rules!.join(' ')).toMatch(/If paymentsMade is no longer 2, stop/);
     expect(r.rules!.join(' ')).toMatch(/paymentsMade should be 3/);
   });
 
@@ -170,6 +183,13 @@ describe('the chain reader', () => {
     expect(usdc).toEqual(USDC);
     expect(plans.map((p) => [p.id, p.paid, p.nextDue, p.defaultAt, p.symbol])).toEqual([[3n, 3, 1003n, 2003n, 'NVDAc'], [2n, 2, 1002n, 2002n, 'NVDAc'], [1n, 1, 1001n, 2001n, 'NVDAc']]);
     expect(calls).toEqual([['planIdsOf', 'usdc', 'usdcDecimals'], ['getPlan', 'nextDue', 'defaultAt', 'getPlan', 'nextDue', 'defaultAt', 'getPlan', 'nextDue', 'defaultAt'], ['symbol']]);
+  });
+
+  it('lists the newest 50 plans and counts the older ones it left out', async () => {
+    const { reader } = client(Array.from({ length: 53 }, (_, i) => BigInt(i + 1)));
+    const { plans, notListed } = await reader.plansOf(BUYER);
+    expect([plans.length, plans[0].id, plans.at(-1)!.id, notListed]).toEqual([50, 53n, 4n, 3]);
+    expect((await client([1n]).reader.plansOf(BUYER)).notListed).toBe(0);
   });
 
   it('treats a plan number that was never used as not found', async () => {

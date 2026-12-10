@@ -63,6 +63,14 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 
 - Calendar apps decide whether a subscribed feed may show alerts and how often it refreshes. The feed carries
   alerts 3 days and 1 day before each due date, but the app copy promises only the due dates.
+- `PlanBook.pay` takes no payment number. A prepared pay step pays whichever payment is next when it lands, so
+  if another wallet pays first it pays the following one. The answer tells the agent to read the plan again right
+  before sending. A real guard needs a new PlanBook.
+- The plans link, `list_plans` and the calendar cover a wallet's newest 50 plans and say when older ones are left
+  out (the calendar cannot).
+- The calendar feed keeps `METHOD:PUBLISH` without an organizer on each event. A review asked for it to go; it
+  stays because Google's own public holiday feed is published the same way (317 events, no organizer, checked
+  10 Dec 2026). The feed was not tested in Google, Apple or Outlook calendars.
 - The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps,
   and not with a Bankr wallet (its steps on the buyer page come from Bankr's documentation).
 - The mainnet site's address is `https://own.lium.finance`. It did not answer on 10 Dec 2026 (DNS pending), so the

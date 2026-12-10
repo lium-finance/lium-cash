@@ -11,6 +11,8 @@ Everything below is public chain data. There is no sign-in and no key.
 GET /api/agent/plans?wallet=<wallet address>
 
 JSON. Each open plan has `nextPayment` (amount, due date, last day to pay) and `paymentsToCome`. Dates are UTC.
+`paymentsMade` counts regular payments; a plan paid off before its last payment has `paidOffEarly`. The list holds
+the wallet's newest 50 plans: `olderPlansNotListed` appears when there are more, and those can be read by number.
 
 ## Calendar
 
@@ -29,6 +31,7 @@ Streamable HTTP, no sign-in. Tools: `list_plans` (wallet), `get_plan` (plan_id),
 - `nextPayment.pay` and `prepare_payment` give `transactions`, the unsigned transactions in the order to send them (a USDC approval, then the payment), and `steps`, one line of plain words for each. Each transaction is a plain object with exactly `to`, `data`, `value` (a decimal string, always "0") and `chainId`, the shape wallets and wallet services take as a raw transaction.
 - The paying wallet signs and sends them. LIUM Own never signs, sends or holds anything.
 - Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send it twice.
+- The payment step names the plan, not a payment number. Right before sending, read the plan again: if `paymentsMade` has gone up since the steps were prepared, someone has paid already and the step would pay the following payment.
 - Get the person's approval before sending anything. Read the plan again afterwards.
 - A payment still unpaid after `lastDayToPay` means the plan can be ended and the stock split at that day's price.
 

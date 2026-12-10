@@ -39,8 +39,8 @@ export interface RawPlan {
 }
 
 export interface PlansReader {
-  /** A wallet's plans, newest first. */
-  plansOf(wallet: Address): Promise<{ usdc: Usdc; plans: RawPlan[] }>;
+  /** A wallet's newest MAX_PLANS plans, newest first, and how many older ones were left out. */
+  plansOf(wallet: Address): Promise<{ usdc: Usdc; plans: RawPlan[]; notListed: number }>;
   /** One plan; null when that number was never used (getPlan returns an empty record, it does not revert). */
   plan(id: bigint): Promise<{ usdc: Usdc; plan: RawPlan | null }>;
   /** What the paying wallet holds, and what it already lets PlanBook take. */
@@ -86,6 +86,8 @@ export interface AgentPlan {
   status: (typeof STATUS)[number];
   paymentsMade: number;
   paymentsTotal: number;
+  /** Paid-off plans only: the rest was paid in one go before the last scheduled payment. */
+  paidOffEarly?: true;
   url: string;
   /** Open plans only: the next payment and the unsigned transactions that pay it. */
   nextPayment?: Payment & { pay: PaymentSteps };
@@ -157,9 +159,10 @@ export function agentPlan(p: RawPlan, usdc: Usdc, deps: Pick<PlansDeps, 'chainId
     stock: { symbol: p.symbol, address: p.stock },
     owner: p.owner,
     status,
-    // A paid-off plan has made every payment, even when the last ones were covered by paying off early.
-    paymentsMade: status === 'paid_off' ? p.periods : p.paid,
+    // PlanBook counts regular payments only: paying off early ends the plan without adding to the count.
+    paymentsMade: p.paid,
     paymentsTotal: p.periods,
+    ...(status === 'paid_off' && p.paid < p.periods ? { paidOffEarly: true as const } : {}),
     url: `${origin}/plans/${p.id}`,
   };
   const coming = paymentsToCome(p).map((c) => ({
@@ -178,7 +181,7 @@ export function agentPlan(p: RawPlan, usdc: Usdc, deps: Pick<PlansDeps, 'chainId
 
 /** The body of GET /api/agent/plans, also what the connector's list_plans returns. */
 export async function walletPlans(wallet: Address, deps: PlansDeps, origin: string, now: number) {
-  const { usdc, plans } = await deps.reader.plansOf(wallet);
+  const { usdc, plans, notListed } = await deps.reader.plansOf(wallet);
   return {
     service: BRAND,
     network: { name: network(deps.chainId), chainId: deps.chainId },
@@ -187,7 +190,9 @@ export async function walletPlans(wallet: Address, deps: PlansDeps, origin: stri
     wallet,
     asOf: new Date(now * 1000).toISOString(),
     plans: plans.map((p) => agentPlan(p, usdc, deps, origin)),
+    ...(notListed > 0 ? { olderPlansNotListed: notListed } : {}),
     notes: [
+      ...(notListed > 0 ? [`Only this wallet's newest ${MAX_PLANS} plans are listed. ${notListed} older ${notListed === 1 ? 'plan is' : 'plans are'} left out and may still be open: read one by its number.`] : []),
       'Payments are never taken automatically. Each open plan lists, under nextPayment.pay, the unsigned transactions that pay its next payment (to, data, value, chainId) in the order to send them; the paying wallet signs and sends them. ' + BRAND + ' never signs or sends anything.',
       "Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send the pay transaction twice.",
       "Get the person's approval before sending anything, and read the plan again afterwards.",
@@ -222,6 +227,7 @@ export async function preparePayment(planId: bigint, payer: Address, deps: Plans
     rules: [
       "Get the person's approval first: show them the amount, the plan, its owner and the paying wallet.",
       `Send the transactions in order from ${payer} on ${where} (chain id ${deps.chainId}). ${BRAND} never signs or sends anything.`,
+      `Right before sending, read the plan again. If paymentsMade is no longer ${next.number - 1}, stop: someone has already paid this payment, and the pay transaction would pay the one after it.`,
       'Each send of the pay transaction pays exactly one payment. Do not send it twice.',
       `Afterwards read the plan again: paymentsMade should be ${next.number}.`,
       ...(balance >= amount ? [] : [`The paying wallet holds $${cents(balance, usdc.decimals)} USDC, less than the payment. The payment would fail until it holds more.`]),
@@ -283,7 +289,7 @@ export function plansReader(client: PublicClient, book: Address): PlansReader {
         allowFailure: false,
         contracts: [{ ...c, functionName: 'planIdsOf', args: [wallet] }, { ...c, functionName: 'usdc' }, { ...c, functionName: 'usdcDecimals' }],
       });
-      return { usdc: { address, decimals }, plans: await load(ids.slice(-MAX_PLANS).reverse()) };
+      return { usdc: { address, decimals }, plans: await load(ids.slice(-MAX_PLANS).reverse()), notListed: Math.max(0, ids.length - MAX_PLANS) };
     },
     async plan(id) {
       const [usdc, plans] = await Promise.all([usdcOf(), load([id])]);

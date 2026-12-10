@@ -56,7 +56,14 @@ tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 
 # The bot's username, asked from Telegram, so it cannot be mistyped.
-TELEGRAM_BOT_NAME="$(curl -sS --fail "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getMe" | jq -r '.result.username // empty')"
+# Calls one Telegram bot method. The token and every value reach curl on its standard input, as curl config
+# lines, so they never show in the process list. Each extra argument is one config line.
+telegram() {
+  local method="$1"; shift
+  { printf 'url = "https://api.telegram.org/bot%s/%s"\n' "$TELEGRAM_BOT_TOKEN" "$method"; [ $# -eq 0 ] || printf '%s\n' "$@"; } \
+    | curl -sS --fail --config -
+}
+TELEGRAM_BOT_NAME="$(telegram getMe | jq -r '.result.username // empty')"
 [ -n "$TELEGRAM_BOT_NAME" ] || { echo "Telegram did not accept the bot token" >&2; exit 1; }
 TELEGRAM_WEBHOOK_SECRET="$(openssl rand -hex 32)"
 
@@ -83,9 +90,11 @@ for name in KV_REST_API_URL KV_REST_API_TOKEN RESEND_API_KEY REMINDER_FROM_EMAIL
 done
 
 echo "3 of 3: Telegram"
-curl -sS --fail "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/setWebhook" \
-  --form-string "url=${SITE_URL}/api/telegram" \
-  --form-string "secret_token=${TELEGRAM_WEBHOOK_SECRET}" \
-  --form-string 'allowed_updates=["message"]' | jq -r '"  " + (.description // "no answer")'
+telegram setWebhook \
+  "form-string = \"url=${SITE_URL}/api/telegram\"" \
+  "form-string = \"secret_token=${TELEGRAM_WEBHOOK_SECRET}\"" \
+  'form-string = "allowed_updates=[\"message\"]"' | jq -r '"  " + (.description // "no answer")'
 
-echo "Done for ${SITE_URL}. Bot: @${TELEGRAM_BOT_NAME}. Reminders start after the site and the keeper are next deployed."
+echo "Done for ${SITE_URL}. Bot: @${TELEGRAM_BOT_NAME}."
+echo "Deploy the site next: Telegram already sends the new webhook secret, so the bot answers only after that"
+echo "deployment. Reminders start once the keeper is deployed too."
