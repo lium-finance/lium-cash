@@ -68,6 +68,7 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 
 - **Refusals:** 400 for a missing or malformed wallet, 405 for the wrong method, 503 when `PLANBOOK_ADDRESS` is not set or the chain cannot be read.
 - **Paying:** `prepare_payment` returns unsigned transactions only: a USDC `approve` for exactly the next payment when the payer's allowance is short, then `PlanBook.pay(planId)`. The server never signs, never sends and never holds funds. Any wallet can pay a plan, and each send pays exactly one payment.
+- **Shape:** the answer has `transactions`, in the order to send them, and `steps`, one line of plain words for each. A transaction is a plain object with exactly `to`, `data`, `value` (a decimal string, always `"0"`) and `chainId`: the raw-transaction shape wallets and wallet services take, Bankr's wallet API among them (read from its documentation, not tested with a Bankr wallet). The plain link carries the same pair under `nextPayment.pay`.
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
 - **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.

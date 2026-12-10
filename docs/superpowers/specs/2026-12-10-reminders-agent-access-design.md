@@ -28,7 +28,10 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 4. **Payment preparation.** `prepare_payment` returns unsigned transactions only: a USDC approval for exactly the
    next payment when the paying wallet's allowance is short, then `PlanBook.pay(planId)`. The server never signs
    and never holds funds. The answer names the amount, the plan's owner, the contract and the network, says that
-   each send pays one payment, and tells the agent to get the person's approval first.
+   each send pays one payment, and tells the agent to get the person's approval first. Each transaction is a
+   plain object with exactly `to`, `data`, `value` (a decimal string, always "0") and `chainId`, in send order,
+   with one line of plain words per transaction beside them in `steps`: the raw-transaction shape wallets and
+   wallet services such as Bankr take.
 5. **Keeper.** The "already reminded" record gains the network: `reminded:<chain id>:<plan>:<paid>:<window>`.
    The mainnet and test sites share one store, and plan numbers start from 1 on both.
 6. **App.** The reminders sheet gains two sections in the existing pattern, "Calendar" and "AI agent", each with
@@ -60,7 +63,13 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 
 - Calendar apps decide whether a subscribed feed may show alerts and how often it refreshes. The feed carries
   alerts 3 days and 1 day before each due date, but the app copy promises only the due dates.
-- The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps.
+- The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps,
+  and not with a Bankr wallet (its steps on the buyer page come from Bankr's documentation).
+- The mainnet site's address is `https://own.lium.finance`. It did not answer on 10 Dec 2026 (DNS pending), so the
+  setup script falls back to `https://lium-cash.vercel.app` until it does; run the script again after that. No
+  link in the code names either address: they come from the request, or from `APP_URL` in the keeper.
+- The reminders sheet has no link to the guide page: the docs address in `web/src/config.ts` does not resolve.
+  Add the link back once the docs have a live address.
 - On Base Sepolia, `web/scripts/agent-smoke.ts` opened a test plan and paid one payment with exactly the
   transactions `prepare_payment` returned (plan 10, 10 Dec 2026). A second test plan (11) was paid off in full the
   same way, last payment included.
@@ -77,3 +86,5 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
 3. Bring the checkout used for deploys up to the merged `main`.
 4. Upload the keeper from that checkout (new record name, new settings).
 5. Deploy the mainnet site from that checkout (new settings, new links).
+6. If step 1 used the fallback address: once `own.lium.finance` answers, run the script again, then repeat
+   steps 4 and 5.
