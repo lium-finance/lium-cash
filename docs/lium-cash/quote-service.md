@@ -71,7 +71,7 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
 - **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.
-- **Function count:** the site now has 11 functions; Vercel's Hobby plan allows 12.
+- **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another.
 - **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
 
 ## Refusals

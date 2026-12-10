@@ -62,13 +62,18 @@ ready-made payment transaction; email and Telegram reminders go on for mainnet; 
   alerts 3 days and 1 day before each due date, but the app copy promises only the due dates.
 - The connector was tested with the protocol's own client library, not inside the Claude, ChatGPT or Grok apps.
 - On Base Sepolia, `web/scripts/agent-smoke.ts` opened a test plan and paid one payment with exactly the
-  transactions `prepare_payment` returned (plan 10, 10 Dec 2026).
+  transactions `prepare_payment` returned (plan 10, 10 Dec 2026). A second test plan (11) was paid off in full the
+  same way, last payment included.
+- The links in the answers use the address the request came in on. That was checked with a stand-in address and on
+  a local Vercel build, not on a deployed site: check it on the test site after the merge, before the mainnet deploy.
 - A real email, a real Telegram message and a real agent payment on mainnet are untested until the owner's keys
   exist and the owner tests a plan.
 
 ## Go-live order
 
 1. The owner runs `reminders-setup.sh` (no restart, no deploy).
-2. Merge on both repos.
-3. Upload the keeper (new record name, new settings).
-4. Deploy the mainnet site (new settings, new links).
+2. Merge on both repos. The merge deploys the public test site: read `/api/agent/plans?wallet=…` there and check
+   that the links in the answer start with that site's own address.
+3. Bring the checkout used for deploys up to the merged `main`.
+4. Upload the keeper from that checkout (new record name, new settings).
+5. Deploy the mainnet site from that checkout (new settings, new links).

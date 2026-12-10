@@ -34,4 +34,4 @@ Streamable HTTP, no sign-in. Tools: `list_plans` (wallet), `get_plan` (plan_id),
 
 ## For people
 
-The plan page is at /plans/<plan number>. Help is at https://docs.lium.cash
+The plan page is at /plans/<plan number>.

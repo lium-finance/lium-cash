@@ -143,9 +143,10 @@ VERCEL_DIR=<folder linked to the mainnet Vercel project> STORE_DIR=<folder linke
 It asks Telegram for the bot's username, makes a new webhook secret, copies the store's address and token from the project that has them, sets five names on Vercel (Production, sensitive) and six on the keeper's Railway service (without a restart), and registers the webhook at `<SITE_URL>/api/telegram`. Nothing changes for buyers until the site is deployed again and the keeper is restarted:
 
 1. Run the script.
-2. Merge the code.
-3. Upload the keeper (`railway up . --path-as-root` from `keeper/`), which also restarts it with the new settings.
-4. Deploy the mainnet site.
+2. Merge the code. The merge deploys the public test site: read `/api/agent/plans?wallet=<any wallet>` there and check that the links in the answer start with that site's own address.
+3. Bring the checkout you deploy from up to the merged `main`. Both uploads below send whatever is in that folder.
+4. Upload the keeper (`railway up . --path-as-root` from that checkout's `keeper/`), which also restarts it with the new settings.
+5. Deploy the mainnet site from the folder linked to the mainnet Vercel project.
 
 Running the script again is safe: it overwrites the same names and makes a new webhook secret. If the site's address changes, run it again with the new `SITE_URL`, because both the webhook and the links in reminders (`APP_URL`) use it.
 
