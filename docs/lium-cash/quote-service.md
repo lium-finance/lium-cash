@@ -1,6 +1,6 @@
 # Quote service (T4)
 
-The lium.cash quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts. It runs as two Vercel Functions in the `web/` project:
+The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts. It runs as two Vercel Functions in the `web/` project:
 
 - `GET /api/menu`
 - `POST /api/quote`
