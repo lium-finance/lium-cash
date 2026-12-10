@@ -125,7 +125,7 @@ class PricingSchedule:
 def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, clock=lambda: dt.datetime.now(dt.timezone.utc),
          keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None,
          prices: PriceSeries | None = None, publish_series=publish_prices) -> None:
-    """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode, before PlanBook is deployed)."""
+    """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode)."""
     k = keeper or (make_keeper(cfg) if cfg.keeper_enabled else None)
     poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if k and cfg.test_feeds and keeper is None else None
     ops = k.ops if k else (ops or Ops(cfg.alert_webhook, cfg.telegram_token, cfg.ops_chat_id))

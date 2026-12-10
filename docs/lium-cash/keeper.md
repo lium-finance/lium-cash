@@ -250,5 +250,4 @@ The suite has 43 tests:
 
 - **Nasdaq from Railway:** cloud IP addresses may be blocked (review note C3). A Railway run will show it. If it is blocked, the pricing job alerts and quotes stop after 48 hours. A second data source (Alpaca option snapshots) is the follow-up.
 - **Month-one volatility:** the ~30-day puts near 72% of spot have very wide spreads, and the model uses the mid of bid and ask, as the research did. This errs high, which means larger down payments, but it moves from day to day.
-- **Real services:** Telegram, Resend, Upstash and the Vercel Blob upload have not been called with real credentials. The keeper has not run against a deployed PlanBook; the first is Base Sepolia (T8).
-- **Railway:** no service has been created. Creating it needs your go-ahead.
+- **Real services:** Telegram, Resend and Upstash have not been called with real credentials.
