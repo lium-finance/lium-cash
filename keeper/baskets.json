@@ -1,5 +1,8 @@
 {
-  "note": "Baskets the pricing job prices, per chain id. `id` is the basket's id in BasketBook, and the stocks are in the order of its legs (script/DeployBasketBookMainnet.s.sol); weights are equal. `correlation` is the correlation of daily log returns the model uses (own/research/2026-12-11-baskets/corr.py): the full common history of the eleven tickers, which is higher on average than the last two years.",
+  "note": "Baskets the pricing job prices, per chain id. `books` is the BasketBook the keeper settles, sweeps and reminds for on each chain (deployed/base-mainnet-basketbook.json); BASKETBOOK_ADDRESS overrides it. `id` is the basket's id in BasketBook, and the stocks are in the order of its legs (script/DeployBasketBookMainnet.s.sol); weights are equal. `correlation` is the correlation of daily log returns the model uses (own/research/2026-12-11-baskets/corr.py): the full common history of the eleven tickers, which is higher on average than the last two years.",
+  "books": {
+    "8453": "0xAA9861012eB02b5936AF987507D9FF3a236861DA"
+  },
   "correlation": {
     "asOf": "2026-11-12",
     "window": "1538 trading days",

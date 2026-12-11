@@ -181,6 +181,7 @@ A channel without its settings stays hidden in the app.
 |---|---|---|
 | `KEEPER_CHAIN_ID` | | 8453, 84532, or 31337 for tests |
 | `KEEPER_RPC_URL`, `PLANBOOK_ADDRESS` | | Required for the keeper. Without them the service runs pricing only |
+| `BASKETBOOK_ADDRESS` | `books` in `keeper/baskets.json` | The BasketBook the keeper also settles, sweeps and reminds for (basket plans). Base mainnet is listed in the file, so nothing needs setting there; `off` switches the basket jobs off. Used only with `PLANBOOK_ADDRESS` |
 | `KEEPER_PRIVATE_KEY` | | A key with no special rights, holding a little ETH for gas. Required when `DRY_RUN=false` |
 | `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |

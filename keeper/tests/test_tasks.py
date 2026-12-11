@@ -20,6 +20,23 @@ def plan(i=1, **kw) -> Plan:
 
 
 class FakeBook:
+    name, noun, tag = "PlanBook", "Plan", ""
+
+    def group(self, p):
+        return p.stock
+
+    def group_name(self, g):
+        return self.symbol(g)
+
+    def label(self, p):
+        return self.group_name(self.group(p))
+
+    def paused_for(self, p):
+        return self.registry_paused(self.group(p))
+
+    def path(self, p):
+        return f"/plans/{p.id}"
+
     def __init__(self, plans):
         self.plans = {p.id: p for p in plans}
         self.closed = False
@@ -308,3 +325,77 @@ def test_reminder_links_go_to_the_site_for_the_keepers_own_network():
     assert site({"KEEPER_CHAIN_ID": "8453"}) == "https://own.lium.finance"
     assert site({"KEEPER_CHAIN_ID": "84532"}) == "https://lium-strike.vercel.app"
     assert site({"KEEPER_CHAIN_ID": "8453", "APP_URL": " https://other.example/ "}) == "https://other.example"
+
+
+# ------------------------------------------------------------------ basket plans (BasketBook)
+
+AAPL, MSFT = "0xAAPL", "0xMSFT"
+
+
+class FakeBasketBook(FakeBook):
+    """BasketBook as chain.BasketBook presents it: a plan holds every stock of its basket."""
+
+    name, noun, tag = "BasketBook", "Basket plan", "basket:"
+
+    def group(self, p):
+        return p.basket
+
+    def group_name(self, g):
+        return {1: "Big Tech 5"}[g]
+
+    def path(self, p):
+        return f"/plans/basket/{p.id}"
+
+    def symbol(self, t):
+        return {AAPL: "AAPLc", MSFT: "MSFTc", USDC: "USDC"}.get(t, t)
+
+
+def basket_plan(i=1, **kw) -> Plan:
+    return plan(i, stock="", basket=1, stocks=(AAPL, MSFT), **kw)
+
+
+def test_a_basket_plan_past_grace_is_settled_and_every_stock_is_swept():
+    book = FakeBasketBook([basket_plan()])
+    k = keeper(book)
+    now = T0 + 33 * DAY + 1
+    assert k.settle_due(k.plans(), now) == ["settled basket plan 1 (0xabc)"]
+    book.claims = {(BUYER, AAPL): 3, (BUYER, MSFT): 4, (FUNDER, AAPL): 7, (FUNDER, MSFT): 8}
+    events = k.sweep(k.plans())
+    assert sorted(a for f, *a in book.sent if f == "claimFor") == [[BUYER, AAPL], [BUYER, MSFT], [FUNDER, AAPL], [FUNDER, MSFT]]
+    assert len(events) == 4
+    k.sweep(k.plans())  # everything delivered: the plan is not read again
+    assert k.done == {1}
+
+
+def test_a_basket_plan_waits_while_any_of_its_stocks_is_paused():
+    book = FakeBasketBook([basket_plan()])
+    book.paused_stock = True
+    k = keeper(book)
+    assert k.settle_due(k.plans(), T0 + 33 * DAY + 1) == []
+    assert k.ops.posts == ["Basket plan 1 is past grace, but Big Tech 5 is paused for a corporate action. Settlement waits."]
+
+
+def test_basket_reminders_link_the_basket_page_and_never_share_a_key_with_stock_plan_1():
+    store = FakeStore({BUYER: {"telegram": "42"}})
+    sent = []
+    import lium_keeper.tasks as tasks
+    real, tasks.telegram = tasks.telegram, lambda token, chat, text: sent.append(text) or True
+    try:
+        now = T0 + 30 * DAY - DAY // 2
+        for book in (FakeBook([plan()]), FakeBasketBook([basket_plan()])):
+            k = keeper(book, store)
+            k.remind(k.plans(), now)
+    finally:
+        tasks.telegram = real
+    assert len(sent) == 2  # plan 1 of each book: both reminded
+    assert "Your NVDAc plan" in sent[0] and "/plans/1\n" in sent[0] and "the stock split" in sent[0]
+    assert "Your Big Tech 5 plan" in sent[1] and "/plans/basket/1\n" in sent[1] and "the stocks split" in sent[1]
+    assert store.marked == {"reminded:8453:1:0:1d", "reminded:8453:basket:1:0:1d"}
+
+
+def test_the_basket_report_is_per_basket_and_names_its_book():
+    k = keeper(FakeBasketBook([basket_plan()]))
+    text = k.report(k.plans(), T0)
+    assert text.startswith("LIUM Own daily report, basket plans, ")
+    assert "Big Tech 5: 1 active, open $650.00 of $216,000.00, 0 in grace, 0 past grace" in text
+    assert "allowance to BasketBook $10,000.00" in text

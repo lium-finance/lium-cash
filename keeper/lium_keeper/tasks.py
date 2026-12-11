@@ -1,4 +1,4 @@
-"""The keeper's jobs: settle plans past grace, sweep claimable balances to their owners (R10, design D8), send opt-in
+"""The keeper's jobs, for one book (PlanBook or BasketBook): settle plans past grace, sweep claimable balances to their owners (R10, design D8), send opt-in
 payment reminders (design D10), and the daily book report. Every on-chain step is simulated before it is sent."""
 from __future__ import annotations
 
@@ -65,6 +65,7 @@ class Keeper:
     def settle_due(self, plans: list[Plan], now: int) -> list[str]:
         events: list[str] = []
         closed = None
+        tag, noun = self.book.tag, self.book.noun
         for p in plans:
             if p.status != ACTIVE:
                 continue
@@ -75,18 +76,18 @@ class Keeper:
                 closed = self.book.market_closed(now)
             if closed:
                 continue  # prices are frozen; settle would revert. Try again when the market opens.
-            if self.book.registry_paused(p.stock):
-                self.ops.once(f"ca:{p.id}", f"Plan {p.id} is past grace, but {self.book.symbol(p.stock)} is paused for a corporate action. Settlement waits.")
+            if self.book.paused_for(p):
+                self.ops.once(f"ca:{tag}{p.id}", f"{noun} {p.id} is past grace, but {self.book.label(p)} is paused for a corporate action. Settlement waits.")
                 continue
             r = self.book.send("settle", p.id)
             if r.ok:
-                events.append(f"settled plan {p.id}" + (f" ({r.tx})" if r.tx else f" [{r.error}]"))
+                events.append(f"settled {noun.lower()} {p.id}" + (f" ({r.tx})" if r.tx else f" [{r.error}]"))
                 continue
             if now > at + self.book.fallback_delay and self.book.feed_dead(p.id):
                 # Never sent from here: settleWithoutPrice gives every unit to the funder, so a person decides.
-                self.ops.once(f"deadfeed:{p.id}", f"Plan {p.id} is past grace and could not be settled ({r.error}), and its price feed looks dead. settleWithoutPrice is open and would give every unit to the funder. The keeper does not send it: check the feed and decide.")
+                self.ops.once(f"deadfeed:{tag}{p.id}", f"{noun} {p.id} is past grace and could not be settled ({r.error}), and its price feed looks dead. settleWithoutPrice is open and would give every unit to the funder. The keeper does not send it: check the feed and decide.")
                 continue
-            self.ops.once(f"stuck:{p.id}:{r.error}", f"Plan {p.id} is past grace but could not be settled: {r.error}")
+            self.ops.once(f"stuck:{tag}{p.id}:{r.error}", f"{noun} {p.id} is past grace but could not be settled: {r.error}")
         return events
 
     # ------------------------------------------------------------------ sweeps
@@ -100,7 +101,7 @@ class Keeper:
         usdc = book.usdc
         min_usdc = int(self.min_sweep_usdc * 10**book.usdc_decimals)
         funders = {book.funder()} | {p.funder for p in plans}
-        stocks = {p.stock for p in plans}
+        stocks = {t for p in plans for t in p.tokens}
         for f in sorted(funders):
             for token in [usdc, *sorted(stocks)]:
                 amt = book.claimable(f, token)
@@ -111,13 +112,14 @@ class Keeper:
         for p in plans:
             if p.status not in (REPAID, SETTLED):
                 continue
-            key = (p.owner, p.stock)
-            if key not in seen:
-                seen.add(key)
-                amt = book.claimable(p.owner, p.stock)
-                if amt:
-                    events += self._claim_for(p.owner, p.stock, amt, f"buyer:{p.owner}:{p.stock}")
-            if book.claimable(p.owner, p.stock) == 0 and book.claimable(p.funder, p.stock) == 0:
+            for stock in p.tokens:
+                key = (p.owner, stock)
+                if key not in seen:
+                    seen.add(key)
+                    amt = book.claimable(p.owner, stock)
+                    if amt:
+                        events += self._claim_for(p.owner, stock, amt, f"buyer:{p.owner}:{stock}")
+            if all(book.claimable(p.owner, s) == 0 and book.claimable(p.funder, s) == 0 for s in p.tokens):
                 self.done.add(p.id)
         return events
 
@@ -125,7 +127,7 @@ class Keeper:
         r = self.book.send("claimFor", account, token)
         if r.ok:
             return [f"claimFor {self.book.symbol(token)} {amount} -> {account}" + (f" ({r.tx})" if r.tx else f" [{r.error}]")]
-        self.ops.once(f"claim:{key}:{r.error}", f"claimFor {self.book.symbol(token)} to {account} failed: {r.error}")
+        self.ops.once(f"claim:{self.book.tag}{key}:{r.error}", f"claimFor {self.book.symbol(token)} to {account} failed: {r.error}")
         return []
 
     # ------------------------------------------------------------------ reminders
@@ -150,12 +152,12 @@ class Keeper:
             if not sub:
                 continue
             # The network is in the key: the mainnet and test sites share one store, and plan numbers start at 1 on both.
-            key = f"reminded:{self.book.chain_id}:{p.id}:{p.paid}:{window}"
+            key = f"reminded:{self.book.chain_id}:{self.book.tag}{p.id}:{p.paid}:{window}"
             if self.store.sent(key):
                 continue
             text = self.reminder_text(p, due)
             if self.book.dry_run:
-                events.append(f"reminder {window} plan {p.id}: dry run, not sent")
+                events.append(f"reminder {window} {self.book.noun.lower()} {p.id}: dry run, not sent")
                 continue
             sent = []
             if sub.get("telegram") and self.telegram_token and telegram(self.telegram_token, str(sub["telegram"]), text):
@@ -164,45 +166,45 @@ class Keeper:
                 sent.append("email")
             if sent:
                 self.store.mark(key, 10 * DAY)
-            events.append(f"reminder {window} plan {p.id}: {', '.join(sent) or 'not delivered, will retry'}")
+            events.append(f"reminder {window} {self.book.noun.lower()} {p.id}: {', '.join(sent) or 'not delivered, will retry'}")
         return events
 
     def reminder_text(self, p: Plan, due: int) -> str:
         amount = dollars(next_payment(p), self.book.usdc_decimals)
         day = dt.datetime.fromtimestamp(due, dt.timezone.utc).strftime("%a %-d %b %Y")
-        name = self.book.symbol(p.stock)
+        name = self.book.label(p)
         return (
             f"Your {name} plan: payment {p.paid + 1} of {p.periods}, {amount}, is due {day}.\n"
-            f"Pay at {self.app_url}/plans/{p.id}\n"
-            f"If it is still unpaid {span(p.grace)} after the due date, the plan can be ended and the stock split at that day's price."
+            f"Pay at {self.app_url}{self.book.path(p)}\n"
+            f"If it is still unpaid {span(p.grace)} after the due date, the plan can be ended and the {'stocks' if len(p.tokens) > 1 else 'stock'} split at that day's price."
         )
 
     # ------------------------------------------------------------------ report and health
 
     def report(self, plans: list[Plan], now: int, menu_note: str = "") -> str:
         book = self.book
-        lines = [f"LIUM Own daily report, {dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
+        lines = [f"LIUM Own daily report{', basket plans' if book.tag else ''}, {dt.datetime.fromtimestamp(now, dt.timezone.utc):%a %d %b %Y %H:%M} UTC"]
         dec = book.usdc_decimals
-        by_stock: dict[str, list[Plan]] = {}
+        by_stock: dict = {}
         for p in plans:
-            by_stock.setdefault(p.stock, []).append(p)
-        for stock, ps in sorted(by_stock.items(), key=lambda kv: book.symbol(kv[0])):
+            by_stock.setdefault(book.group(p), []).append(p)
+        for stock, ps in sorted(by_stock.items(), key=lambda kv: book.group_name(kv[0])):
             active = [p for p in ps if p.status == ACTIVE]
             in_grace = [p for p in active if book.next_due(p.id) < now <= book.default_at(p.id)]
             past = [p for p in active if now > book.default_at(p.id)]
             lines.append(
-                f"{book.symbol(stock)}: {len(active)} active, open {dollars(book.open_principal(stock), dec)} of {dollars(book.max_open(stock), dec)}, "
+                f"{book.group_name(stock)}: {len(active)} active, open {dollars(book.open_principal(stock), dec)} of {dollars(book.max_open(stock), dec)}, "
                 f"{len(in_grace)} in grace, {len(past)} past grace"
             )
         f = book.funder()
         lines.append(
             f"Funder: claimable {dollars(book.claimable(f, book.usdc), dec)}, wallet {dollars(book.balance_of(book.usdc, f), dec)}, "
-            f"allowance to PlanBook {dollars(book.allowance(book.usdc, f, book.address), dec)}"
+            f"allowance to {book.name} {dollars(book.allowance(book.usdc, f, book.address), dec)}"
         )
         if book.account:
             lines.append(f"Keeper gas: {book.eth_balance(book.account.address) / 1e18:.4f} ETH")
         if book.paused():
-            lines.append("PlanBook is PAUSED: new plans are stopped.")
+            lines.append(f"{book.name} is PAUSED: new plans are stopped.")
         if menu_note:
             lines.append(menu_note)
         return "\n".join(lines)

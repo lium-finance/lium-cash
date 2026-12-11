@@ -1,4 +1,4 @@
-"""PlanBook on chain: the reads the keeper needs, and sends that are always simulated first."""
+"""PlanBook and BasketBook on chain: the reads the keeper needs, and sends that are always simulated first."""
 from __future__ import annotations
 
 import json
@@ -16,6 +16,7 @@ log = logging.getLogger(__name__)
 
 ABI_DIR = Path(__file__).resolve().parent / "abi"
 PLANBOOK_ABI = json.loads((ABI_DIR / "PlanBook.json").read_text())
+BASKETBOOK_ABI = json.loads((ABI_DIR / "BasketBook.json").read_text())
 ERC20_ABI = [
     {"type": "function", "name": "balanceOf", "stateMutability": "view", "inputs": [{"name": "a", "type": "address"}], "outputs": [{"name": "", "type": "uint256"}]},
     {"type": "function", "name": "allowance", "stateMutability": "view", "inputs": [{"name": "o", "type": "address"}, {"name": "s", "type": "address"}], "outputs": [{"name": "", "type": "uint256"}]},
@@ -43,6 +44,13 @@ class Plan:
     units: int
     balance: int
     instalment: int
+    basket: int = 0  # BasketBook plans: the basket's id; `stock` is then empty
+    stocks: tuple[str, ...] = ()  # BasketBook plans: every stock of the basket
+
+    @property
+    def tokens(self) -> tuple[str, ...]:
+        """Every stock the plan holds: one for a PlanBook plan, the basket's for a BasketBook plan."""
+        return self.stocks or (self.stock,)
 
 
 @dataclass(frozen=True)
@@ -61,14 +69,21 @@ def _error_names(abi: list[dict]) -> dict[str, str]:
 
 
 class Book:
+    """PlanBook: one stock per plan. BasketBook (below) answers the same questions for basket plans."""
+
+    ABI = PLANBOOK_ABI
+    name = "PlanBook"
+    noun = "Plan"  # how alerts name a plan of this book
+    tag = ""  # in front of plan numbers in once-only keys: both books number their plans from 1
+
     def __init__(self, w3: Web3, address: str, chain_id: int, private_key: str | None = None, dry_run: bool = True):
         self.w3 = w3
         self.chain_id = chain_id
-        self.c = w3.eth.contract(address=to_checksum_address(address), abi=PLANBOOK_ABI)
+        self.c = w3.eth.contract(address=to_checksum_address(address), abi=self.ABI)
         self.account = Account.from_key(private_key) if private_key else None
         self.dry_run = dry_run or self.account is None
         self.sender = self.account.address if self.account else DRY_RUN_SENDER
-        self._errors = _error_names(PLANBOOK_ABI)
+        self._errors = _error_names(self.ABI)
         self._symbols: dict[str, str] = {}
 
     @classmethod
@@ -105,6 +120,24 @@ class Book:
 
     def registry_paused(self, stock: str) -> bool:
         return self.c.functions.registryPaused(stock).call()
+
+    # What a plan is of (a stock here, a basket in BasketBook): its key for the caps, its name, and its page.
+
+    def group(self, p: Plan):
+        return p.stock
+
+    def group_name(self, group) -> str:
+        return self.symbol(group)
+
+    def label(self, p: Plan) -> str:
+        return self.group_name(self.group(p))
+
+    def paused_for(self, p: Plan) -> bool:
+        """True while a corporate action pauses settlement of this plan."""
+        return self.registry_paused(self.group(p))
+
+    def path(self, p: Plan) -> str:
+        return f"/plans/{p.id}"
 
     def feed_dead(self, plan_id: int) -> bool:
         return self.c.functions.feedDead(plan_id).call()
@@ -192,3 +225,44 @@ class Book:
         if receipt["status"] != 1:
             return SendResult(False, tx=h.hex(), error="reverted on chain")
         return SendResult(True, tx=h.hex())
+
+
+class BasketBook(Book):
+    """Pooled basket plans: one plan holds every stock of a basket. Same jobs as PlanBook, per basket."""
+
+    ABI = BASKETBOOK_ABI
+    name = "BasketBook"
+    noun = "Basket plan"
+    tag = "basket:"
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._baskets: dict[int, tuple] = {}
+
+    def _basket(self, basket: int) -> tuple:
+        # (enabled, minDownBps, bandBps, maxFeedAge, maxPrincipal, maxOpen, name, legs); a basket's name and stocks
+        # never change, and maxOpen is read fresh where it is reported.
+        if basket not in self._baskets:
+            self._baskets[basket] = self.c.functions.getBasket(basket).call()
+        return self._baskets[basket]
+
+    def get_plan(self, plan_id: int) -> Plan:
+        p = self.c.functions.getPlan(plan_id).call()
+        # (owner, status, periods, paid, ratePpb, funder, period, grace, basket, start, balance, instalment, principal,
+        #  down, fee, units[])
+        stocks = tuple(leg[0] for leg in self._basket(p[8])[7])
+        return Plan(id=plan_id, owner=p[0], status=p[1], periods=p[2], paid=p[3], rate_ppb=p[4], funder=p[5], period=p[6],
+                    grace=p[7], stock="", start=p[9], units=sum(p[15]), balance=p[10], instalment=p[11], basket=p[8],
+                    stocks=stocks)
+
+    def group(self, p: Plan):
+        return p.basket
+
+    def group_name(self, group) -> str:
+        return self._basket(group)[6]
+
+    def path(self, p: Plan) -> str:
+        return f"/plans/basket/{p.id}"
+
+    def max_open(self, basket: int) -> int:
+        return self.c.functions.getBasket(basket).call()[5]
