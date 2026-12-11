@@ -14,7 +14,7 @@ import { useBasket, yearlyRate } from '../lib/baskets';
 import { dateTime, duration, usd, usdCents } from '../lib/format';
 import { useMarket, useMenu } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
-import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
+import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
@@ -155,22 +155,27 @@ export function SetBasket() {
         if (((await allowance.refetch()).data ?? 0n) < maxPay) await tx.send([approveCall(maxPay)], (t) => busy(`Allow USDC. ${t}`));
         await tx.send([openCall(r)], (t) => busy(needsAllowance ? `Step 2 of 2: start plan. ${t}` : t));
       }
-      busy('Plan started. Opening it…');
-      const ids = (await client.readContract({ address: book, abi: basketBookClientAbi, functionName: 'planIdsOf', args: [address] })) as readonly bigint[];
-      navigate(`/plans/basket/${ids[ids.length - 1]}`);
     } catch (e) {
       if (e instanceof SponsorUnavailable) {
         setStep({ kind: 'idle' });
         setFeeAsk(true);
         return;
       }
+      // Try again is offered only when nothing can still land: the market refused before anything was sent, or the
+      // network confirmed the failure. After a timeout the first transaction may yet go through.
       setStep({
-        kind: 'error', retry: !isRejection(e),
+        kind: 'error', retry: !isRejection(e) && (isPoolBusy(e) || e instanceof TxReverted),
         text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.'
-          : isPoolBusy(e) ? 'The market was busy for a moment, so the plan did not start. Nothing was paid. Try again: it usually works the second time.'
-            : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment. Try again.',
+          : isPoolBusy(e) ? 'The market was busy for a moment, so the plan did not start. No USDC was paid. Try again: it usually works the second time.'
+            : e instanceof TxReverted ? 'The plan did not start. No USDC was paid. Try again.'
+              : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment. Check Your plans before trying again.',
       });
+      return;
     }
+    // The plan is open. Failing to find its number must not look like a failed payment.
+    busy('Plan started. Opening it…');
+    const ids = await client.readContract({ address: book, abi: basketBookClientAbi, functionName: 'planIdsOf', args: [address] }).then((r) => r as readonly bigint[], () => null);
+    navigate(ids?.length ? `/plans/basket/${ids[ids.length - 1]}` : '/plans');
   }
 
   const now = Math.floor(Date.now() / 1000);

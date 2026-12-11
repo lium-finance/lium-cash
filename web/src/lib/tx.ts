@@ -47,6 +47,17 @@ export interface TxCall {
   args: readonly unknown[];
 }
 
+/**
+ * The network confirmed the transaction and it failed: nothing it asked for happened, so sending it again is safe.
+ * Any other failure after a send (a timeout, a dropped connection) may still land. `cause` is the reason, when the
+ * node gave one.
+ */
+export class TxReverted extends Error {
+  constructor(public cause?: unknown) {
+    super('The transaction did not go through.');
+  }
+}
+
 /** Sponsored gas was refused or failed: ask the buyer to pay the fee themselves. */
 export class SponsorUnavailable extends Error {}
 
@@ -122,12 +133,12 @@ export function useSend() {
           forceAtomic: true,
         }));
       } catch (e) {
-        if (sponsorIt && !isRejection(e)) throw new SponsorUnavailable();
+        if (sponsorIt && !isRejection(e) && !isPoolBusy(e)) throw new SponsorUnavailable();
         throw e;
       }
       onStep('Waiting for the network…');
       const r = await waitForCallsStatus(config, { id, timeout: 180_000 });
-      if (r.status !== 'success') throw new Error('The transaction did not go through.');
+      if (r.status !== 'success') throw new TxReverted();
       return;
     }
     for (let i = 0; i < calls.length; i++) {
@@ -140,8 +151,9 @@ export function useSend() {
       if (receipt.status !== 'success') {
         // A mined transaction that failed carries no reason. The same call against that block repeats a refusal
         // that depends on the block (the market being busy), and throws it for the page to put in plain words.
-        await client!.simulateContract({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, blockNumber: receipt.blockNumber } as never);
-        throw new Error('The transaction did not go through.');
+        const why = await client!.simulateContract({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, blockNumber: receipt.blockNumber } as never)
+          .then(() => undefined, (e: unknown) => e);
+        throw new TxReverted(why);
       }
     }
   }

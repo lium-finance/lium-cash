@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { DATA_SUFFIX, builderSuffix, isPoolBusy, isRejection, txSuffix, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, builderSuffix, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -184,13 +184,14 @@ describe('a transaction that fails on the network', () => {
     Object.assign(wallet, { receipt: 'reverted', replay: busy });
     const error = await useSend().send([APPROVE], () => {}).catch((e: unknown) => e);
     expect(isPoolBusy(error)).toBe(true);
+    expect(error).toBeInstanceOf(TxReverted);
   });
 
-  it('fails with the general message when the repeated call gives no reason', async () => {
+  it('is a confirmed failure, safe to send again, when the repeated call gives no reason', async () => {
     await connectOn(network.chain.id, 'switches');
     wallet.receipt = 'reverted';
     const error = await useSend().send([APPROVE], () => {}).catch((e: unknown) => e);
-    expect(String(error)).toMatch(/did not go through/);
+    expect(error).toBeInstanceOf(TxReverted);
     expect(isPoolBusy(error)).toBe(false);
   });
 
