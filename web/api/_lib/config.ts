@@ -1,4 +1,5 @@
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
+import { ownBasketBook } from './own-deployed.js';
 
 /** Thrown when the deployment is missing or has bad settings. Quotes are refused, never signed. */
 export class ConfigError extends Error {}
@@ -11,8 +12,9 @@ export interface Config {
   rpcUrl: string;
   planBook: Address;
   /**
-   * BasketBook version 2 (Lium Own baskets), from OWN_BASKET_BOOK_ADDRESS. Null when unset: every basket is priced
-   * but not open yet. The old BASKET_BOOK_ADDRESS names the version-1 contract and is not read.
+   * BasketBook version 2 (Lium Own baskets): OWN_BASKET_BOOK_ADDRESS when set, else the address committed in
+   * own-deployed.ts. Null: every basket is priced but not open yet. The old BASKET_BOOK_ADDRESS names the
+   * version-1 contract and is not read.
    */
   basketBook: Address | null;
   /** Basket plans: seconds of grace after each instalment date, and the length of one "day" of the schedule. */
@@ -86,8 +88,7 @@ export function loadConfig(env: Env = process.env): Config {
   const planBook = need(env, 'PLANBOOK_ADDRESS');
   if (!isAddress(planBook)) throw new ConfigError('PLANBOOK_ADDRESS is not an address');
   // A malformed OWN_BASKET_BOOK_ADDRESS leaves baskets not open; it must not stop stock quotes.
-  const basketRaw = env.OWN_BASKET_BOOK_ADDRESS?.trim();
-  const basketBook = basketRaw && isAddress(basketRaw) ? basketRaw : undefined;
+  const basketBook = ownBasketBook(chainId, env.OWN_BASKET_BOOK_ADDRESS);
   const signerKey = need(env, 'QUOTE_SIGNER_KEY');
   if (!isHex(signerKey) || signerKey.length !== 66) throw new ConfigError('QUOTE_SIGNER_KEY must be a 32-byte hex key');
 
@@ -133,7 +134,7 @@ export function loadConfig(env: Env = process.env): Config {
     chainId,
     rpcUrl,
     planBook: getAddress(planBook),
-    basketBook: basketBook ? getAddress(basketBook) : null,
+    basketBook,
     ownGrace: int(env, 'OWN_GRACE_SECONDS', 0, 0, 366 * 86400),
     ownDaySeconds,
     signerKey: signerKey as Hex,

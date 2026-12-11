@@ -6,6 +6,8 @@ import { decodeFunctionData, getAddress, isAddress, isHex, parseAbi, slice, toFu
  * a PlanBook action, or USDC.approve with PlanBook as the spender. Anything else is refused before CDP sees it.
  * CDP's own allowlist and per-user limits (set in the CDP dashboard) still apply on top.
  */
+import { ownBasketBook } from './own-deployed.js';
+
 export const PAYMASTER_METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
 
 export const USDC: Record<number, Address> = {
@@ -87,6 +89,6 @@ export function paymasterConfig(env: Record<string, string | undefined>): Paymas
   const usdc = env.USDC_ADDRESS?.trim() || USDC[chainId];
   if (!url || !/^https:\/\//.test(url) || !(chainId in USDC) || !planBook || !isAddress(planBook) || !usdc || !isAddress(usdc)) return null;
   // BasketBook version 2 only: the old BASKET_BOOK_ADDRESS names the version-1 contract and is not read.
-  const basketBook = env.OWN_BASKET_BOOK_ADDRESS?.trim();
-  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc), ...(basketBook && isAddress(basketBook) ? { basketBook: getAddress(basketBook) } : {}) } };
+  const basketBook = ownBasketBook(chainId, env.OWN_BASKET_BOOK_ADDRESS);
+  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc), ...(basketBook ? { basketBook } : {}) } };
 }
