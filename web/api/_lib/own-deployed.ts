@@ -8,7 +8,7 @@ import { getAddress, isAddress, type Address } from 'viem';
  * The keeper reads the same address from `books` in keeper/baskets.json.
  */
 export const OWN_BASKET_BOOK: Record<number, Address | null> = {
-  8453: null,
+  8453: '0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235', // deployed/base-mainnet-basketbook-v2.json
 };
 
 /**
