@@ -53,9 +53,23 @@ describe('a quote that passes every check', () => {
 
   it('takes terms from the menu, never from the request', async () => {
     const { d } = deps();
-    const b = granted(await makeQuote({ ...REQUEST, downBps: 100, ratePpb: 1, feeBps: 0, periods: 3 }, 'SG', d));
+    const b = granted(await makeQuote({ ...REQUEST, ratePpb: 1, feeBps: 0, periods: 3 }, 'SG', d));
     expect(b.quote.downBps).toBe(4000);
     expect(b.quote.ratePpb).toBe(RATE_12_APR);
+  });
+
+  it('quotes the down payment asked for, at that tier’s rate; without one, the lowest for the plan length', async () => {
+    const { d } = deps();
+    const tiers = [
+      { periods: 6, downBps: 2500, ratePpb: 7_000_000, feeBps: 0 },
+      { periods: 6, downBps: 4000, ratePpb: 5_100_000, feeBps: 0 },
+    ];
+    d.loadMenu = async () => menu({ stocks: [{ symbol: 'NVDAc', address: NVDA, terms: tiers }] });
+    const more = granted(await makeQuote({ ...REQUEST, downBps: 4000 }, 'SG', d));
+    expect([more.quote.downBps, more.quote.ratePpb, more.quote.principal]).toEqual([4000, 5_100_000, '600000000']);
+    const lowest = granted(await makeQuote(REQUEST, 'SG', d));
+    expect([lowest.quote.downBps, lowest.quote.ratePpb]).toEqual([2500, 7_000_000]);
+    expect(refused(await makeQuote({ ...REQUEST, downBps: 3000 }, 'SG', d)).error).toBe('not_offered');
   });
 
   it('accepts cents and works out the principal from the position', async () => {
@@ -92,7 +106,10 @@ describe('refusals', () => {
     ['prices_unavailable', ({ d }) => { d.loadMenu = async () => menu({ generatedAt: new Date((NOW - 48 * 3600 - 1) * 1000).toISOString() }); }],
     ['prices_unavailable', ({ d }) => { d.loadMenu = async () => menu({ generatedAt: new Date((NOW + 3600) * 1000).toISOString() }); }],
     ['prices_unavailable', ({ d }) => { d.loadMenu = async () => menu({ chainId: 84532 }); }],
+    ['bad_request', () => {}, { ...REQUEST, downBps: '3500' }],
+    ['bad_request', () => {}, { ...REQUEST, downBps: 35.5 }],
     ['not_offered', () => {}, { ...REQUEST, periods: 4 }],
+    ['not_offered', () => {}, { ...REQUEST, downBps: 2500 }],
     ['not_offered', () => {}, { ...REQUEST, stock: '0x3333333333333333333333333333333333333333' }],
     ['not_verified', ({ verifier }) => { verifier.result = { ok: false, reason: 'no_verified_account' }; }],
     ['country_not_verified', ({ verifier }) => { verifier.result = { ok: false, reason: 'no_verified_country' }; }],

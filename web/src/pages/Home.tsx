@@ -28,9 +28,11 @@ function useSmartLanding() {
   }, [ids.data, navigate]);
 }
 
+/** The lowest down payment and the lowest rate a stock offers (the two can be different terms, as for baskets). */
 function headline(stock: MenuStock) {
-  const t = [...stock.terms].sort((a, b) => b.periods - a.periods)[0];
-  return { down: `${t.downBps / 100}% now`, then: `then ${t.periods} ${network.testnet ? 'hourly' : 'monthly'}` };
+  const down = Math.min(...stock.terms.map((t) => t.downBps));
+  const longest = Math.max(...stock.terms.map((t) => t.periods));
+  return { down: `from ${down / 100}% now`, then: network.testnet ? `then ${longest} hourly` : `from ${yearlyRate(lowestRate(stock.terms))}% a year` };
 }
 
 export function Home() {

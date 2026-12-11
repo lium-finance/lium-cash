@@ -23,7 +23,7 @@
           "terms": {
             "type": "array",
             "minItems": 1,
-            "description": "One entry per plan length; each `periods` value at most once.",
+            "description": "One entry per plan length and down payment; each (periods, downBps) pair at most once. Until 11 Dec 2026 a stock had one entry per plan length, all at 12% APR; since then rates are repriced daily and fall as the down payment rises. Ordered by periods, then downBps.",
             "items": {
               "type": "object",
               "required": ["periods", "downBps", "ratePpb", "feeBps"],

@@ -79,6 +79,20 @@ describe('menu', () => {
     expect(() => parseMenu(raw)).toThrow();
   });
 
+  it('accepts several down payments for one plan length and finds each; without one, the lowest', () => {
+    const tiers = [
+      { periods: 6, downBps: 4000, ratePpb: 5_013_699, feeBps: 0 },
+      { periods: 6, downBps: 2500, ratePpb: 6_000_000, feeBps: 0 },
+      { periods: 3, downBps: 5000, ratePpb: 5_013_699, feeBps: 0 },
+    ];
+    const m = parseMenu({ ...example, stocks: [{ symbol: 'NVDAc', address: NVDA, terms: tiers }] });
+    expect(findTerm(m, NVDA, 6, 4000)?.term).toEqual(tiers[0]);
+    expect(findTerm(m, NVDA, 6)?.term).toEqual(tiers[1]);
+    expect(findTerm(m, NVDA, 3)?.term).toEqual(tiers[2]);
+    expect(findTerm(m, NVDA, 6, 3000)).toBeNull();
+    expect(findTerm(m, NVDA, 3, 2500)).toBeNull();
+  });
+
   it('measures age from generatedAt', () => {
     const m = parseMenu({ ...example, generatedAt: '2026-12-01T00:00:00Z' });
     expect(menuAge(m, Date.parse('2026-12-01T01:00:00Z') / 1000)).toBe(3600);
