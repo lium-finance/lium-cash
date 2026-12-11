@@ -1,8 +1,9 @@
-import { encodeFunctionData, parseAbi, toFunctionSelector, type Address, type Hex } from 'viem';
+import { readFileSync } from 'node:fs';
+import { encodeFunctionData, parseAbi, toFunctionSelector, type Abi, type AbiFunction, type Address, type Hex } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import handler from '../api/paymaster.js';
 import { BASKETBOOK_SPONSORED, checkCallData, paymasterConfig, PLANBOOK_SPONSORED, USDC } from '../api/_lib/paymaster.js';
-import { basketBookClientAbi, planBookClientAbi } from '../src/lib/abi.js';
+import { planBookClientAbi } from '../src/lib/abi.js';
 
 const PLANBOOK = '0xdAEdE4DD59Cd922aC09EeA440495585f2Cf893E6' as Address;
 const ALLOWED = { planBook: PLANBOOK, usdc: USDC[84532] };
@@ -22,21 +23,37 @@ afterEach(() => {
 });
 
 describe('what the paymaster sponsors', () => {
+  const BASKETBOOK = '0x2e234DAe75C793f67A35089C9d99245E1C58470b' as Address;
+
+  it('lists exactly the BasketBook (version 2) functions a buyer sends, as the compiled contract names them', () => {
+    // Run `forge build` at the repo root first.
+    const compiled: Abi = JSON.parse(readFileSync(new URL('../../out/BasketBook.sol/BasketBook.json', import.meta.url), 'utf8')).abi;
+    const sent = compiled.filter((i): i is AbiFunction => i.type === 'function' && ['openPlan', 'pay', 'payoff', 'stop', 'claim'].includes(i.name));
+    expect(sent.map((i) => i.name).sort()).toEqual(['claim', 'openPlan', 'pay', 'payoff', 'stop']);
+    expect(new Set(BASKETBOOK_SPONSORED)).toEqual(new Set(sent.map((i) => toFunctionSelector(i))));
+    for (const i of sent) {
+      const data = `${toFunctionSelector(i)}${'00'.repeat(32)}` as Hex;
+      expect(checkCallData(batch([{ target: BASKETBOOK, data }]), { ...ALLOWED, basketBook: BASKETBOOK })).toBeNull();
+    }
+    // What version 1 took is refused: settle (now stop), and openPlan with the old Quote.
+    for (const sig of ['settle(uint256)', 'openPlan((address,uint32,uint128,uint16,uint32,uint16,uint16,uint32,uint32,uint64,uint256),bytes,uint256)']) {
+      const data = `${toFunctionSelector(`function ${sig}`)}${'00'.repeat(32)}` as Hex;
+      expect(checkCallData(batch([{ target: BASKETBOOK, data }]), { ...ALLOWED, basketBook: BASKETBOOK })).toBe('BasketBook function not sponsored');
+    }
+  });
+
   it('sponsors BasketBook calls and approvals only when a BasketBook is set', () => {
-    const BASKETBOOK = '0x2e234DAe75C793f67A35089C9d99245E1C58470b' as Address;
-    const app = basketBookClientAbi
-      .filter((i) => i.type === 'function' && ['openPlan', 'pay', 'payoff', 'settle', 'claim'].includes(i.name))
-      .map((i) => toFunctionSelector(i as never));
-    expect(new Set(BASKETBOOK_SPONSORED)).toEqual(new Set(app));
     const calls = batch([{ target: USDC[84532], data: approve(BASKETBOOK) }, { target: BASKETBOOK, data: pay }]);
     expect(checkCallData(calls, { ...ALLOWED, basketBook: BASKETBOOK })).toBeNull();
     expect(checkCallData(calls, ALLOWED)).toBe('USDC approval must be for PlanBook');
     expect(checkCallData(batch([{ target: BASKETBOOK, data: pay }]), ALLOWED)).toBe('call target not sponsored');
     const seven = batch(Array.from({ length: 7 }, () => ({ target: BASKETBOOK, data: pay })));
-    expect(checkCallData(seven, { ...ALLOWED, basketBook: BASKETBOOK })).toBeNull(); // collecting Mag 7 is seven calls
+    expect(checkCallData(seven, { ...ALLOWED, basketBook: BASKETBOOK })).toBeNull(); // collecting a basket's stocks is one call per stock
     const env = { CDP_PAYMASTER_URL: 'https://x.example/k', QUOTE_CHAIN_ID: '84532', PLANBOOK_ADDRESS: PLANBOOK };
-    expect(paymasterConfig({ ...env, BASKET_BOOK_ADDRESS: BASKETBOOK })?.allowed.basketBook).toBe(BASKETBOOK);
-    expect(paymasterConfig({ ...env, BASKET_BOOK_ADDRESS: '0x12' })?.allowed.basketBook).toBeUndefined();
+    expect(paymasterConfig({ ...env, OWN_BASKET_BOOK_ADDRESS: BASKETBOOK })?.allowed.basketBook).toBe(BASKETBOOK);
+    expect(paymasterConfig({ ...env, OWN_BASKET_BOOK_ADDRESS: '0x12' })?.allowed.basketBook).toBeUndefined();
+    // The old variable names the version-1 contract, whose calls are not sponsored any more.
+    expect(paymasterConfig({ ...env, BASKET_BOOK_ADDRESS: BASKETBOOK })?.allowed.basketBook).toBeUndefined();
   });
 
   it('lists exactly the PlanBook functions a buyer sends, as the app encodes them', () => {

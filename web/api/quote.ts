@@ -6,8 +6,9 @@ import { makeQuote, refuse } from './_lib/quote.js';
 /**
  * POST /api/quote  { buyer, stock, amountUsd, periods, downBps?, invite? }  downBps picks one of the menu's down
  *   payments for that plan length; without it the lowest one is quoted.
- * POST /api/quote  { buyer, basket, amountUsd, periods, downBps, invite? }  a pooled basket plan (BasketBook); the
- *   answer carries basketBook in place of planBook. Refused with quotes_unavailable while BASKET_BOOK_ADDRESS is unset.
+ * POST /api/quote  { buyer, basket: "<key>", amountUsd, invite? }  a Lium Own basket plan (BasketBook version 2);
+ *   the key is one of OWN_BASKETS (api/_lib/own-pricing.ts) and the answer carries basketBook in place of planBook.
+ *   Refused with not_open_yet while OWN_BASKET_BOOK_ADDRESS is unset or the contract does not list the basket.
  *   One function serves both because the Vercel Hobby plan allows 12.
  * 200: { quote, signature, maxPay, expiresAt, summary, chainId, planBook }, valid for QUOTE_TTL_SECONDS.
  * Refusals: { error, message } with the status from api/_lib/quote.ts. Every failure refuses; nothing is signed
@@ -28,8 +29,7 @@ export default {
 
     if (typeof body === 'object' && body !== null && 'basket' in body) {
       try {
-        const basketDeps = productionBasketDeps();
-        const result = basketDeps ? await makeBasketQuote(body, geolocation(request).country, basketDeps) : refuse('quotes_unavailable');
+        const result = await makeBasketQuote(body, geolocation(request).country, productionBasketDeps());
         if (!result.ok) return json({ error: result.error, message: result.message }, result.status);
         return json(result.body);
       } catch (e) {

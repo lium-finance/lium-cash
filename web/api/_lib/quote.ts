@@ -61,6 +61,7 @@ const MESSAGES: Record<string, [number, string]> = {
   country_blocked: [451, `${BRAND} is not available in your country.`],
   country_unknown: [451, 'We could not confirm where you are connecting from.'],
   not_offered: [404, 'That stock, plan length or down payment is not offered right now.'],
+  not_open_yet: [409, 'This basket is priced but not open yet.'],
   prices_unavailable: [503, 'Prices are updating. Try again in a few minutes.'],
   not_verified: [403, 'Your wallet needs a Coinbase Verified Account to start a plan.'],
   country_not_verified: [403, 'Your wallet needs a Coinbase Verified Country to start a plan.'],

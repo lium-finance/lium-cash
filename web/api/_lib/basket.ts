@@ -1,37 +1,42 @@
-import { erc20Abi, getAddress, isAddress, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
+import { erc20Abi, getAddress, isAddress, keccak256, parseAbi, toBytes, zeroAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { PriceUnavailable, poolDiscountBps, priceErrorOr, type BookSnapshot, type LiveFigures } from './chain.js';
-import { findBasketTerm, menuAge, type Menu } from './menu.js';
-import { outsideEnvelope, refuse, type Granted, type QuoteDeps, type Refusal } from './quote.js';
-import { paymentSchedule } from './schedule.js';
+import { poolDiscountBps, type PricedStock } from './chain.js';
+import { findOnchainBasket, ownBasket, ownTerms, ownTokens } from './own-pricing.js';
+import { refuse, type Granted, type QuoteDeps, type Refusal } from './quote.js';
 
 /**
- * Pooled basket plans (BasketBook): one plan buys every stock of a basket and holds them together until it is paid.
- * The quote path is the stock one (quote.ts) with a basket id in place of the stock, and a down payment the buyer
- * picks from the menu. api-tests/basket.test.ts checks the ABI and the signed type against the compiled contract.
+ * Lium Own basket plans on BasketBook version 2: one plan buys every stock of a basket, 25% down and the rest in
+ * fixed instalments, no interest. The buyer pays a fee on top of the down payment; LIUM's treasury pays the funder
+ * a coupon for each instalment. Every amount comes from own-pricing.ts; nothing is read from the daily menu.
+ * api-tests/basket.test.ts checks the ABI and the signed type against the compiled contract.
  */
 export const basketBookAbi = parseAbi([
   'struct Leg { address stock; uint16 weightBps; uint8 stockDecimals; uint8 feedDecimals; address feed; address market; }',
   'struct Basket { bool enabled; uint16 minDownBps; uint16 bandBps; uint32 maxFeedAge; uint128 maxPrincipal; uint128 maxOpen; string name; Leg[] legs; }',
-  'struct Terms { uint16 minPeriods; uint16 maxPeriods; uint32 minPeriod; uint32 maxPeriod; uint32 minGrace; uint32 maxGrace; uint32 minRatePpb; uint32 maxRatePpb; uint16 maxFeeBps; }',
-  'struct Quote { address buyer; uint32 basket; uint128 principal; uint16 downBps; uint32 ratePpb; uint16 feeBps; uint16 periods; uint32 period; uint32 grace; uint64 expiry; uint256 nonce; }',
+  'struct Terms { uint16 minPeriods; uint16 maxPeriods; uint32 minGap; uint32 maxGap; uint32 minGrace; uint32 maxGrace; uint16 maxFeeBps; uint16 maxCouponBps; }',
+  'struct Quote { address buyer; uint32 basket; uint128 principal; uint16 downBps; uint128 fee; uint32[] due; uint128[] coupons; uint32 grace; uint64 expiry; uint256 nonce; }',
+  'function QUOTE_TYPEHASH() view returns (bytes32)',
   'function quoteSigner() view returns (address)',
   'function funder() view returns (address)',
+  'function treasury() view returns (address)',
   'function usdc() view returns (address)',
   'function usdcDecimals() view returns (uint8)',
+  'function cent() view returns (uint256)',
   'function paused() view returns (bool)',
+  'function sequencerFeed() view returns (address)',
   'function marketClosed(uint256 t) view returns (bool)',
   'function registryPaused(uint32 basket) view returns (bool)',
   'function capacityLeft(uint32 basket) view returns (uint256)',
+  'function basketCount() view returns (uint32)',
   'function getBasket(uint32 id) view returns (Basket)',
   'function terms() view returns (Terms)',
   'function quoteDown(uint256 principal, uint256 downBps) pure returns (uint256)',
-  'function quoteFee(uint256 principal, uint256 downBps, uint256 feeBps) pure returns (uint256)',
-  'function instalmentFor(uint256 principal, uint256 ratePpb, uint256 periods) view returns (uint256)',
   'function hashQuote(Quote q) view returns (bytes32)',
   'function MAX_DOWN_BPS() view returns (uint256)',
 ]);
-const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256 answer, uint256, uint256 updatedAt, uint80)']);
+const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256 answer, uint256 startedAt, uint256 updatedAt, uint80)']);
+/** BasketBook.SEQUENCER_GRACE: how long the sequencer must have been back up before a price is read. */
+const SEQUENCER_GRACE = 3600n;
 
 /** EIP-712 type of a BasketBook quote. Must match BasketBook.QUOTE_TYPEHASH. */
 export const basketQuoteTypes = {
@@ -40,26 +45,35 @@ export const basketQuoteTypes = {
     { name: 'basket', type: 'uint32' },
     { name: 'principal', type: 'uint128' },
     { name: 'downBps', type: 'uint16' },
-    { name: 'ratePpb', type: 'uint32' },
-    { name: 'feeBps', type: 'uint16' },
-    { name: 'periods', type: 'uint16' },
-    { name: 'period', type: 'uint32' },
+    { name: 'fee', type: 'uint128' },
+    { name: 'due', type: 'uint32[]' },
+    { name: 'coupons', type: 'uint128[]' },
     { name: 'grace', type: 'uint32' },
     { name: 'expiry', type: 'uint64' },
     { name: 'nonce', type: 'uint256' },
   ],
 } as const;
 
+/**
+ * What BasketBook.QUOTE_TYPEHASH() returns on version 2. A contract that answers anything else (version 1 signs
+ * another type) is never quoted for.
+ */
+export const basketQuoteTypehash: Hex = keccak256(toBytes(`Quote(${basketQuoteTypes.Quote.map((f) => `${f.type} ${f.name}`).join(',')})`));
+
 /** The EIP-712 message BasketBook.openPlan checks. */
 export interface BasketQuote {
   buyer: Address;
+  /** The basket's id in BasketBook. */
   basket: number;
+  /** USDC the funder puts in: the position less the down payment. */
   principal: bigint;
   downBps: number;
-  ratePpb: number;
-  feeBps: number;
-  periods: number;
-  period: number;
+  /** USDC the buyer pays on top of the down payment. */
+  fee: bigint;
+  /** When each instalment is due, in seconds after the plan opens. */
+  due: number[];
+  /** USDC the treasury pays the funder, one per instalment. */
+  coupons: bigint[];
   grace: number;
   expiry: bigint;
   nonce: bigint;
@@ -70,9 +84,9 @@ export interface BasketSigner {
   sign(q: BasketQuote): Promise<Hex>;
 }
 
-/** BasketBook's EIP-712 domain: name "BasketBook", version "1", bound to the chain and the contract. */
+/** BasketBook's EIP-712 domain: name "BasketBook", version "2", bound to the chain and the contract. */
 export function basketQuoteDomain(chainId: number, basketBook: Address) {
-  return { name: 'BasketBook', version: '1', chainId, verifyingContract: basketBook } as const;
+  return { name: 'BasketBook', version: '2', chainId, verifyingContract: basketBook } as const;
 }
 
 /** Same key as the stock quotes (QUOTE_SIGNER_KEY); its address must equal BasketBook.quoteSigner(). */
@@ -85,105 +99,187 @@ export function basketSigner(key: Hex, chainId: number, basketBook: Address): Ba
   };
 }
 
-/** BookReader (chain.ts) for a basket: `snapshot.stock` holds the basket's limits. */
+/** BasketBook.terms(): what a quote may ask for. */
+export interface BasketTerms {
+  minPeriods: number;
+  maxPeriods: number;
+  minGap: number;
+  maxGap: number;
+  minGrace: number;
+  maxGrace: number;
+  maxFeeBps: number;
+  maxCouponBps: number;
+}
+
+/** One basket as BasketBook holds it. */
+export interface BookBasket {
+  id: number;
+  enabled: boolean;
+  minDownBps: number;
+  maxFeedAge: number;
+  maxPrincipal: bigint;
+  legs: readonly PricedStock[];
+}
+
+export interface BasketSnapshot {
+  /** BasketBook.QUOTE_TYPEHASH() as read from the contract. */
+  quoteTypehash: Hex;
+  quoteSigner: Address;
+  funder: Address;
+  treasury: Address;
+  usdc: Address;
+  usdcDecimals: number;
+  /** One cent in USDC units (BasketBook.cent()). */
+  cent: bigint;
+  maxDownBps: number;
+  paused: boolean;
+  /** Chainlink's sequencer uptime feed. The zero address when BasketBook does not check it. */
+  sequencerFeed: Address;
+  closedNow: boolean;
+  closedAtExpiry: boolean;
+  terms: BasketTerms;
+  /** Every basket in the book, ids 1 to basketCount(). */
+  baskets: BookBasket[];
+}
+
+export interface BasketLive {
+  registryPaused: boolean;
+  capacityLeft: bigint;
+  /** BasketBook.quoteDown(principal, downBps): the down payment openPlan will take. */
+  down: bigint;
+  funderAllowance: bigint;
+  funderBalance: bigint;
+  treasuryAllowance: bigint;
+  treasuryBalance: bigint;
+  /** False when the sequencer is not up or a stock's feed has no fresh price, so openPlan would revert. */
+  feedsLive: boolean;
+  /** The largest pool-below-feed discount across the basket's stocks, in basis points; 0 when not checked. */
+  poolDiscountBps: number;
+}
+
 export interface BasketReader {
-  snapshot(basket: number, now: bigint, expiry: bigint): Promise<BookSnapshot>;
-  live(args: { snap: BookSnapshot; basket: number; principal: bigint; downBps: number; feeBps: number; ratePpb: number; periods: number; poolCheck: boolean }): Promise<LiveFigures>;
+  /** Null when the address does not answer QUOTE_TYPEHASH() with version 2's type hash. */
+  snapshot(now: bigint, expiry: bigint): Promise<BasketSnapshot | null>;
+  live(args: { snap: BasketSnapshot; basket: BookBasket; principal: bigint; downBps: number; now: bigint; poolCheck: boolean }): Promise<BasketLive>;
+}
+
+type Read<T> = { status: 'success'; result: T; error?: undefined } | { status: 'failure'; error: Error; result?: undefined };
+
+function ok<T>(r: Read<T>): T {
+  if (r.status === 'failure') throw r.error;
+  return r.result;
 }
 
 export function basketBookReader(client: PublicClient, book: Address): BasketReader {
   const c = { address: book, abi: basketBookAbi } as const;
   return {
-    async snapshot(basket, now, expiry) {
-      const [quoteSigner, funder, usdc, usdcDecimals, maxDownBps, paused, closedNow, closedAtExpiry, registryPaused, b, t] = await client.multicall({
-        allowFailure: false,
+    async snapshot(now, expiry) {
+      const r = await client.multicall({
+        allowFailure: true,
         contracts: [
+          { ...c, functionName: 'QUOTE_TYPEHASH' },
           { ...c, functionName: 'quoteSigner' },
           { ...c, functionName: 'funder' },
+          { ...c, functionName: 'treasury' },
           { ...c, functionName: 'usdc' },
           { ...c, functionName: 'usdcDecimals' },
+          { ...c, functionName: 'cent' },
           { ...c, functionName: 'MAX_DOWN_BPS' },
           { ...c, functionName: 'paused' },
           { ...c, functionName: 'marketClosed', args: [now] },
           { ...c, functionName: 'marketClosed', args: [expiry] },
-          { ...c, functionName: 'registryPaused', args: [basket] },
-          { ...c, functionName: 'getBasket', args: [basket] },
           { ...c, functionName: 'terms' },
+          { ...c, functionName: 'basketCount' },
+          { ...c, functionName: 'sequencerFeed' },
         ],
       });
+      // The type hash is judged first: another contract fails some of the other reads (version 1 has no treasury()).
+      if (r[0].status !== 'success' || r[0].result.toLowerCase() !== basketQuoteTypehash) return null;
+      const ids = Array.from({ length: ok(r[12]) }, (_, i) => i + 1);
+      const baskets = ids.length === 0 ? [] : await client.multicall({
+        allowFailure: false,
+        contracts: ids.map((id) => ({ ...c, functionName: 'getBasket' as const, args: [id] as const })),
+      });
       return {
-        quoteSigner,
-        funder,
-        usdc,
-        usdcDecimals,
-        maxDownBps: Number(maxDownBps),
-        paused,
-        closedNow,
-        closedAtExpiry,
-        registryPaused,
-        stock: { enabled: b.enabled, minDownBps: b.minDownBps, bandBps: b.bandBps, maxPrincipal: b.maxPrincipal, maxOpen: b.maxOpen },
-        terms: { ...t },
+        quoteTypehash: r[0].result,
+        quoteSigner: ok(r[1]),
+        funder: ok(r[2]),
+        treasury: ok(r[3]),
+        usdc: ok(r[4]),
+        usdcDecimals: ok(r[5]),
+        cent: ok(r[6]),
+        maxDownBps: Number(ok(r[7])),
+        paused: ok(r[8]),
+        sequencerFeed: ok(r[13]),
+        closedNow: ok(r[9]),
+        closedAtExpiry: ok(r[10]),
+        terms: { ...ok(r[11]) },
+        baskets: baskets.map((b, i) => ({
+          id: ids[i],
+          enabled: b.enabled,
+          minDownBps: b.minDownBps,
+          maxFeedAge: b.maxFeedAge,
+          maxPrincipal: b.maxPrincipal,
+          legs: b.legs.map((l) => ({ stock: l.stock, feed: l.feed, market: l.market, stockDecimals: l.stockDecimals, feedDecimals: l.feedDecimals })),
+        })),
       };
     },
 
-    async live({ snap, basket, principal, downBps, feeBps, ratePpb, periods, poolCheck }) {
-      const results = await client.multicall({
-        allowFailure: true,
-        contracts: [
-          { ...c, functionName: 'capacityLeft', args: [basket] },
-          { ...c, functionName: 'quoteDown', args: [principal, BigInt(downBps)] },
-          { ...c, functionName: 'quoteFee', args: [principal, BigInt(downBps), BigInt(feeBps)] },
-          { ...c, functionName: 'instalmentFor', args: [principal, BigInt(ratePpb), BigInt(periods)] },
-          { address: snap.usdc, abi: erc20Abi, functionName: 'allowance', args: [snap.funder, book] },
-          { address: snap.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [snap.funder] },
-        ],
+    async live({ snap, basket, principal, downBps, now, poolCheck }) {
+      const sequencer = snap.sequencerFeed === zeroAddress ? [] : [snap.sequencerFeed];
+      const [[registryPaused, capacityLeft, down, funderAllowance, funderBalance, treasuryAllowance, treasuryBalance], feeds] = await Promise.all([
+        client.multicall({
+          allowFailure: false,
+          contracts: [
+            { ...c, functionName: 'registryPaused', args: [basket.id] },
+            { ...c, functionName: 'capacityLeft', args: [basket.id] },
+            { ...c, functionName: 'quoteDown', args: [principal, BigInt(downBps)] },
+            { address: snap.usdc, abi: erc20Abi, functionName: 'allowance', args: [snap.funder, book] },
+            { address: snap.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [snap.funder] },
+            { address: snap.usdc, abi: erc20Abi, functionName: 'allowance', args: [snap.treasury, book] },
+            { address: snap.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [snap.treasury] },
+          ],
+        }),
+        client.multicall({
+          allowFailure: true,
+          contracts: [...sequencer, ...basket.legs.map((l) => l.feed)].map((address) => ({ address, abi: feedAbi, functionName: 'latestRoundData' as const })),
+        }),
+      ]);
+      // BasketBook.capacityLeft reads no price, so check what openPlan will: the sequencer up for an hour
+      // (_checkLive), then a positive price from every stock's feed, no older than the basket allows (_answer).
+      const feedsLive = feeds.every((f, i) => {
+        if (f.status === 'failure') return false;
+        const [, answer, startedAt, updatedAt] = f.result;
+        if (i < sequencer.length) return answer === 0n && startedAt !== 0n && now - startedAt >= SEQUENCER_GRACE;
+        return answer > 0n && updatedAt <= now + 60n && now - updatedAt <= BigInt(basket.maxFeedAge);
       });
-      for (const r of results) {
-        if (r.status === 'failure') throw priceErrorOr(r.error);
-      }
-      const [capacityLeft, down, fee, instalment, funderAllowance, funderBalance] = results.map((r) => r.result as bigint);
-      // BasketBook.capacityLeft reads no price, so check every stock's feed the way openPlan will (_answer).
-      const b = await client.readContract({ ...c, functionName: 'getBasket', args: [basket] });
-      const feeds = await client.multicall({
-        allowFailure: true,
-        contracts: b.legs.map((l) => ({ address: l.feed, abi: feedAbi, functionName: 'latestRoundData' as const })),
-      });
-      const nowSec = BigInt(Math.floor(Date.now() / 1000));
-      for (const f of feeds) {
-        if (f.status === 'failure') throw new PriceUnavailable('feed');
-        const [, answer, , updatedAt] = f.result;
-        if (answer <= 0n || updatedAt > nowSec + 60n || nowSec - updatedAt > BigInt(b.maxFeedAge)) throw new PriceUnavailable('StalePrice');
-      }
-      const discount = poolCheck ? await poolDiscountBps(client, b.legs, snap.usdcDecimals) : 0;
-      return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance, poolDiscountBps: discount };
+      // The pool check needs live feeds, and its answer is not used while the basket is paused.
+      const discount = poolCheck && feedsLive && !registryPaused ? await poolDiscountBps(client, basket.legs, snap.usdcDecimals) : 0;
+      return { registryPaused, capacityLeft, down, funderAllowance, funderBalance, treasuryAllowance, treasuryBalance, feedsLive, poolDiscountBps: discount };
     },
   };
 }
 
-/** The stock path's dependencies, with BasketBook's reader and signer. */
-export interface BasketQuoteDeps extends Omit<QuoteDeps, 'book' | 'signer'> {
-  basketBook: Address;
-  book: BasketReader;
-  signer: BasketSigner;
+/** The stock path's dependencies without the menu, and with BasketBook in place of PlanBook. */
+export interface BasketQuoteDeps extends Omit<QuoteDeps, 'book' | 'signer' | 'loadMenu'> {
+  /** BasketBook version 2. Null while OWN_BASKET_BOOK_ADDRESS is unset: every basket is priced but not open yet. */
+  book: { address: Address; reader: BasketReader; signer: BasketSigner } | null;
 }
 
 export interface BasketQuoteRequest {
   buyer: Address;
-  basket: number;
+  /** A key from OWN_BASKETS (own-pricing.ts). */
+  basket: string;
   amountCents: bigint;
-  periods: number;
-  downBps: number;
   invite?: string;
 }
 
-const isInt = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max;
-
-/** Parses the POST body: { buyer, basket: 1, amountUsd: "1000" | "250.50", periods: 3 | 6, downBps: 2500, invite? }. */
+/** Parses the POST body: { buyer, basket: "big-tech-five", amountUsd: "1000" | "250.50", invite? }. */
 export function parseBasketRequest(raw: unknown): BasketQuoteRequest | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   if (typeof r.buyer !== 'string' || !isAddress(r.buyer)) return null;
-  if (!isInt(r.basket, 1, 2 ** 32 - 1) || !isInt(r.periods, 1, 24) || !isInt(r.downBps, 1, 9000)) return null;
+  if (typeof r.basket !== 'string' || !/^[a-z0-9-]{1,40}$/.test(r.basket)) return null;
   if (typeof r.amountUsd !== 'string' || !/^\d{1,7}(\.\d{1,2})?$/.test(r.amountUsd)) return null;
   if (r.invite !== undefined && r.invite !== null && typeof r.invite !== 'string') return null;
   const [whole, frac = ''] = r.amountUsd.split('.');
@@ -191,10 +287,36 @@ export function parseBasketRequest(raw: unknown): BasketQuoteRequest | null {
     buyer: getAddress(r.buyer),
     basket: r.basket,
     amountCents: BigInt(whole) * 100n + BigInt(frac.padEnd(2, '0')),
-    periods: r.periods,
-    downBps: r.downBps,
     invite: typeof r.invite === 'string' ? r.invite : undefined,
   };
+}
+
+const BPS = 10_000n;
+const str = (x: bigint) => x.toString();
+const sum = (xs: readonly bigint[]) => xs.reduce((a, x) => a + x, 0n);
+
+/**
+ * Why BasketBook.openPlan would revert with BadTerms for this quote (_checkTerms), or null when it would not.
+ * `down` is BasketBook.quoteDown for the quote's principal. The principal's own limits are checked apart from this.
+ */
+export function outsideBasketEnvelope(q: BasketQuote, down: bigint, snap: BasketSnapshot, basket: BookBasket): string | null {
+  const e = snap.terms;
+  const n = q.due.length;
+  // Amounts are whole cents times cent(); that only holds while cent() is a hundredth of one USDC.
+  if (snap.cent * 100n !== 10n ** BigInt(snap.usdcDecimals)) return 'cent';
+  if (n < e.minPeriods || n > e.maxPeriods) return 'periods';
+  if (q.coupons.length !== n) return 'coupons';
+  if (q.grace < e.minGrace || q.grace > e.maxGrace) return 'grace';
+  if (q.downBps < basket.minDownBps || q.downBps > snap.maxDownBps) return 'down';
+  let last = 0;
+  for (const at of q.due) {
+    if (!Number.isInteger(at) || at <= last || at - last < e.minGap || at - last > e.maxGap) return 'gap';
+    last = at;
+  }
+  const notional = q.principal + down;
+  if (q.fee > (notional * BigInt(e.maxFeeBps)) / BPS) return 'fee';
+  if (sum(q.coupons) > (notional * BigInt(e.maxCouponBps)) / BPS) return 'coupon';
+  return null;
 }
 
 /** Basket wording for the refusals whose stock text names "this stock". */
@@ -210,12 +332,12 @@ function no(error: string): Refusal {
   return { ...r, message: BASKET_MESSAGES[r.error] ?? r.message };
 }
 
-const BPS = 10_000n;
-const str = (x: bigint) => x.toString();
-
 /**
  * makeQuote (quote.ts) for a basket: the same refusals in the same order, then a quote signed for BasketBook.
- * Fails closed: any error reading the menu, the chain, the attestations or the invite store refuses the quote.
+ * Fails closed: any error reading the chain, the attestations or the invite store refuses the quote.
+ * Order: request, IP country, basket key, Coinbase Verifications, invite, then the chain: the basket is open
+ * (the address is set, the contract is version 2 and lists the basket's stocks), contract state, the terms
+ * envelope, amount limits, live prices, room, and the funder's and the treasury's money, then sign.
  */
 export async function makeBasketQuote(raw: unknown, ipCountry: string | undefined, d: BasketQuoteDeps): Promise<Refusal | Granted> {
   const cfg = d.config;
@@ -229,22 +351,13 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
   if (!country) return no('country_unknown');
   if (cfg.blockedCountries.has(country)) return no('country_blocked');
 
-  let menu: Menu;
-  try {
-    menu = await d.loadMenu();
-  } catch (e) {
-    log('menu_error', { error: String(e) });
-    return no('prices_unavailable');
+  const listed = ownBasket(req.basket);
+  if (!listed) return no('not_offered');
+  const t = ownTerms(req.basket, req.amountCents);
+  if (!t) {
+    log('pricing_error', { basket: req.basket });
+    return no('quotes_unavailable');
   }
-  const nowSec = d.now();
-  const age = menuAge(menu, nowSec);
-  if (menu.chainId !== cfg.chainId || age > cfg.menuMaxAge || age < -300) {
-    log('menu_rejected', { chainId: menu.chainId, age });
-    return no('prices_unavailable');
-  }
-  const found = findBasketTerm(menu, req.basket, req.periods, req.downBps);
-  if (!found) return no('not_offered');
-  const { term } = found;
 
   if (cfg.requireVerifications) {
     if (!d.verifier) return no('quotes_unavailable');
@@ -269,94 +382,118 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
     }
   }
 
+  if (!d.book) return no('not_open_yet');
+  const { reader, signer } = d.book;
+
   // Read the clock again: the checks above can take seconds, and the quote's lifetime starts when it is signed.
   const signSec = d.now();
   const expiry = BigInt(signSec + cfg.quoteTtl);
-  let snap: BookSnapshot;
+  let snap: BasketSnapshot | null;
   try {
-    snap = await d.book.snapshot(req.basket, BigInt(signSec), expiry);
+    snap = await reader.snapshot(BigInt(signSec), expiry);
   } catch (e) {
     log('chain_error', { step: 'snapshot', error: String(e) });
     return no('quotes_unavailable');
   }
-  if (getAddress(snap.quoteSigner) !== getAddress(d.signer.address)) {
-    log('signer_mismatch', { onChain: snap.quoteSigner, ours: d.signer.address });
+  if (!snap || snap.quoteTypehash.toLowerCase() !== basketQuoteTypehash) {
+    log('not_version_2', { basketBook: d.book.address, quoteTypehash: snap?.quoteTypehash ?? null });
+    return no('not_open_yet');
+  }
+  const found = findOnchainBasket(req.basket, cfg.chainId, snap.baskets.map((b) => ({ id: b.id, enabled: b.enabled, stocks: b.legs.map((l) => l.stock) })));
+  const onchain = found && snap.baskets.find((b) => b.id === found.id);
+  const tokens = ownTokens(req.basket, cfg.chainId);
+  if (!onchain || !tokens) return no('not_open_yet');
+
+  if (getAddress(snap.quoteSigner) !== getAddress(signer.address)) {
+    log('signer_mismatch', { onChain: snap.quoteSigner, ours: signer.address });
     return no('quotes_unavailable');
   }
   if (snap.paused) return no('paused');
   if (snap.closedNow || snap.closedAtExpiry) return no('market_closed');
-  if (!snap.stock.enabled) return no('not_offered');
-  if (snap.registryPaused) return no('corporate_action');
-  const bad = outsideEnvelope(term, snap, cfg);
-  if (bad) {
-    log('menu_outside_envelope', { basket: req.basket, periods: req.periods, downBps: req.downBps, check: bad });
-    return no('quotes_unavailable');
-  }
 
-  // The position is principal plus down payment; the principal is the part LIUM pays.
-  const unitsPerCent = 10n ** BigInt(Math.max(snap.usdcDecimals - 2, 0));
-  const position = req.amountCents * unitsPerCent;
-  const principal = (position * (BPS - BigInt(term.downBps))) / BPS;
-  if (principal < 10n ** BigInt(snap.usdcDecimals) || principal > snap.stock.maxPrincipal) return no('amount_out_of_range');
+  // Every amount is own-pricing's, in whole cents; BasketBook counts in USDC units.
+  const principal = t.principalCents * snap.cent;
+  const quote: BasketQuote = {
+    buyer: req.buyer,
+    basket: onchain.id,
+    principal,
+    downBps: t.price.downBps,
+    fee: t.feeCents * snap.cent,
+    due: t.price.dueDays.map((day) => day * cfg.ownDaySeconds),
+    coupons: t.couponCents.map((c) => c * snap.cent),
+    grace: cfg.ownGrace,
+    expiry,
+    nonce: d.randomNonce(),
+  };
 
-  let live;
+  let live: BasketLive;
   try {
-    live = await d.book.live({ snap, basket: req.basket, principal, downBps: term.downBps, feeBps: term.feeBps, ratePpb: term.ratePpb, periods: term.periods, poolCheck: cfg.maxPoolDiscountBps > 0 });
+    live = await reader.live({ snap, basket: onchain, principal, downBps: quote.downBps, now: BigInt(signSec), poolCheck: cfg.maxPoolDiscountBps > 0 });
   } catch (e) {
-    if (e instanceof PriceUnavailable) return no('price_unavailable');
     log('chain_error', { step: 'live', error: String(e) });
     return no('quotes_unavailable');
   }
+  if (live.registryPaused) return no('corporate_action');
+  const bad = outsideBasketEnvelope(quote, live.down, snap, onchain);
+  if (bad) {
+    log('own_outside_envelope', { basket: req.basket, check: bad });
+    return no('quotes_unavailable');
+  }
+  // BasketBook works the down payment out from the principal. It must never be more than the buyer was shown.
+  if (live.down > t.downCents * snap.cent) {
+    log('down_above_shown', { basket: req.basket, onChain: str(live.down), shownCents: str(t.downCents) });
+    return no('quotes_unavailable');
+  }
+  if (principal < 10n ** BigInt(snap.usdcDecimals) || principal > onchain.maxPrincipal) return no('amount_out_of_range');
+
+  if (!live.feedsLive) return no('price_unavailable');
   if (cfg.maxPoolDiscountBps > 0 && live.poolDiscountBps > cfg.maxPoolDiscountBps) {
     log('pool_below_feed', { basket: req.basket, discountBps: live.poolDiscountBps });
     return no('price_unavailable');
   }
   if (live.capacityLeft < principal) return no('stock_full');
-  if (live.funderAllowance < principal || live.funderBalance < principal) {
-    log('funding_short', { principal: str(principal), allowance: str(live.funderAllowance), balance: str(live.funderBalance) });
+
+  // openPlan pulls the principal from the funder and the coupons from the treasury; one address pays both.
+  const coupons = sum(quote.coupons);
+  const oneWallet = getAddress(snap.funder) === getAddress(snap.treasury);
+  const fromFunder = oneWallet ? principal + coupons : principal;
+  if (live.funderAllowance < fromFunder || live.funderBalance < fromFunder || (!oneWallet && (live.treasuryAllowance < coupons || live.treasuryBalance < coupons))) {
+    log('funding_short', {
+      principal: str(principal), coupons: str(coupons), oneWallet,
+      funderAllowance: str(live.funderAllowance), funderBalance: str(live.funderBalance),
+      treasuryAllowance: str(live.treasuryAllowance), treasuryBalance: str(live.treasuryBalance),
+    });
     return no('quotes_unavailable');
   }
 
-  const quote: BasketQuote = {
-    buyer: req.buyer,
-    basket: req.basket,
-    principal,
-    downBps: term.downBps,
-    ratePpb: term.ratePpb,
-    feeBps: term.feeBps,
-    periods: term.periods,
-    period: cfg.period,
-    grace: cfg.grace,
-    expiry,
-    nonce: d.randomNonce(),
-  };
-  const signature = await d.signer.sign(quote);
-  const { payments, interest } = paymentSchedule(principal, BigInt(term.ratePpb), term.periods, live.instalment);
-  const payToday = live.down + live.fee;
-  const total = payToday + payments.reduce((a, b) => a + b, 0n);
-  log('basket_quote_signed', { buyer: req.buyer, basket: req.basket, principal: str(principal), periods: term.periods, nonce: str(quote.nonce) });
+  const signature = await signer.sign(quote);
+  log('basket_quote_signed', { buyer: req.buyer, basket: req.basket, id: onchain.id, principal: str(principal), nonce: str(quote.nonce) });
 
   return {
     ok: true,
     body: {
       chainId: cfg.chainId,
-      basketBook: d.basketBook,
-      quote: { ...quote, principal: str(principal), expiry: str(expiry), nonce: str(quote.nonce) },
+      basketBook: d.book.address,
+      quote: { ...quote, principal: str(principal), fee: str(quote.fee), coupons: quote.coupons.map(str), expiry: str(expiry), nonce: str(quote.nonce) },
       signature,
-      /** Pass as openPlan's maxPay: the down payment plus any opening fee, in USDC units. */
-      maxPay: str(payToday),
+      /** Pass as openPlan's maxPay: the down payment BasketBook takes plus the fee, in USDC units. */
+      maxPay: str(live.down + quote.fee),
       expiresAt: new Date(Number(expiry) * 1000).toISOString(),
       summary: {
-        symbol: found.basket.name,
-        position: str(principal + live.down),
-        down: str(live.down),
-        fee: str(live.fee),
-        payments: payments.map(str),
-        interest: str(interest),
-        total: str(total),
-        dueEverySeconds: cfg.period,
-        graceSeconds: cfg.grace,
-        usdcDecimals: snap.usdcDecimals,
+        basket: {
+          key: listed.key,
+          name: listed.name,
+          id: onchain.id,
+          stocks: listed.tickers.map((symbol, i) => ({ symbol, address: getAddress(tokens[i]) })),
+        },
+        positionCents: str(t.positionCents),
+        downCents: str(t.downCents),
+        feeCents: str(t.feeCents),
+        payTodayCents: str(t.payTodayCents),
+        /** `dueAt` counts from this quote; the plan's own dates count from the block it opens in. */
+        instalments: t.instalmentCents.map((amount, i) => ({ number: i + 1, dueAt: signSec + quote.due[i], amountCents: str(amount) })),
+        volsAsOf: t.price.volsAsOf,
+        flat: t.price.flat,
       },
     },
   };
