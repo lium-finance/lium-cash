@@ -5,7 +5,7 @@ import { useAccount, usePublicClient, useReadContract, useReadContracts } from '
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
-import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, UNITS_PER_CENT } from '../lib/amount';
+import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT } from '../lib/amount';
 import { dateTime, duration, price, usd, usdCents } from '../lib/format';
 import { yearlyRate } from '../lib/baskets';
 import { useMarket, useMenu, useStocks } from '../lib/hooks';
@@ -13,7 +13,7 @@ import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { PriceChart } from '../components/Price';
 import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
-import { fundedRoom, useFunded } from '../lib/plans';
+import { useFunded } from '../lib/plans';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { AccessSheet } from '../components/AccessSheet';
 import { WalletButton } from '../components/Layout';
@@ -47,8 +47,7 @@ export function SetPlan() {
   const periods = periodsPick !== null && lengths.includes(periodsPick) ? periodsPick : lengths[lengths.length - 1];
   const downs = useMemo(() => (stock?.terms ?? []).filter((t) => t.periods === periods).sort((a, b) => a.downBps - b.downBps), [stock, periods]);
   const term = downs.find((t) => t.downBps === downPick) ?? downs[0];
-  const [amountText, setAmountText] = useState('1000');
-  const cents = parseCents(amountText);
+  const [typed, setAmountText] = useState<string | null>(null);
   const room = useReadContract({
     address: network.planBook!, abi: planBookClientAbi, functionName: 'capacityLeft', args: stock ? [stock.address] : undefined,
     query: { enabled: !!stock && !!network.planBook, refetchInterval: 60_000 },
@@ -56,8 +55,11 @@ export function SetPlan() {
   const funded = useFunded(network.planBook);
   const limits = amountLimits({
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
-    maxPrincipal: live?.config?.maxPrincipal, room: fundedRoom(room.data as bigint | undefined, funded),
+    maxPrincipal: live?.config?.maxPrincipal, room: room.data as bigint | undefined, funded,
   });
+  // Until the buyer types, the field holds an amount a plan can start with.
+  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const cents = parseCents(amountText);
   const amountError = checkAmount(cents, limits);
 
   const principal = cents !== null && term ? (cents * UNITS_PER_CENT * BigInt(10_000 - term.downBps)) / 10_000n : 0n;

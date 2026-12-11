@@ -89,11 +89,6 @@ export function useFunded(book: Address | null): bigint | undefined {
   return held.result < allowed.result ? held.result : allowed.result;
 }
 
-/** The smaller of the room under a cap and what LIUM can fund; either may still be loading. */
-export function fundedRoom(room: bigint | undefined, funded: bigint | undefined): bigint | undefined {
-  return room !== undefined && funded !== undefined && funded < room ? funded : room ?? funded;
-}
-
 export function usePlanIds() {
   const { address } = useAccount();
   return useReadContract({

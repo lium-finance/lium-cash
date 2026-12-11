@@ -1,6 +1,6 @@
 import { erc20Abi, getAddress, isAddress, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { PriceUnavailable, priceErrorOr, type BookSnapshot, type LiveFigures } from './chain.js';
+import { PriceUnavailable, poolDiscountBps, priceErrorOr, type BookSnapshot, type LiveFigures } from './chain.js';
 import { findBasketTerm, menuAge, type Menu } from './menu.js';
 import { outsideEnvelope, refuse, type Granted, type QuoteDeps, type Refusal } from './quote.js';
 import { paymentSchedule } from './schedule.js';
@@ -88,7 +88,7 @@ export function basketSigner(key: Hex, chainId: number, basketBook: Address): Ba
 /** BookReader (chain.ts) for a basket: `snapshot.stock` holds the basket's limits. */
 export interface BasketReader {
   snapshot(basket: number, now: bigint, expiry: bigint): Promise<BookSnapshot>;
-  live(args: { snap: BookSnapshot; basket: number; principal: bigint; downBps: number; feeBps: number; ratePpb: number; periods: number }): Promise<LiveFigures>;
+  live(args: { snap: BookSnapshot; basket: number; principal: bigint; downBps: number; feeBps: number; ratePpb: number; periods: number; poolCheck: boolean }): Promise<LiveFigures>;
 }
 
 export function basketBookReader(client: PublicClient, book: Address): BasketReader {
@@ -126,7 +126,7 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
       };
     },
 
-    async live({ snap, basket, principal, downBps, feeBps, ratePpb, periods }) {
+    async live({ snap, basket, principal, downBps, feeBps, ratePpb, periods, poolCheck }) {
       const results = await client.multicall({
         allowFailure: true,
         contracts: [
@@ -154,7 +154,8 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
         const [, answer, , updatedAt] = f.result;
         if (answer <= 0n || updatedAt > nowSec + 60n || nowSec - updatedAt > BigInt(b.maxFeedAge)) throw new PriceUnavailable('StalePrice');
       }
-      return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance };
+      const discount = poolCheck ? await poolDiscountBps(client, b.legs, snap.usdcDecimals) : 0;
+      return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance, poolDiscountBps: discount };
     },
   };
 }
@@ -300,11 +301,15 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
 
   let live;
   try {
-    live = await d.book.live({ snap, basket: req.basket, principal, downBps: term.downBps, feeBps: term.feeBps, ratePpb: term.ratePpb, periods: term.periods });
+    live = await d.book.live({ snap, basket: req.basket, principal, downBps: term.downBps, feeBps: term.feeBps, ratePpb: term.ratePpb, periods: term.periods, poolCheck: cfg.maxPoolDiscountBps > 0 });
   } catch (e) {
     if (e instanceof PriceUnavailable) return no('price_unavailable');
     log('chain_error', { step: 'live', error: String(e) });
     return no('quotes_unavailable');
+  }
+  if (cfg.maxPoolDiscountBps > 0 && live.poolDiscountBps > cfg.maxPoolDiscountBps) {
+    log('pool_below_feed', { basket: req.basket, discountBps: live.poolDiscountBps });
+    return no('price_unavailable');
   }
   if (live.capacityLeft < principal) return no('stock_full');
   if (live.funderAllowance < principal || live.funderBalance < principal) {

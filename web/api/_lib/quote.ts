@@ -219,11 +219,15 @@ export async function makeQuote(raw: unknown, ipCountry: string | undefined, d: 
 
   let live;
   try {
-    live = await d.book.live({ snap, stock: req.stock, principal, downBps: term.downBps, feeBps: term.feeBps, ratePpb: term.ratePpb, periods: term.periods });
+    live = await d.book.live({ snap, stock: req.stock, principal, downBps: term.downBps, feeBps: term.feeBps, ratePpb: term.ratePpb, periods: term.periods, poolCheck: cfg.maxPoolDiscountBps > 0 });
   } catch (e) {
     if (e instanceof PriceUnavailable) return refuse('price_unavailable');
     log('chain_error', { step: 'live', error: String(e) });
     return refuse('quotes_unavailable');
+  }
+  if (cfg.maxPoolDiscountBps > 0 && live.poolDiscountBps > cfg.maxPoolDiscountBps) {
+    log('pool_below_feed', { stock: req.stock, discountBps: live.poolDiscountBps });
+    return refuse('price_unavailable');
   }
   if (live.capacityLeft < principal) return refuse('stock_full');
   if (live.funderAllowance < principal || live.funderBalance < principal) {

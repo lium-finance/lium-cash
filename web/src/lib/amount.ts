@@ -13,15 +13,15 @@ export function parseCents(text: string): bigint | null {
 export interface Limits {
   min: bigint; // cents
   max: bigint; // cents
-  reason: 'launch' | 'stock' | 'room'; // what sets the maximum
+  reason: 'launch' | 'stock' | 'room' | 'funds'; // what sets the maximum
 }
 
 /**
  * The largest position the plan allows, in cents. PlanBook limits the financed part (principal = position × (1 −
- * down)): `maxPrincipal` per plan and `room` (capacityLeft) under the stock's cap, both in USDC units. The launch cap
- * limits the whole position.
+ * down)): `maxPrincipal` per plan and `room` (capacityLeft) under the stock's cap, both in USDC units, and LIUM can only fund
+ * `funded` right now. The launch cap limits the whole position.
  */
-export function amountLimits(o: { minCents: bigint; launchMaxCents: bigint; downBps: number; maxPrincipal?: bigint; room?: bigint }): Limits {
+export function amountLimits(o: { minCents: bigint; launchMaxCents: bigint; downBps: number; maxPrincipal?: bigint; room?: bigint; funded?: bigint }): Limits {
   const financed = BigInt(10_000 - o.downBps);
   const toPosition = (principal: bigint) => (principal * 10_000n) / financed / UNITS_PER_CENT; // rounds down
   let max = o.launchMaxCents;
@@ -34,6 +34,10 @@ export function amountLimits(o: { minCents: bigint; launchMaxCents: bigint; down
     max = toPosition(o.room);
     reason = 'room';
   }
+  if (o.funded !== undefined && toPosition(o.funded) < max) {
+    max = toPosition(o.funded);
+    reason = 'funds';
+  }
   return { min: o.minCents, max, reason };
 }
 
@@ -45,12 +49,13 @@ const dollars = (c: bigint) => {
 /** The message under the field, or null when the amount can start a plan. */
 export function amountError(cents: bigint | null, l: Limits): string | null {
   if (cents === null) return 'Enter an amount in dollars, like 250 or 250.50.';
-  if (l.max < l.min) return 'This stock is full for now. Try another stock or come back later.';
+  if (l.max < l.min) return l.reason === 'funds' ? 'No new plans can start right now. Come back later.' : 'This stock is full for now. Try another stock or come back later.';
   if (cents < l.min) return `The smallest plan is ${dollars(l.min)}.`;
   if (cents > l.max) {
     return l.reason === 'launch' ? `Up to ${dollars(l.max)} per plan during launch.`
       : l.reason === 'stock' ? `Up to ${dollars(l.max)} per plan for this stock.`
-        : `Up to ${dollars(l.max)} for this stock right now.`;
+        : l.reason === 'funds' ? `Up to ${dollars(l.max)} per plan right now.`
+          : `Up to ${dollars(l.max)} for this stock right now.`;
   }
   return null;
 }
@@ -64,4 +69,11 @@ export function clampCents(cents: bigint | null, l: Limits): bigint | null {
 /** Chips the buyer can actually pick. */
 export function chipsWithin(chips: number[], l: Limits): number[] {
   return chips.filter((a) => BigInt(a) * 100n >= l.min && BigInt(a) * 100n <= l.max);
+}
+
+/** The amount the field starts with: `preferred` dollars, or the largest chip (else the maximum) when the limit is lower. */
+export function startAmount(preferred: number, chips: number[], l: Limits): string {
+  if (l.max < l.min || BigInt(preferred) * 100n <= l.max) return String(preferred);
+  const within = chipsWithin(chips, l);
+  return within.length ? String(Math.max(...within)) : dollars(l.max).slice(1).replace(/,/g, '');
 }

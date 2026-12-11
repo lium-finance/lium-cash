@@ -102,6 +102,7 @@ export class FakeBook implements BookReader {
       instalment: instalmentFor(a.principal, BigInt(a.ratePpb), BigInt(a.periods)),
       funderAllowance: 10_000_000_000n,
       funderBalance: 10_000_000_000n,
+      poolDiscountBps: 0,
       ...this.liveOver,
     };
   }
