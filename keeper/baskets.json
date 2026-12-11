@@ -1,6 +1,8 @@
 {
   "note": "`books` is the version-2 BasketBook (the keep rule) the keeper stops, sweeps and reminds for, per chain id. It is used when OWN_BASKET_BOOK_ADDRESS is not set, and is empty until version 2 is deployed: with no book the keeper does no basket work. Never list the version-1 book here (0xAA9861012eB02b5936AF987507D9FF3a236861DA on Base): the keeper speaks version 2 only. The lists under a chain id are the Lium Own baskets, equal weights, for reference: the keeper reads each basket's name and stocks from the contract, and the fee and coupons come from the quote service (web/api).",
-  "books": {},
+  "books": {
+    "8453": "0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235"
+  },
   "8453": [
     {
       "name": "Calm Four",
