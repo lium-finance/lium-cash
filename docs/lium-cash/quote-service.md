@@ -57,7 +57,7 @@ How the amounts are worked out:
 
 ### Agent links (read-only)
 
-Three functions let a calendar or an AI agent read a wallet's plans. They read PlanBook only: no quote signer key, no store, no sign-in, and no country check (they are not in `web/middleware.ts`), because everything they return is already public on chain. Code: `web/api/_lib/plans.ts`, `calendar.ts` and `agent.ts`. Buyer page: `docs-site/cash/using/ai-agent.md`. Spec: `docs/superpowers/specs/2026-12-10-reminders-agent-access-design.md`.
+Three functions let a calendar or an AI agent read a wallet's plans. They read PlanBook only: no quote signer key, no store, no sign-in, and no country check (they are not in `web/middleware.ts`), because everything they return is already public on chain. Code: `web/api/_lib/plans.ts`, `calendar.ts` and `agent.ts`. Buyer page: docs.lium.finance/own (kept in the lium-docs repository). Spec: `docs/superpowers/specs/2026-12-10-reminders-agent-access-design.md`.
 
 | Address | Answers |
 |---|---|

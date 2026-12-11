@@ -23,7 +23,7 @@ export function useMenu() {
       const body = await res.json();
       const menu = body.menu ?? body;
       const age = Date.now() / 1000 - Date.parse(menu.generatedAt) / 1000;
-      return { stocks: menu.stocks, baskets: network.basketBook ? menu.baskets ?? [] : [], generatedAt: menu.generatedAt, stale: body.stale ?? age > MENU_MAX_AGE };
+      return { stocks: menu.stocks, baskets: network.basketBook ? menu.baskets ?? [] : [], generatedAt: menu.generatedAt, stale: !!body.stale || age > MENU_MAX_AGE };
     },
     refetchInterval: 60_000,
   });

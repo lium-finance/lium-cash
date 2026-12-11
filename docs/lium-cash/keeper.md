@@ -114,7 +114,7 @@ Pooled basket plans (`src/BasketBook.sol`) are priced in the same run and publis
 
 **Validation:** the menu is checked against `menu.schema.json` before upload. The keeper keeps a copy of the schema, and a test keeps it identical to `docs/lium-cash/menu.schema.json`.
 
-**Stocks priced:** listed per chain in `keeper/stocks.json`. Base mainnet comes from `docs-site/facts.json`; Base Sepolia is filled in by the T8 deploy.
+**Stocks priced:** listed per chain in `keeper/stocks.json`. Base mainnet comes from `deployed/base-mainnet-planbook.json`; Base Sepolia is filled in by the T8 deploy.
 
 ## Chart prices (for the app, T6)
 
