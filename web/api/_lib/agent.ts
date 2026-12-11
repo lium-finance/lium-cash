@@ -84,7 +84,7 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number, 
       title: 'Prepare the next payment',
       description:
         "Builds the unsigned transactions that pay a plan's next payment from the paying wallet: a USDC approval if it is needed, then the payment. " +
-        'It sends nothing. The paying wallet signs and sends them, after the person approves. Each send pays exactly one payment.',
+        "It sends nothing. The paying wallet signs and sends them, after the person approves. Each send pays exactly one payment. Send each transaction's data unchanged.",
       inputSchema: {
         plan_id: z.string().describe('The plan number as text, for example "12"'),
         payer: z.string().describe('The wallet that will pay and holds the USDC, starting with 0x. It does not have to be the plan owner.'),

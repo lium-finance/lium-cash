@@ -1,6 +1,7 @@
-import { createPublicClient, encodeFunctionData, erc20Abi, getAddress, http, isAddress, type Address, type Hex, type PublicClient } from 'viem';
+import { concatHex, createPublicClient, encodeFunctionData, erc20Abi, getAddress, http, isAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { planBookAbi } from './abi.js';
+import { builderDataSuffix, txSuffix } from './builder-code.js';
 import { paymentSchedule } from './schedule.js';
 
 /**
@@ -51,6 +52,8 @@ export interface PlansDeps {
   chainId: number;
   planBook: Address;
   reader: PlansReader;
+  /** LIUM's Builder Code as a data suffix (builder-code.ts). Set: it ends the data of every prepared transaction. */
+  dataSuffix?: Hex;
 }
 
 /** A raw transaction in the plain shape wallets and wallet services take: exactly these four fields. */
@@ -117,17 +120,19 @@ export function utc(sec: bigint | number): string {
  * The transactions that pay one payment: a USDC approval for exactly that amount, then PlanBook.pay. Pass the
  * paying wallet's allowance to leave the approval out when it already covers the amount.
  */
-export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'planBook'>, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): PaymentSteps {
+export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'planBook' | 'dataSuffix'>, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): PaymentSteps {
   const usd = `$${cents(amount, usdc.decimals)} USDC`;
+  // Both contracts ignore bytes after their arguments, so the Builder Code rides at the end of the data.
+  const coded = (data: Hex): Hex => (deps.dataSuffix ? concatHex([data, deps.dataSuffix]) : data);
   const approve: UnsignedTx = {
     to: usdc.address,
-    data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [deps.planBook, amount] }),
+    data: coded(encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [deps.planBook, amount] })),
     value: '0',
     chainId: deps.chainId,
   };
   const pay: UnsignedTx = {
     to: deps.planBook,
-    data: encodeFunctionData({ abi: planBookAbi, functionName: 'pay', args: [planId] }),
+    data: coded(encodeFunctionData({ abi: planBookAbi, functionName: 'pay', args: [planId] })),
     value: '0',
     chainId: deps.chainId,
   };
@@ -314,5 +319,11 @@ export function plansFromEnv(env: Record<string, string | undefined> = process.e
   if (!isAddress(planBook)) return null;
   const mainnet = env.QUOTE_CHAIN_ID?.trim() === '8453';
   const client = createPublicClient({ chain: mainnet ? base : baseSepolia, transport: http(env.QUOTE_RPC_URL?.trim() || undefined, { timeout: 8000 }) }) as PublicClient;
-  return { chainId: mainnet ? 8453 : 84532, planBook: getAddress(planBook), reader: plansReader(client, getAddress(planBook)) };
+  return {
+    chainId: mainnet ? 8453 : 84532,
+    planBook: getAddress(planBook),
+    reader: plansReader(client, getAddress(planBook)),
+    // The site's own Builder Code: the app reads the same setting when it is built.
+    dataSuffix: txSuffix(builderDataSuffix(env.VITE_BUILDER_CODE)),
+  };
 }

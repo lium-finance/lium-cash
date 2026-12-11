@@ -3,6 +3,7 @@ import { Attribution } from 'ox/erc8021';
 import { keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
 import { useAccount, useBalance, useCapabilities, useConfig, usePublicClient, type Config } from 'wagmi';
 import { getAccount, sendCalls, switchChain, waitForCallsStatus, writeContract } from 'wagmi/actions';
+import { txSuffix } from '../../api/_lib/builder-code';
 import { BUILDER_CODE, network } from '../config';
 
 /**
@@ -23,18 +24,8 @@ export function builderSuffix(code: string): Hex | undefined {
 }
 export const DATA_SUFFIX = builderSuffix(BUILDER_CODE);
 
-/**
- * The suffix for a transaction the app builds itself. MetaMask can send such a transaction through its own contract
- * ("Added protection", seen on Base in 0xc345da2c…9480c884): it packs target (20 bytes) + value (32) + calldata into
- * the last argument of that call, which the encoding zero-pads to a multiple of 32 bytes. Base reads the code only at
- * the very end of the input, so the padding hides it. Zero bytes in front of the suffix (after a 4-byte selector and
- * 32-byte arguments) make the packed length a multiple of 32: nothing follows the code, re-routed or not.
- */
-export function txSuffix(suffix: Hex | undefined): Hex | undefined {
-  if (!suffix) return undefined;
-  const zeros = (32 - ((20 + 32 + 4 + (suffix.length - 2) / 2) % 32)) % 32;
-  return `0x${'00'.repeat(zeros)}${suffix.slice(2)}`;
-}
+/** The suffix for a transaction the app builds itself: api/_lib/builder-code.ts, shared with the agent connector. */
+export { txSuffix };
 export const TX_SUFFIX = txSuffix(DATA_SUFFIX);
 
 export interface TxCall {

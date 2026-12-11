@@ -1,14 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { decodeFunctionData, erc20Abi, getAddress, type Abi, type Address, type PublicClient } from 'viem';
+import { Attribution } from 'ox/erc8021';
+import { concat, decodeFunctionData, erc20Abi, getAddress, type Abi, type Address, type PublicClient } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import calendarHandler from '../api/agent/calendar.js';
 import plansHandler from '../api/agent/plans.js';
 import mcpHandler from '../api/mcp.js';
 import { handleMcp } from '../api/_lib/agent.js';
+import { builderDataSuffix, txSuffix } from '../api/_lib/builder-code.js';
 import { calendarFeed } from '../api/_lib/calendar.js';
-import { agentPlan, cents, paymentsToCome, paymentTxs, plansReader, preparePayment, walletPlans, type PlansDeps, type RawPlan, type Usdc } from '../api/_lib/plans.js';
+import { agentPlan, cents, paymentsToCome, paymentTxs, plansFromEnv, plansReader, preparePayment, walletPlans, type PlansDeps, type RawPlan, type Usdc } from '../api/_lib/plans.js';
 import { paymentSchedule } from '../api/_lib/schedule.js';
 import { BUYER, NOW, NVDA, PLANBOOK, RATE_12_APR } from './helpers.js';
 
@@ -110,6 +112,29 @@ describe('payment transactions', () => {
     expect(decodeFunctionData({ abi: erc20Abi, data: approve.data })).toEqual({ functionName: 'approve', args: [PLANBOOK, 112_070_000n] });
     expect(pay).toEqual({ to: PLANBOOK, data: pay.data, value: '0', chainId: 8453 });
     expect(decodeFunctionData({ abi: compiled, data: pay.data })).toEqual({ functionName: 'pay', args: [12n] });
+  });
+
+  it("end with LIUM's Builder Code when the site has one, and decode to the same calls", () => {
+    const code = 'bc_q2ncnjca';
+    // The same bytes the app puts on its own transactions (src/lib/tx.ts builds them with ox).
+    expect(builderDataSuffix(code)).toBe(Attribution.toDataSuffix({ codes: [code] }));
+    expect(builderDataSuffix(` ${code} `)).toBe(builderDataSuffix(code));
+    for (const bad of [undefined, '', 'not a code', 'bc_']) expect(builderDataSuffix(bad)).toBeUndefined();
+
+    const dataSuffix = txSuffix(builderDataSuffix(code))!;
+    const plain = paymentTxs(deps([]), USDC, 12n, 112_070_000n).transactions;
+    const coded = paymentTxs({ ...deps([]), dataSuffix }, USDC, 12n, 112_070_000n).transactions;
+    coded.forEach((t, i) => {
+      expect(t.data).toBe(concat([plain[i].data, dataSuffix]));
+      expect(Attribution.fromData(t.data)?.codes).toEqual([code]);
+      expect({ ...t, data: plain[i].data }).toEqual(plain[i]);
+    });
+    expect(decodeFunctionData({ abi: erc20Abi, data: coded[0].data })).toEqual({ functionName: 'approve', args: [PLANBOOK, 112_070_000n] });
+    expect(decodeFunctionData({ abi: compiled, data: coded[1].data })).toEqual({ functionName: 'pay', args: [12n] });
+
+    const env = { PLANBOOK_ADDRESS: PLANBOOK, QUOTE_CHAIN_ID: '8453', QUOTE_RPC_URL: 'https://rpc.invalid' };
+    expect(plansFromEnv({ ...env, VITE_BUILDER_CODE: code })?.dataSuffix).toBe(dataSuffix);
+    expect(plansFromEnv(env)?.dataSuffix).toBeUndefined();
   });
 
   it('leave the approval out only when the allowance already covers the payment', () => {
