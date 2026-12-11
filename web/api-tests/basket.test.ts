@@ -393,7 +393,7 @@ describe('basket quote refusals', () => {
     ['amount_out_of_range', () => {}, { ...REQUEST, amountUsd: '1000.01' }],
     ['country_unknown', () => {}, REQUEST, ''],
     ['country_blocked', () => {}, REQUEST, 'US'],
-    ['not_offered', () => {}, { ...REQUEST, basket: 'mag-seven' }],
+    ['not_offered', () => {}, { ...REQUEST, basket: 'no-such-basket' }],
     ['not_verified', ({ verifier }) => { verifier.result = { ok: false, reason: 'no_verified_account' }; }],
     ['country_not_verified', ({ verifier }) => { verifier.result = { ok: false, reason: 'no_verified_country' }; }],
     ['country_blocked', ({ verifier }) => { verifier.result = { ok: true, country: 'US' }; }],
@@ -512,7 +512,7 @@ describe('basket quote refusals', () => {
     expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d)).message).toMatch(/basket/);
     x.book.liveOver = { feedsLive: false };
     expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d)).message).toMatch(/basket/);
-    expect(refused(await makeBasketQuote({ ...REQUEST, basket: 'mag-seven' }, 'SG', x.d)).message).toMatch(/basket/);
+    expect(refused(await makeBasketQuote({ ...REQUEST, basket: 'no-such-basket' }, 'SG', x.d)).message).toMatch(/basket/);
   });
 
   it('turns the pool check off with the setting, as for stocks', async () => {
@@ -792,7 +792,7 @@ describe('POST /api/quote with a basket', () => {
     const answer = async (body: unknown) => (await (await quoteHandler.fetch(post(JSON.stringify(body)))).json()).error;
     expect(await answer({ ...REQUEST, basket: 1, periods: 6, downBps: 2500 })).toBe('bad_request'); // the version-1 request
     expect(await answer({ ...REQUEST, amountUsd: '5' })).toBe('amount_out_of_range');
-    expect(await answer({ ...REQUEST, basket: 'mag-seven' })).toBe('not_offered');
+    expect(await answer({ ...REQUEST, basket: 'no-such-basket' })).toBe('not_offered');
   });
 
   it('refuses with quotes_unavailable when the shared settings are missing or a test day is set on Base mainnet', async () => {

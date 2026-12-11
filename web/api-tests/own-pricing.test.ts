@@ -5,10 +5,12 @@ const THOUSAND = 100_000n; // $1,000 in cents
 
 describe('Lium Own pricing line', () => {
   // The nine numbers of the decision record (11 Dec 2026): fee and three coupons per $1,000 position.
+  // Mag 7 is the record's "Megacap seven": fee $53 on the 10 December volatilities.
   it.each([
     ['calm-four', 3300n, [1767n, 1178n, 471n]],
     ['nvda-barbell', 4100n, [2263n, 1509n, 603n]],
     ['big-tech-five', 4900n, [2771n, 1848n, 739n]],
+    ['mag-seven', 5300n, [3059n, 2039n, 816n]],
   ])('%s: fee and coupons on $1,000', (key, fee, coupons) => {
     const t = ownTerms(key, THOUSAND)!;
     expect(t.feeCents).toBe(fee);
@@ -77,7 +79,7 @@ describe('Lium Own pricing line', () => {
   });
 
   it('refuses an unknown basket and a ticker without a volatility', () => {
-    expect(priceBasket('mag-seven')).toBeNull();
+    expect(priceBasket('no-such-basket')).toBeNull();
     expect(ownTerms('calm-four', 0n)).toBeNull();
     const { KO: _ko, ...vols } = OWN_SETTINGS.vols;
     expect(priceBasket('calm-four', { ...OWN_SETTINGS, vols })).toBeNull();
@@ -94,6 +96,6 @@ describe('Lium Own pricing line', () => {
     expect(findOnchainBasket('big-tech-five', 8453, [{ ...onchain[0], enabled: false }])).toBeNull();
     expect(findOnchainBasket('calm-four', 8453, onchain)).toBeNull();
     expect(findOnchainBasket('big-tech-five', 84532, onchain)).toBeNull(); // no tokens listed on the test network
-    expect(Object.keys(OWN_TOKENS[8453])).toHaveLength(9);
+    expect(Object.keys(OWN_TOKENS[8453])).toHaveLength(10);
   });
 });
