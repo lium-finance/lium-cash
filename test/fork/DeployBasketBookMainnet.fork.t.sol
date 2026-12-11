@@ -9,7 +9,9 @@ import {AeroMarket} from "../../src/AeroMarket.sol";
 
 /// @dev Rehearsal of script/DeployBasketBookMainnet.s.sol (BasketBook version 2, the keep rule): runs the script
 ///      itself on a Base mainnet fork, plays the Safe's part, then opens a real $1,000 Big-Tech Five plan through
-///      the Aerodrome pools at the live Chainlink prices, pays, stops and claims the real stock tokens.
+///      the Aerodrome pools at the live Chainlink prices, pays, stops and claims the real stock tokens. It also
+///      opens and stops a $1,000 Mag 7 plan. Prices, market calendar and pools are the live ones, not stand-ins.
+///      The stand-ins are the Safe (an address with empty code), the USDC balances and the passing of time.
 ///      Run with: FORK_TESTS=true forge test --match-path test/fork/DeployBasketBookMainnet.fork.t.sol -vv
 ///      REHEARSAL_BLOCK=0 forks the latest block instead of the pinned one: do that on deploy day.
 contract DeployBasketBookMainnetForkTest is Test {
@@ -28,6 +30,11 @@ contract DeployBasketBookMainnetForkTest is Test {
     uint128 internal constant COUPON_2 = 18_480_000;
     uint128 internal constant COUPON_3 = 7_390_000;
     uint256 internal constant COUPONS = 53_580_000;
+    // The same for a $1,000 Mag 7 plan.
+    uint128 internal constant MAG7_FEE = 53e6;
+    uint128 internal constant MAG7_COUPON_1 = 30_590_000;
+    uint128 internal constant MAG7_COUPON_2 = 20_390_000;
+    uint128 internal constant MAG7_COUPON_3 = 8_160_000;
     uint256 internal constant LIMIT = 10_000e6;
 
     BasketBook internal book;
@@ -83,7 +90,7 @@ contract DeployBasketBookMainnetForkTest is Test {
         assertEq(book.funder(), treasury);
         assertEq(book.treasury(), treasury);
         assertEq(book.quoteSigner(), vm.addr(SIGNER_KEY));
-        assertEq(book.basketCount(), 1);
+        assertEq(book.basketCount(), 2);
         BasketBook.Terms memory t = book.terms();
         assertEq(t.minPeriods, 3);
         assertEq(t.maxPeriods, 3);
@@ -93,17 +100,25 @@ contract DeployBasketBookMainnetForkTest is Test {
         assertEq(t.maxFeeBps, 800);
         assertEq(t.maxCouponBps, 800);
 
-        BasketBook.Basket memory b = book.getBasket(1);
-        assertEq(b.name, "Big-Tech Five");
+        string[7] memory tickers = ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "TSLA"];
+        _checkBasket(1, "Big-Tech Five", tickers, 5);
+        _checkBasket(2, "Mag 7", tickers, 7);
+    }
+
+    /// @dev Basket `id` holds the first `n` of `tickers` at equal weights; the last one takes the rounding remainder.
+    function _checkBasket(uint32 id, string memory name, string[7] memory tickers, uint256 n) internal view {
+        BasketBook.Basket memory b = book.getBasket(id);
+        assertEq(b.name, name);
         assertTrue(b.enabled);
-        assertEq(b.legs.length, 5);
+        assertEq(b.legs.length, n);
         assertEq(b.minDownBps, 2500);
         assertEq(b.bandBps, 100);
         assertEq(b.maxPrincipal, 750e6);
-        assertEq(b.maxOpen, 10_000e6);
-        string[5] memory tickers = ["AAPL", "MSFT", "GOOGL", "AMZN", "META"];
-        for (uint256 i; i < 5; ++i) {
-            assertEq(b.legs[i].weightBps, 2000);
+        assertEq(b.maxOpen, 1_500e6);
+        uint256 weights;
+        for (uint256 i; i < n; ++i) {
+            assertEq(b.legs[i].weightBps, i == n - 1 ? 10_000 - (10_000 / n) * (n - 1) : 10_000 / n);
+            weights += b.legs[i].weightBps;
             assertEq(b.legs[i].stockDecimals, 8);
             assertEq(b.legs[i].feedDecimals, 8);
             // the token is the ticker's Coinbase token and the feed is the Coinbase feed for the same ticker
@@ -115,6 +130,7 @@ contract DeployBasketBookMainnetForkTest is Test {
             assertTrue(ok, d);
             assertTrue(AeroMarket(address(b.legs[i].market)).routeOf(b.legs[i].stock).pool != address(0));
         }
+        assertEq(weights, 10_000);
     }
 
     /// @dev Run after the real deploy and before the funder Safe approves any USDC, against the latest block:
@@ -243,6 +259,48 @@ contract DeployBasketBookMainnetForkTest is Test {
         book.claimFor(treasury, USDC);
         assertEq(IERC20(USDC).balanceOf(treasury), treasuryBefore + FEE, "principal and coupons back, plus the fee");
         assertEq(IERC20(USDC).balanceOf(address(book)), 0);
+    }
+
+    /// @dev The second basket on the real tokens: a $1,000 Mag 7 plan buys all seven stocks through the pools at
+    ///      the live prices. The buyer stops at once and keeps the quarter that the down payment paid for.
+    function test_magSeven_openAndStop() public forked {
+        if (_closed()) return;
+        uint256 treasuryBefore = IERC20(USDC).balanceOf(treasury);
+        vm.warp(vm.getBlockTimestamp() + 1);
+        BasketBook.Quote memory q = _quote();
+        q.basket = 2;
+        q.fee = MAG7_FEE;
+        (q.coupons[0], q.coupons[1], q.coupons[2]) = (MAG7_COUPON_1, MAG7_COUPON_2, MAG7_COUPON_3);
+        bytes memory sig = _sign(q);
+        vm.prank(buyer);
+        uint256 planId = book.openPlan(q, sig, DOWN + MAG7_FEE);
+
+        BasketBook.Basket memory b = book.getBasket(2);
+        uint128[] memory units = book.getPlan(planId).units;
+        assertEq(units.length, 7);
+        assertEq(book.openPrincipal(2), PRINCIPAL);
+        assertEq(book.openPrincipal(1), 0);
+        assertEq(
+            treasuryBefore - IERC20(USDC).balanceOf(treasury), PRINCIPAL + MAG7_COUPON_1 + MAG7_COUPON_2 + MAG7_COUPON_3
+        );
+        uint256 value;
+        for (uint256 i; i < 7; ++i) {
+            assertGt(units[i], 0);
+            assertEq(IERC20(b.legs[i].stock).balanceOf(address(book)), units[i]);
+            (, int256 answer,,,) = b.legs[i].feed.latestRoundData();
+            value += uint256(units[i]) * uint256(answer) / 1e10;
+        }
+        console2.log("value of the 1,000 USDC Mag 7 position at the feed prices:", value);
+        assertGe(value, 990e6);
+        assertLe(value, 1010e6);
+
+        vm.prank(buyer);
+        book.stop(planId);
+        for (uint256 i; i < 7; ++i) {
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 4);
+            assertEq(book.claimable(treasury, b.legs[i].stock), units[i] - uint256(units[i]) / 4);
+        }
+        assertEq(book.openPrincipal(2), 0);
     }
 
     /// @dev Stopping reads no price: the buyer can stop on a Saturday, when the feeds are frozen and no plan can open.

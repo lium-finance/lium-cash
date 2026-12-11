@@ -9,12 +9,12 @@ import {Listings} from "./Listings.sol";
 
 /// @notice Deploys BasketBook version 2 (Lium Own basket plans under the keep rule) on Base mainnet. The live
 ///         PlanBook and the version-1 BasketBook (0xAA98...61DA, no plans) are not touched.
-///         Reuses the live AeroMarket and MarketCalendar. Adds one basket, Big-Tech Five, and hands the book to the
-///         admin Safe. Calm Four and NVDA Barbell are not added: KO, MCD and BRK.B have no Chainlink feed on Base
-///         yet (12 Dec 2026). When they do, the Safe adds those baskets with `addBasket`, through an AeroMarket that
-///         routes their tokens.
+///         Reuses the live AeroMarket and MarketCalendar. Adds two baskets, Big-Tech Five and Mag 7, and hands the
+///         book to the admin Safe. Calm Four and NVDA Barbell are not added: KO, MCD and BRK.B have no Chainlink
+///         feed on Base yet (12 Dec 2026). When they do, the Safe adds those baskets with `addBasket`, through an
+///         AeroMarket that routes their tokens.
 /// @dev Run: MAINNET_DEPLOYER_KEY=... OWNER_SAFE=... QUOTE_SIGNER=... \
-///          forge script script/DeployBasketBookMainnet.s.sol --rpc-url base --broadcast
+///          forge script script/DeployBasketBookMainnet.s.sol --rpc-url base --broadcast --skip test
 ///      FUNDER_SAFE defaults to OWNER_SAFE and TREASURY_SAFE to the funder: LIUM's treasury funds plans at launch.
 ///      Rehearse first: FORK_TESTS=true forge test --match-path test/fork/DeployBasketBookMainnet.fork.t.sol -vv
 contract DeployBasketBookMainnet is Script {
@@ -30,8 +30,9 @@ contract DeployBasketBookMainnet is Script {
     uint16 internal constant BAND_BPS = 100;
     /// @dev A $1,000 position at 25% down.
     uint128 internal constant MAX_PRINCIPAL = 750e6;
-    /// @dev Principal owed on open plans of the basket. The funder's USDC allowance is the other limit.
-    uint128 internal constant MAX_OPEN = 10_000e6;
+    /// @dev Principal owed on open plans of one basket: two full-size plans, while the contract is new and not
+    ///      audited. The Safe raises it with `setBasketLimits`. The funder's USDC allowance is the other limit.
+    uint128 internal constant MAX_OPEN = 1_500e6;
 
     BasketBook public book;
 
@@ -51,7 +52,8 @@ contract DeployBasketBookMainnet is Script {
         book = new BasketBook(
             USDC, SEQUENCER_UPTIME, CALENDAR, ORACLE_REGISTRY, vm.addr(key), signer, funder, treasury, _terms()
         );
-        _add("Big-Tech Five", ["AAPLc", "MSFTc", "GOOGLc", "AMZNc", "METAc"]);
+        _add("Big-Tech Five", _bigTechFive());
+        _add("Mag 7", _magSeven());
         book.transferOwnership(safe);
         vm.stopBroadcast();
 
@@ -82,25 +84,40 @@ contract DeployBasketBookMainnet is Script {
         });
     }
 
-    /// @dev Five stocks the live AeroMarket routes, by symbol in Listings, at 20% each.
-    function _add(string memory name, string[5] memory symbols) internal {
-        address[] memory stocks = new address[](5);
-        address[] memory feeds = new address[](5);
-        address[] memory markets = new address[](5);
-        uint16[] memory weights = new uint16[](5);
-        Listings.Listing[12] memory ls = Listings.all();
-        for (uint256 i; i < 5; ++i) {
-            bool found;
-            for (uint256 k; k < 12; ++k) {
-                if (keccak256(bytes(ls[k].symbol)) == keccak256(bytes(symbols[i]))) {
-                    (stocks[i], feeds[i], markets[i], weights[i]) = (ls[k].token, ls[k].feed, MARKET, 2000);
-                    found = true;
-                    break;
-                }
-            }
-            require(found, "unknown symbol");
+    function _bigTechFive() internal pure returns (string[] memory s) {
+        s = new string[](5);
+        (s[0], s[1], s[2], s[3], s[4]) = ("AAPLc", "MSFTc", "GOOGLc", "AMZNc", "METAc");
+    }
+
+    /// @dev Big-Tech Five plus NVDA and TSLA.
+    function _magSeven() internal pure returns (string[] memory s) {
+        s = new string[](7);
+        (s[0], s[1], s[2], s[3], s[4], s[5], s[6]) = ("AAPLc", "MSFTc", "GOOGLc", "AMZNc", "METAc", "NVDAc", "TSLAc");
+    }
+
+    /// @dev Stocks the live AeroMarket routes, by symbol in Listings, at equal weights. The last stock takes the
+    ///      rounding remainder, so the weights add up to 10,000.
+    function _add(string memory name, string[] memory symbols) internal {
+        uint256 n = symbols.length;
+        address[] memory stocks = new address[](n);
+        address[] memory feeds = new address[](n);
+        address[] memory markets = new address[](n);
+        uint16[] memory weights = new uint16[](n);
+        for (uint256 i; i < n; ++i) {
+            (stocks[i], feeds[i]) = _listed(symbols[i]);
+            markets[i] = MARKET;
+            weights[i] = uint16(10_000 / n);
         }
+        weights[n - 1] += uint16(10_000 % n);
         book.addBasket(name, stocks, feeds, markets, weights, 25 hours, MIN_DOWN_BPS, BAND_BPS, MAX_PRINCIPAL, MAX_OPEN);
+    }
+
+    function _listed(string memory symbol) internal pure returns (address token, address feed) {
+        Listings.Listing[12] memory ls = Listings.all();
+        for (uint256 k; k < 12; ++k) {
+            if (keccak256(bytes(ls[k].symbol)) == keccak256(bytes(symbol))) return (ls[k].token, ls[k].feed);
+        }
+        revert("unknown symbol");
     }
 
     function _record(address safe) internal {
