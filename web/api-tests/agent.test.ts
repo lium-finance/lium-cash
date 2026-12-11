@@ -261,9 +261,10 @@ describe('the handlers', () => {
 });
 
 describe('the agent connector, driven by the protocol library\'s own client', () => {
-  async function connect(d: PlansDeps) {
+  // 'settings': what_if is offered where BasketBook version 2 is set, as on the deployed site.
+  async function connect(d: PlansDeps, baskets: boolean | 'settings' = true) {
     const transport = new StreamableHTTPClientTransport(new URL('https://lium.cash/api/mcp'), {
-      fetch: (input, init) => handleMcp(new Request(input as string | URL, init as RequestInit), d),
+      fetch: (input, init) => handleMcp(new Request(input as string | URL, init as RequestInit), d, baskets === 'settings' ? undefined : baskets),
     });
     const client = new Client({ name: 'test', version: '1.0.0' });
     await client.connect(transport);
@@ -277,6 +278,17 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
     expect(tools.map((t) => t.name)).toEqual(['list_plans', 'get_plan', 'prepare_payment', 'what_if']);
     for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
     expect(client.getInstructions()).toMatch(/never taken automatically/);
+  });
+
+  it('offers what_if only where BasketBook version 2 is set', async () => {
+    const names = async (baskets: boolean | 'settings') => (await (await connect(deps([plan()]), baskets)).listTools()).tools.map((t) => t.name);
+    expect(await names(false)).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    expect((await connect(deps([plan()]), false)).getInstructions()).not.toMatch(/what_if/);
+    // Left to the settings: "off" (or any value that is not an address) switches baskets off; an address switches them on.
+    vi.stubEnv('OWN_BASKET_BOOK_ADDRESS', 'off');
+    expect(await names('settings')).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    vi.stubEnv('OWN_BASKET_BOOK_ADDRESS', '0x00000000000000000000000000000000000000b2');
+    expect(await names('settings')).toContain('what_if');
   });
 
   it('lists plans, gets one and prepares a payment', async () => {

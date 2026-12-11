@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { getAddress, isAddress } from 'viem';
 import { z } from 'zod';
 import { json } from './deps.js';
+import { ownBasketBook } from './own-deployed.js';
 import { OWN_BASKETS, OWN_SETTINGS } from './own-pricing.js';
 import { whatIf } from './own-whatif.js';
 import { agentPlan, BRAND, preparePayment, walletPlans, type PlansDeps } from './plans.js';
@@ -10,7 +11,8 @@ import { agentPlan, BRAND, preparePayment, walletPlans, type PlansDeps } from '.
 /**
  * The agent connector at POST /api/mcp (Model Context Protocol, stateless, JSON answers). Three read-only tools
  * over api/_lib/plans.ts. prepare_payment builds unsigned transactions; nothing here signs, sends or holds funds.
- * what_if (api/_lib/own-whatif.ts) is arithmetic on the basket price list: it reads no chain and no price.
+ * what_if (api/_lib/own-whatif.ts) is arithmetic on the basket price list: it reads no chain and no price. It states
+ * BasketBook version 2's terms (the keep rule, the fee, the coupons), so it is offered only where that contract is set.
  */
 
 const reply = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body, null, 1) }] });
@@ -24,7 +26,7 @@ const BAD_WHAT_IF =
   `Send a basket (${BASKET_KEYS}), an amount in dollars above 0, a price change in percent (-100 or more), ` +
   `and the instalments already paid (a whole number from 0 to ${INSTALMENTS}).`;
 
-export function agentServer(deps: PlansDeps, origin: string, now: () => number): McpServer {
+export function agentServer(deps: PlansDeps, origin: string, now: () => number, baskets = false): McpServer {
   const where = deps.chainId === 8453 ? 'Base' : 'Base Sepolia (test network)';
   const server = new McpServer(
     { name: 'lium-own', version: '1.0.0' },
@@ -32,8 +34,8 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number):
       instructions:
         `${BRAND} plans on ${where}. A person buys a stock token with a plan: part is paid at the start and the rest in scheduled payments. ` +
         "These tools read a wallet's plans and prepare a payment. Payments are never taken automatically, and nothing here signs or sends a transaction: " +
-        "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything. " +
-        'what_if works out, for a basket plan, what the customer, the funder and LIUM each end with after a price move. It gives figures, not advice.',
+        "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything." +
+        (baskets ? ' what_if works out, for a basket plan, what the customer, the funder and LIUM each end with after a price move. It gives figures, not advice.' : ''),
     },
   );
 
@@ -100,7 +102,7 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number):
     },
   );
 
-  server.registerTool(
+  if (baskets) server.registerTool(
     'what_if',
     {
       title: 'What happens if',
@@ -125,14 +127,18 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number):
   return server;
 }
 
-/** One request, one server: a stateless transport serves a single request. */
-export async function handleMcp(request: Request, deps: PlansDeps | null): Promise<Response> {
+/**
+ * One request, one server: a stateless transport serves a single request. `baskets` says whether what_if is offered;
+ * left out, it is offered where BasketBook version 2 is set (api/_lib/own-deployed.ts).
+ */
+export async function handleMcp(request: Request, deps: PlansDeps | null, baskets?: boolean): Promise<Response> {
   // No stream is offered, so a GET must not hold the function open.
   if (request.method !== 'POST') {
     return json({ error: 'method_not_allowed', message: `This is the ${BRAND} agent connector. Add this address to your AI agent as a connector, or read /llms.txt.` }, 405, { allow: 'POST' });
   }
   if (!deps) return json({ error: 'unavailable', message: 'The agent connector is unavailable right now.' }, 503);
-  const server = agentServer(deps, new URL(request.url).origin, () => Math.floor(Date.now() / 1000));
+  const offered = baskets ?? ownBasketBook(deps.chainId, process.env.OWN_BASKET_BOOK_ADDRESS) !== null;
+  const server = agentServer(deps, new URL(request.url).origin, () => Math.floor(Date.now() / 1000), offered);
   const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
   await server.connect(transport);
   return transport.handleRequest(request);
