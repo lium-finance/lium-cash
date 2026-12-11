@@ -1,0 +1,313 @@
+LIUM OWN: REHEARSAL AGAINST THE LIVE CONTRACT, ON A PRIVATE COPY OF BASE
+Run on 12 December 2026, 03:34 to 03:38 Singapore time, on an anvil fork of Base taken at block 69136521.
+The contract is the one deployed on Base: 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 (same address, same code).
+Part A sends the owner's two Safe files exactly as written (deployed/base-mainnet-basketbook-v2-safe-1-ownership.json,
+then deployed/base-mainnet-basketbook-v2-safe-2-allowance.json), reads the result, and puts the fork back.
+Part B runs web/scripts/fork-demo.ts against that contract: the quote service's own code signs every quote.
+Stand-ins that exist only on the fork: the Safe is played by impersonation; the contract's quote signer is swapped
+for the fork's own key (the real signer's key is never used); the buyer's USDC is written into the fork; the invite
+store, the Coinbase Verifications lookup and the caller's country are stand-ins.
+Nothing was sent to the real network. No plan has been opened on the real contract by this run.
+
+node: anvil/v1.9.0, block 69136521, Sat Dec 12 03:34:43 +08 2026
+code at the live address: 24222 bytes
+== A. the two Safe files, sent as written
+before:
+  owner            0xe647e700Eacb603F36e59111e4485E209FEb52e6
+  pendingOwner     0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+  quoteSigner      0x253e2461A03d13D1c938B8C23EB43CE2f91507BC
+  planCount        0
+  allowance -> old 10000000000 [1e10]
+  allowance -> new 0
+  Safe USDC        425000000 [4.25e8]
+  send as the Safe: 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 acceptOwnership() 
+    gasUsed              28354
+    status               1 (success)
+  send as the Safe: 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 approve(address,uint256) 0xAA9861012eB02b5936AF987507D9FF3a236861DA 0
+    gasUsed              33501
+    status               1 (success)
+after file 1 (expect: owner = the Safe, pendingOwner = zero address, both allowances 0):
+  owner            0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+  pendingOwner     0x0000000000000000000000000000000000000000
+  quoteSigner      0x253e2461A03d13D1c938B8C23EB43CE2f91507BC
+  planCount        0
+  allowance -> old 0
+  allowance -> new 0
+  Safe USDC        425000000 [4.25e8]
+  send as the Safe: 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 approve(address,uint256) 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 250000000
+    gasUsed              55449
+    status               1 (success)
+after file 2 (expect: allowance -> new = 250000000):
+  owner            0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+  pendingOwner     0x0000000000000000000000000000000000000000
+  quoteSigner      0x253e2461A03d13D1c938B8C23EB43CE2f91507BC
+  planCount        0
+  allowance -> old 0
+  allowance -> new 250000000 [2.5e8]
+  Safe USDC        425000000 [4.25e8]
+back to the state before A: true
+  owner            0xe647e700Eacb603F36e59111e4485E209FEb52e6
+  pendingOwner     0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+  quoteSigner      0x253e2461A03d13D1c938B8C23EB43CE2f91507BC
+  planCount        0
+  allowance -> old 10000000000 [1e10]
+  allowance -> new 0
+  Safe USDC        425000000 [4.25e8]
+== B. plans on the live contract (fork only: the quote signer is swapped for the fork's own key)
+  as the deployer (still the owner here): setQuoteSigner(0x935f59ecDbEaf9C5b131Fd09CB6ef349986935e3)
+    status               1 (success)
+  quoteSigner on the fork is now 0x935f59ecDbEaf9C5b131Fd09CB6ef349986935e3
+LIUM OWN: END-TO-END CHECK ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork).
+No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.
+Copy taken at Base block 69136521; its clock reads 2026-12-11 19:34 UTC (-2 seconds from this computer's clock) and is never moved.
+Basket contract (BasketBook version 2) on the copy: 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235
+The Safe (owner, funder and treasury): 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+The buyer (a wallet that exists only on the copy): 0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+The quote signer (a key that exists only on the copy): 0x935f59ecDbEaf9C5b131Fd09CB6ef349986935e3
+
+1. The Safe takes over the contract and sets its spending limit
+---------------------------------------------------------------
+  The Safe holds $425.00 of USDC, exactly what it holds on Base. The script never adds to it.
+  [ok] The deploy script offered the contract to the Safe
+  [ok] The Safe accepted ownership: it now controls the contract
+  [ok] The Safe lets the contract draw up to $250.00 of its USDC, and no more
+  [ok] The Safe's USDC balance did not change
+
+2. A buyer with money
+---------------------
+  [ok] The buyer is a plain wallet
+  [ok] The buyer starts with $500.00 (written into the copy; not real money)
+
+3. The quote service reads the contract
+---------------------------------------
+  [ok] The contract trusts the signer this run uses
+  [ok] The Safe is both the funder and the treasury
+  [ok] The contract is not paused and the US market is open
+  [ok] The reader sees two baskets: five stocks and seven stocks
+  [ok] Basket 1: every price is live and no stock is paused (pools at most 0.23% below the price feeds; down payment for $75.00 funded: $25.00)
+  [ok] Basket 2: every price is live and no stock is paused (pools at most 0.23% below the price feeds; down payment for $75.00 funded: $25.00)
+
+4. First plan: $100 of Big-Tech Five (quote from the service, opened by the buyer)
+----------------------------------------------------------------------------------
+  (A first quote was only rehearsed, never sent: the local copy needed 98 seconds to load Base's state, and a quote lasts 120 seconds. The service was asked again.)
+  The service signed a quote for a $100.00 Big-Tech Five plan (AAPL, MSFT, GOOGL, AMZN, META).
+  It shows the buyer: pay today $29.90 = down payment $25.00 + fee $4.90;
+  then $25.00 by 2027-01-15, $25.00 by 2027-02-19, $25.00 by 2027-03-19. No interest.
+  Behind the scenes the Safe funds $75.00 and sets aside coupons of $2.77 + $1.85 + $0.74 = $5.36.
+  The quote is good until 2026-12-11T19:39:12.000Z.
+  [ok] The contract and the service compute the same fingerprint for this quote
+  [ok] The signature is by the signer the contract trusts
+  The contract accepted the quote and opened plan #1 at 2026-12-11 19:37 UTC (2,965,093 gas; the node had estimated 3,262,870).
+  [ok] Plan #1 is active and belongs to the buyer
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90 (took $29.90)
+  [ok] That is exactly the "pay today" the service showed, and exactly the most the buyer agreed to
+  [ok] The Safe put in $75.00 to fund the plan + $5.36 of coupons = $80.36 (took $80.36)
+  [ok] The Safe's spending limit went down by the same amount: $169.64 of the $250.00 is left
+  [ok] The plan records $75.00 still to pay
+  [ok] Three payments of $25.00; none made yet
+  [ok] Payments fall due 35, 70 and 98 days after the start, with no grace period
+  [ok] The first payment is due 2027-01-15 19:37 UTC: the start plus 35 days
+  Note: the service counted its dates from the moment it signed; the contract counts from the block the plan opened in, 4 seconds later.
+  [ok] Coupons set aside for the funder: $2.77, $1.85, $0.74
+  [ok] The whole $100.00 was spent on stock; of this plan's money the contract holds only the fee (the Safe can collect $4.90 now) and the coupons
+  [ok] Bought 5 stocks, some of each
+      AAPL    0.05859697 shares bought (worth $20.00 at the price feed); 0.01464924 are the buyer's already
+      MSFT    0.04529489 shares bought (worth $20.00 at the price feed); 0.01132372 are the buyer's already
+      GOOGL   0.07458212 shares bought (worth $19.99 at the price feed); 0.01864553 are the buyer's already
+      AMZN    0.07922228 shares bought (worth $20.04 at the price feed); 0.01980557 are the buyer's already
+      META      0.029246 shares bought (worth $20.01 at the price feed); 0.0073115 are the buyer's already
+  [ok] A quarter of every stock is the buyer's from the first minute (the down payment's share)
+  [ok] At the price feeds the stock bought is worth $100.07 for $100.00 spent (the contract allows at most 1% below the feed)
+
+5. Second plan: $100 of Mag 7 (seven stocks)
+--------------------------------------------
+  The service signed a quote for a $100.00 Mag 7 plan (AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA).
+  It shows the buyer: pay today $30.30 = down payment $25.00 + fee $5.30;
+  then $25.00 by 2027-01-15, $25.00 by 2027-02-19, $25.00 by 2027-03-19. No interest.
+  Behind the scenes the Safe funds $75.00 and sets aside coupons of $3.06 + $2.04 + $0.82 = $5.92.
+  The quote is good until 2026-12-11T19:39:19.000Z.
+  [ok] The contract and the service compute the same fingerprint for this quote
+  [ok] The signature is by the signer the contract trusts
+  The contract accepted the quote and opened plan #2 at 2026-12-11 19:37 UTC (3,421,992 gas; the node had estimated 3,834,573).
+  [ok] Plan #2 is active and belongs to the buyer
+  [ok] The buyer paid $25.00 down + $5.30 fee = $30.30 (took $30.30)
+  [ok] That is exactly the "pay today" the service showed, and exactly the most the buyer agreed to
+  [ok] The Safe put in $75.00 to fund the plan + $5.92 of coupons = $80.92 (took $80.92)
+  [ok] The Safe's spending limit went down by the same amount: $88.72 of the $250.00 is left
+  [ok] The plan records $75.00 still to pay
+  [ok] Three payments of $25.00; none made yet
+  [ok] Payments fall due 35, 70 and 98 days after the start, with no grace period
+  [ok] The first payment is due 2027-01-15 19:37 UTC: the start plus 35 days
+  Note: the service counted its dates from the moment it signed; the contract counts from the block the plan opened in, 40 seconds later.
+  [ok] Coupons set aside for the funder: $3.06, $2.04, $0.82
+  [ok] The whole $100.00 was spent on stock; of this plan's money the contract holds only the fee (the Safe can collect $5.30 now) and the coupons
+  [ok] Bought 7 stocks, some of each
+      AAPL    0.04183819 shares bought (worth $14.28 at the price feed); 0.01045954 are the buyer's already
+      MSFT    0.03234049 shares bought (worth $14.28 at the price feed); 0.00808512 are the buyer's already
+      GOOGL   0.05325153 shares bought (worth $14.27 at the price feed); 0.01331288 are the buyer's already
+      AMZN    0.05656466 shares bought (worth $14.31 at the price feed); 0.01414116 are the buyer's already
+      META    0.02088159 shares bought (worth $14.29 at the price feed); 0.00522039 are the buyer's already
+      NVDA    0.11088718 shares bought (worth $14.26 at the price feed); 0.02772179 are the buyer's already
+      TSLA    0.04084924 shares bought (worth $14.31 at the price feed); 0.01021231 are the buyer's already
+  [ok] A quarter of every stock is the buyer's from the first minute (the down payment's share)
+  [ok] At the price feeds the stock bought is worth $100.03 for $100.00 spent (the contract allows at most 1% below the feed)
+
+6. Third plan: another $100 of Big-Tech Five (to be stopped later)
+------------------------------------------------------------------
+  The service signed a quote for a $100.00 Big-Tech Five plan (AAPL, MSFT, GOOGL, AMZN, META).
+  It shows the buyer: pay today $29.90 = down payment $25.00 + fee $4.90;
+  then $25.00 by 2027-01-15, $25.00 by 2027-02-19, $25.00 by 2027-03-19. No interest.
+  Behind the scenes the Safe funds $75.00 and sets aside coupons of $2.77 + $1.85 + $0.74 = $5.36.
+  The quote is good until 2026-12-11T19:40:01.000Z.
+  [ok] The contract and the service compute the same fingerprint for this quote
+  [ok] The signature is by the signer the contract trusts
+  The contract accepted the quote and opened plan #3 at 2026-12-11 19:38 UTC (2,452,135 gas; the node had estimated 2,826,816).
+  [ok] Plan #3 is active and belongs to the buyer
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90 (took $29.90)
+  [ok] That is exactly the "pay today" the service showed, and exactly the most the buyer agreed to
+  [ok] The Safe put in $75.00 to fund the plan + $5.36 of coupons = $80.36 (took $80.36)
+  [ok] The Safe's spending limit went down by the same amount: $8.36 of the $250.00 is left
+  [ok] The plan records $75.00 still to pay
+  [ok] Three payments of $25.00; none made yet
+  [ok] Payments fall due 35, 70 and 98 days after the start, with no grace period
+  [ok] The first payment is due 2027-01-15 19:38 UTC: the start plus 35 days
+  Note: the service counted its dates from the moment it signed; the contract counts from the block the plan opened in, 5 seconds later.
+  [ok] Coupons set aside for the funder: $2.77, $1.85, $0.74
+  [ok] The whole $100.00 was spent on stock; of this plan's money the contract holds only the fee (the Safe can collect $4.90 now) and the coupons
+  [ok] Bought 5 stocks, some of each
+      AAPL    0.05859684 shares bought (worth $20.00 at the price feed); 0.01464921 are the buyer's already
+      MSFT    0.04529472 shares bought (worth $20.00 at the price feed); 0.01132368 are the buyer's already
+      GOOGL   0.07458185 shares bought (worth $19.99 at the price feed); 0.01864546 are the buyer's already
+      AMZN    0.07922217 shares bought (worth $20.04 at the price feed); 0.01980554 are the buyer's already
+      META    0.02924585 shares bought (worth $20.01 at the price feed); 0.00731146 are the buyer's already
+  [ok] A quarter of every stock is the buyer's from the first minute (the down payment's share)
+  [ok] At the price feeds the stock bought is worth $100.07 for $100.00 spent (the contract allows at most 1% below the feed)
+
+7. A fourth plan the Safe's limit cannot cover
+----------------------------------------------
+  The Safe's limit has $8.36 left of $250.00; the Safe itself still holds $183.36.
+  The buyer asks for one more $100.00 Big-Tech Five plan, which needs $80.36 from the Safe.
+  The service answers: HTTP 503 {"error":"quotes_unavailable","message":"New plans are unavailable right now. Try again later."}
+  [ok] The service refuses and signs nothing
+  The service's own log line: {"event":"funding_short","detail":{"principal":"75000000","coupons":"5360000","oneWallet":true,"funderAllowance":"8360000","funderBalance":"183360000","treasuryAllowance":"8360000","treasuryBalance":"183360000"}}
+  [ok] The reason it logs is the right one: the limit ($8.36) is short of $80.36, not the Safe's balance
+  Note: the buyer only sees the general "unavailable" message; the reason is in the service log.
+
+8. The buyer makes the first payment on each plan
+-------------------------------------------------
+  The first payment is not due for 35 days. Paying early is allowed, and the copy's clock is left alone.
+  2026-12-11 19:38 UTC: the buyer pays an instalment on plan #1 (Big-Tech Five), 138,606 gas.
+  [ok] The buyer paid $25.00 (took $25.00)
+  [ok] The Safe can now collect $27.77 more (in all $42.87 is waiting for it)
+  [ok] Plan #1: one payment made, $50.00 still to pay (the instalment $25.00 + the first coupon $2.77 are the funder's)
+  [ok] Half of every stock in plan #1 is now the buyer's
+  [ok] The next payment is due 2027-02-19 19:37 UTC: the start plus 70 days
+  2026-12-11 19:38 UTC: the buyer pays an instalment on plan #2 (Mag 7), 158,348 gas.
+  [ok] The buyer paid $25.00 (took $25.00)
+  [ok] The Safe can now collect $28.06 more (in all $70.93 is waiting for it)
+  [ok] Plan #2: one payment made, $50.00 still to pay (the instalment $25.00 + the first coupon $3.06 are the funder's)
+  [ok] Half of every stock in plan #2 is now the buyer's
+  [ok] The next payment is due 2027-02-19 19:37 UTC: the start plus 70 days
+  2026-12-11 19:38 UTC: the buyer pays an instalment on plan #3 (Big-Tech Five), 138,606 gas.
+  [ok] The buyer paid $25.00 (took $25.00)
+  [ok] The Safe can now collect $27.77 more (in all $98.70 is waiting for it)
+  [ok] Plan #3: one payment made, $50.00 still to pay (the instalment $25.00 + the first coupon $2.77 are the funder's)
+  [ok] Half of every stock in plan #3 is now the buyer's
+  [ok] The next payment is due 2027-02-19 19:38 UTC: the start plus 70 days
+
+9. The buyer pays off the first plan early
+------------------------------------------
+  2026-12-11 19:38 UTC: the buyer pays off plan #1 (Big-Tech Five), 144,845 gas.
+  [ok] The buyer paid $50.00 (took $50.00)
+  [ok] The Safe can now collect $52.59 more (in all $151.29 is waiting for it)
+  [ok] Plan #1 is paid in full
+  [ok] Every share of the plan is now the buyer's
+  Of the $52.59: $50.00 repays the funder, $1.85 is the second coupon, and the unused third coupon ($0.74) goes back to the treasury. Here the Safe is all three.
+  No interest and no early-payment charge: the buyer paid $25.00 + $25.00 + $50.00 = $100.00 for the $100.00 of stock, plus the $4.90 fee on day one.
+
+10. The buyer stops the third plan (the keep rule)
+--------------------------------------------------
+  2026-12-11 19:38 UTC: the buyer stops plan #3 (Big-Tech Five) with $50.00 unpaid, 194,425 gas.
+  [ok] Plan #3 is stopped; the buyer paid nothing to stop and owes nothing more
+  [ok] The buyer keeps half of every stock: the share already paid for
+  [ok] The other half of every stock is now the funder's (the Safe's) to collect
+  [ok] The Safe can collect $2.59 of coupons: $1.85 for the funder (this period) and $0.74 back to the treasury (never used)
+      AAPL   buyer keeps  0.02929842   funder gets  0.02929842
+      MSFT   buyer keeps  0.02264736   funder gets  0.02264736
+      GOOGL  buyer keeps  0.03729092   funder gets  0.03729093
+      AMZN   buyer keeps  0.03961108   funder gets  0.03961109
+      META   buyer keeps  0.01462292   funder gets  0.01462293
+  [ok] Nothing more can be paid into plan #3 (the contract answers NotActive(3))
+
+11. Collecting
+--------------
+      AAPL   the buyer's wallet received  0.10881448 shares (65,800 gas)
+      MSFT   the buyer's wallet received  0.08411249 shares (65,800 gas)
+      GOOGL  the buyer's wallet received   0.1384988 shares (65,800 gas)
+      AMZN   the buyer's wallet received  0.14711569 shares (65,800 gas)
+      META   the buyer's wallet received  0.05430971 shares (65,800 gas)
+  [ok] The buyer collected five stock tokens into the wallet: all of plan 1, half of plan 2, half of plan 3, to the last unit
+  [ok] Left on purpose: the buyer's 0.05544359 NVDA and 0.02042462 TSLA from the Mag 7 plan are still waiting in the contract to be collected
+  [ok] Waiting for the Safe: $15.10 of fees + $125.00 of repayments + $13.78 of coupons (earned or returned) = $153.88 (the contract says $153.88)
+  [ok] The Safe received $153.88 (sent by claimFor: the Safe did not have to sign)
+      AAPL   the Safe received  0.02929842 shares
+      MSFT   the Safe received  0.02264736 shares
+      GOOGL  the Safe received  0.03729093 shares
+      AMZN   the Safe received  0.03961109 shares
+      META   the Safe received  0.01462293 shares
+  [ok] The Safe received the unpaid half of the stopped plan's stock
+  [ok] The contract holds only what the open Mag 7 plan still needs: $2.86 of coupons not yet earned, the unpaid half of its stock, and the buyer's uncollected NVDA and TSLA
+
+Where everyone ended up
+-----------------------
+  The Safe: started with $425.00, put $241.64 into three plans, collected $153.88, ends with $337.24 of USDC,
+            plus half of the stopped plan's stock (about $50 at the opening prices). Fees earned: $15.10.
+            Still to come from the open Mag 7 plan: $50.00 of repayments, or the unpaid stock if the buyer stops.
+  [ok] The Safe's USDC adds up: $425.00 - $241.64 + $153.88 = $337.24
+  [ok] The Safe's spending limit has $8.36 left; repayments do not top it up, so the owner must approve again to fund more plans
+  The buyer: paid $215.10 in all ($15.10 of it fees) and owns stock bought for $200.00: all of plan 1, half of plan 2, half of plan 3.
+  [ok] The buyer's USDC adds up: $200.00 for stock + $15.10 of fees = $215.10
+
+What is left on the copy (for looking at in the app)
+----------------------------------------------------
+  RPC address: http://127.0.0.1:8601   (chain id 8453)
+  BasketBook:  0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235
+  Buyer:       0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+  Safe:        0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+  Plan #1: Big-Tech Five (5 stocks), $100.00, paid in full, 2 payments made
+  Plan #2: Mag 7 (7 stocks), $100.00, active, 1 payment made, $50.00 left, next payment $25.00 due 2027-02-19 19:37 UTC
+  Plan #3: Big-Tech Five (5 stocks), $100.00, stopped, 1 payment made, $50.00 was left unpaid
+
+Gas used (for the engineers)
+----------------------------
+  transaction                                            gas used  node estimate
+  Safe: acceptOwnership                                    28,354         33,154
+  Safe: USDC.approve(250)                                  55,449         55,831
+  buyer: USDC.approve before opening (Big-Tech Five)       55,449         55,831
+  openPlan, Big-Tech Five (5 stocks)                    2,965,093      3,262,870
+  buyer: USDC.approve before opening (Mag 7)               55,449         55,831
+  openPlan, Mag 7 (7 stocks)                            3,421,992      3,834,573
+  buyer: USDC.approve before opening (Big-Tech Five)       55,449         55,831
+  openPlan, Big-Tech Five (5 stocks)                    2,452,135      2,826,816
+  pay, first instalment (plan #1, Big-Tech Five)          138,606        143,406
+  pay, first instalment (plan #2, Mag 7)                  158,348        163,148
+  pay, first instalment (plan #3, Big-Tech Five)          138,606        143,406
+  payoff, early (plan #1)                                 144,845        149,645
+  stop by the buyer (plan #3)                             194,425        199,225
+  claim AAPL (buyer)                                       65,800         70,600
+  claim MSFT (buyer)                                       65,800         70,600
+  claim GOOGL (buyer)                                      65,800         70,600
+  claim AMZN (buyer)                                       65,800         70,600
+  claim META (buyer)                                       65,800         70,600
+  claimFor USDC (to the Safe)                              51,891         56,691
+  claimFor AAPL (to the Safe)                              48,682         53,482
+  claimFor MSFT (to the Safe)                              65,782         70,582
+  claimFor GOOGL (to the Safe)                             65,782         70,582
+  claimFor AMZN (to the Safe)                              65,782         70,582
+  claimFor META (to the Safe)                              65,782         70,582
+  Every transaction was sent with a gas limit of one and a half times the node's estimate.
+
+RESULT: all 95 checks passed.
+fork-demo exit code: 0
+finished Sat Dec 12 03:38:12 +08 2026
