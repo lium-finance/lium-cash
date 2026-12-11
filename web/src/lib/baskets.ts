@@ -223,6 +223,18 @@ export function basketAmountError(cents: bigint | null, l: Limits): string | nul
 /** The limits with the largest amount rounded down to a whole dollar. */
 export const wholeDollars = (l: Limits): Limits => ({ ...l, max: l.max - (l.max % 100n) });
 
+/**
+ * The part of what the treasury can put into a new plan (`funded`, in USDC units) that is left for the financed
+ * part. The treasury also pays the plan's coupons when it opens, from the same wallet. Three cents are held back
+ * for the coupons' rounding.
+ */
+export function fundedPrincipal(funded: bigint, price: Pick<OwnPrice, 'downBps' | 'couponsPer1000'>): bigint {
+  const principal = BigInt(10_000 - price.downBps) * 10n; // cents per $1,000 position
+  const coupons = price.couponsPer1000.reduce((sum, c) => sum + BigInt(Math.ceil(c * 100)), 0n);
+  const spare = funded - 3n * UNITS_PER_CENT;
+  return spare > 0n ? (spare * principal) / (principal + coupons) : 0n;
+}
+
 // ------------------------------------------------------------------ the signed quote
 
 /** POST /api/quote { buyer, basket: key, amountUsd } -> 200. Big numbers arrive as decimal strings. */
@@ -360,7 +372,7 @@ export function useOwnBaskets(): OwnBasketView[] {
     const room = match && rooms.data?.[i]?.status === 'success' ? (rooms.data[i].result as bigint) : undefined;
     const limits = wholeDollars(amountLimits({
       minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: price?.downBps ?? 0,
-      maxPrincipal: config?.maxPrincipal, room, funded: match ? funded : undefined,
+      maxPrincipal: config?.maxPrincipal, room, funded: match && funded !== undefined && price ? fundedPrincipal(funded, price) : undefined,
     }));
     const state = availability({
       book: on, failed: count.isError || listed.isError || market.isError || rooms.isError,

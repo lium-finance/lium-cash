@@ -4,9 +4,10 @@ import { ownTerms, ownTokens } from '../../api/_lib/own-pricing';
 import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import type { Limits } from './amount';
 import {
-  availability, availabilityLabel, basketAmountError, BUSY_TEXT, closedReason, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent, paidSoFar,
-  planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, wholeDollars, yearlyRate, type OwnQuoteResponse,
+  availability, availabilityLabel, basketAmountError, BUSY_TEXT, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
+  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, wholeDollars, yearlyRate, type OwnQuoteResponse,
 } from './baskets';
+import { amountLimits } from './amount';
 
 const U = 1_000_000n; // one USDC
 const DAY = 86_400;
@@ -33,6 +34,35 @@ describe('basket amounts are whole dollars', () => {
       expect(taken(dollars * 100n)).toBe(ownTerms('big-tech-five', dollars * 100n)!.downCents * 10_000n);
     }
     expect(taken(33_333n)).not.toBe(ownTerms('big-tech-five', 33_333n)!.downCents * 10_000n);
+  });
+});
+
+describe('the largest plan the treasury can fund counts the coupons it also pays', () => {
+  // What the treasury puts into a plan: the financed part and the three coupons, as the quote service works them out.
+  const fromTreasury = (key: string, cents: bigint) => {
+    const t = ownTerms(key, cents)!;
+    return (t.principalCents + t.couponCents.reduce((a, b) => a + b, 0n)) * 10_000n;
+  };
+  const largest = (key: string, funded: bigint) => {
+    const price = ownTerms(key, 100_000n)!.price;
+    return wholeDollars(amountLimits({ minCents: 5_000n, launchMaxCents: 100_000n, downBps: price.downBps, funded: fundedPrincipal(funded, price) })).max;
+  };
+
+  it.each([['big-tech-five', 250n * U, 31_100n], ['mag-seven', 250n * U, 30_800n], ['big-tech-five', 169_640_000n, 21_100n]])(
+    '%s with %s USDC units to spend: %s cents', (key, funded, max) => {
+      expect(largest(key, funded)).toBe(max);
+      expect(fromTreasury(key, max)).toBeLessThanOrEqual(funded); // this plan can be funded
+      expect(fromTreasury(key, max + 100n)).toBeGreaterThan(funded); // one dollar more cannot
+    });
+
+  it('never offers a plan the treasury cannot fund, whatever it holds', () => {
+    for (let funded = 40n * U; funded < 900n * U; funded += 7_370_000n) {
+      for (const key of ['big-tech-five', 'mag-seven']) {
+        const max = largest(key, funded);
+        if (max >= 5_000n) expect(fromTreasury(key, max)).toBeLessThanOrEqual(funded);
+      }
+    }
+    expect(fundedPrincipal(20_000n, ownTerms('mag-seven', 100_000n)!.price)).toBe(0n);
   });
 });
 
