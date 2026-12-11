@@ -36,6 +36,7 @@ def test_a_complete_published_run_ends_the_day_and_partial_runs_keep_the_best():
 
 class FakeBook:
     dry_run = True
+    name, tag, address = "PlanBook", "", "0xBOOK"
 
     def now(self):
         return 0
@@ -138,3 +139,10 @@ def test_stock_entries_may_carry_a_ticker_and_a_test_feed(tmp_path):
     assert c.test_feeds == [("tNVDAc", "0x" + "22" * 20, "0x" + "33" * 20)]
     with pytest.raises(cfgmod.ConfigError):  # never on mainnet
         cfgmod.load({"KEEPER_CHAIN_ID": "8453", "STOCKS_FILE": str(f)}, need_chain=False)
+
+
+def test_the_basketbook_comes_from_baskets_json_unless_the_environment_names_one():
+    assert cfg().basketbook == "0xAA9861012eB02b5936AF987507D9FF3a236861DA"  # Base mainnet, deployed 11 Dec 2026
+    other = "0x" + "22" * 20
+    assert cfgmod.load({"KEEPER_CHAIN_ID": "8453", "BASKETBOOK_ADDRESS": other}, need_chain=False).basketbook == other
+    assert cfgmod.load({"KEEPER_CHAIN_ID": "84532"}, need_chain=False).basketbook == ""  # no BasketBook on the test network

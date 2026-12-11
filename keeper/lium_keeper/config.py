@@ -8,6 +8,7 @@ from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent
 DEFAULT_STOCKS = PACKAGE.parent / "stocks.json"
+BASKETS = PACKAGE.parent / "baskets.json"
 
 
 class ConfigError(Exception):
@@ -19,6 +20,7 @@ class Config:
     chain_id: int
     rpc_url: str
     planbook: str
+    basketbook: str  # BasketBook for this chain, or empty: BASKETBOOK_ADDRESS, else `books` in baskets.json
     private_key: str | None
     dry_run: bool
     loop_seconds: int
@@ -144,6 +146,8 @@ def load(env=None, need_chain: bool = True) -> Config:
         chain_id=chain_id,
         rpc_url=rpc,
         planbook=planbook,
+        # Kept in a file so a new book needs no change to the service's settings. Used only with PLANBOOK_ADDRESS.
+        basketbook=(env.get("BASKETBOOK_ADDRESS") or "").strip() or (json.loads(BASKETS.read_text()).get("books") or {}).get(str(chain_id), ""),
         private_key=key,
         dry_run=dry_run,
         loop_seconds=_int(env, "LOOP_SECONDS", 300, 30, 3600),

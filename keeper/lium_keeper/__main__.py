@@ -20,7 +20,7 @@ import time
 from dataclasses import asdict, dataclass
 
 from . import config as cfgmod
-from .chain import Book
+from .chain import BasketBook, Book
 from .notify import Ops, Store, redact
 from .pricing.baskets import BasketModel, build_baskets, load_baskets
 from .pricing.baskets import summary as basket_summary
@@ -33,13 +33,16 @@ from .testnet import FeedPoster
 log = logging.getLogger("lium_keeper")
 
 
-def make_keeper(cfg: cfgmod.Config) -> Keeper:
-    book = Book.connect(cfg.rpc_url, cfg.planbook, cfg.chain_id, cfg.private_key, cfg.dry_run)
+def make_keepers(cfg: cfgmod.Config) -> list[Keeper]:
+    """One keeper per book: PlanBook first, then BasketBook when this chain has one. They share the ops channel."""
     ops = Ops(cfg.alert_webhook, cfg.telegram_token, cfg.ops_chat_id)
     store = Store(cfg.upstash_url, cfg.upstash_token) if cfg.upstash_url and cfg.upstash_token else None
-    return Keeper(book=book, ops=ops, store=store, resend_key=cfg.resend_key, reminder_from=cfg.reminder_from,
-                  telegram_token=cfg.telegram_token, app_url=cfg.app_url, min_sweep_usdc=cfg.min_sweep_usdc,
-                  min_keeper_eth=cfg.min_keeper_eth)
+    books = [Book.connect(cfg.rpc_url, cfg.planbook, cfg.chain_id, cfg.private_key, cfg.dry_run)]
+    if cfg.basketbook:
+        books.append(BasketBook.connect(cfg.rpc_url, cfg.basketbook, cfg.chain_id, cfg.private_key, cfg.dry_run))
+    return [Keeper(book=book, ops=ops, store=store, resend_key=cfg.resend_key, reminder_from=cfg.reminder_from,
+                   telegram_token=cfg.telegram_token, app_url=cfg.app_url, min_sweep_usdc=cfg.min_sweep_usdc,
+                   min_keeper_eth=cfg.min_keeper_eth) for book in books]
 
 
 def keeper_pass(k: Keeper, poster: FeedPoster | None = None) -> list[str]:
@@ -140,14 +143,15 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
          keeper: Keeper | None = None, pricer=run_pricing, ops: Ops | None = None,
          prices: PriceSeries | None = None, publish_series=publish_prices) -> None:
     """The service. Without PLANBOOK_ADDRESS it only prices (pricing-only mode, before PlanBook is deployed)."""
-    k = keeper or (make_keeper(cfg) if cfg.keeper_enabled else None)
+    keepers = [keeper] if keeper else make_keepers(cfg) if cfg.keeper_enabled else []
+    k = keepers[0] if keepers else None
     poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if k and cfg.test_feeds and keeper is None else None
     ops = k.ops if k else (ops or Ops(cfg.alert_webhook, cfg.telegram_token, cfg.ops_chat_id))
     dry_run = k.book.dry_run if k else cfg.dry_run
     if not ops.configured:
         log.warning("no ops channel configured (ALERT_WEBHOOK_URL or TELEGRAM_BOT_TOKEN + OPS_TELEGRAM_CHAT_ID)")
     if k:
-        log.info("keeper started: chain %s, PlanBook %s, %s", cfg.chain_id, cfg.planbook, "DRY RUN" if dry_run else "LIVE")
+        log.info("keeper started: chain %s, %s, %s", cfg.chain_id, ", ".join(f"{x.book.name} {x.book.address}" for x in keepers), "DRY RUN" if dry_run else "LIVE")
     else:
         log.info("pricing-only mode (no PLANBOOK_ADDRESS): chain %s, menu %s", cfg.chain_id, "not published (dry run)" if dry_run else "published")
     schedule = PricingSchedule(cfg.pricing_hour_utc)
@@ -161,13 +165,13 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
         passes += 1
         started = time.time()
         now = clock()
-        if k:
+        for x in keepers:  # each book has its own pass, so a failure on one never stops the other
             try:
-                for e in keeper_pass(k, poster):
+                for e in keeper_pass(x, poster if x is k else None):
                     log.info(e)
             except Exception as e:  # keep the loop alive; error text can hold RPC keys, so only the type goes out
-                log.error("keeper pass failed: %s: %s", type(e).__name__, redact(str(e)))
-                ops.once(f"pass:{now.date()}:{type(e).__name__}", f"Keeper pass failed: {type(e).__name__}. See the service logs.")
+                log.error("keeper pass failed (%s): %s: %s", x.book.name, type(e).__name__, redact(str(e)))
+                ops.once(f"pass:{x.book.tag}{now.date()}:{type(e).__name__}", f"Keeper pass failed on {x.book.name}: {type(e).__name__}. See the service logs.")
         if cfg.pricing_enabled and schedule.due(now):
             outcome = None
             try:
@@ -198,7 +202,7 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
                 ops.once(f"prices-error:{now.date()}", f"Chart prices failed: {type(e).__name__}.")
         if k and reported_on != now.date() and now.hour >= cfg.report_hour_utc:
             try:
-                ops.post(k.report(k.plans(), k.book.now(), last_menu))
+                ops.post("\n\n".join(x.report(x.plans(), x.book.now(), last_menu if x is k else "") for x in keepers))
                 reported_on = now.date()
             except Exception as e:
                 log.error("report failed: %s: %s", type(e).__name__, redact(str(e)))
@@ -247,13 +251,14 @@ def main(argv: list[str] | None = None) -> int:
     if not cfg.keeper_enabled:
         print("PLANBOOK_ADDRESS is not set: nothing to do for this command")
         return 1
-    k = make_keeper(cfg)
+    keepers = make_keepers(cfg)
     if args.cmd == "once":
-        poster = FeedPoster.connect(k.book, cfg.mainnet_rpc_url, cfg.test_feeds) if cfg.test_feeds else None
-        for e in keeper_pass(k, poster):
-            print(e)
+        poster = FeedPoster.connect(keepers[0].book, cfg.mainnet_rpc_url, cfg.test_feeds) if cfg.test_feeds else None
+        for k in keepers:
+            for e in keeper_pass(k, poster if k is keepers[0] else None):
+                print(e)
         return 0
-    print(k.report(k.plans(), k.book.now()))
+    print("\n\n".join(k.report(k.plans(), k.book.now()) for k in keepers))
     return 0
 
 
