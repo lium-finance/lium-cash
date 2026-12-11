@@ -11,7 +11,7 @@ from typing import Callable
 
 import jsonschema
 
-from .baskets import DOWNS, QUOTE_STEP, quote
+from .baskets import QUOTE_STEP, quote
 from .chains import ChainError, FetchError, Vols, chain_date, fetch_nasdaq, parse_nasdaq, vols_from_chain
 from .model import APR_CAP, EXIT_COST, RATE_SCALE, Model, Pick, rate_ppb, sigmas
 
@@ -20,6 +20,8 @@ log = logging.getLogger(__name__)
 # A copy of docs/lium-cash/menu.schema.json, so the keeper deploys on its own (tests check the two are identical).
 SCHEMA_PATH = Path(__file__).with_name("menu.schema.json")
 TERMS = (3, 6)
+# Baskets' down payments plus 35%, so no stock starts at a higher down payment than under the 12% rule.
+DOWNS = (0.25, 0.30, 0.35, 0.40, 0.50)
 # The lowest rate the live PlanBook signs (`terms().minRatePpb`, 6.08% a year). A quote below it is raised to the
 # next 0.1% above it (6.1%), or the quote service would refuse the term.
 MIN_RATE_PPB = 5_000_000

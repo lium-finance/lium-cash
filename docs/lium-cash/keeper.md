@@ -79,7 +79,7 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 **Assumptions:**
 - Exit cost 5%.
 - Funding at `PRICING_FUNDING_RATE` (4.3%).
-- Rule since 11 Dec 2026, the same as baskets: quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 40 and 50% down. The rate falls as the down payment rises and is repriced with every menu run. A term above the 12% cap is left out.
+- Rule since 11 Dec 2026, the same as baskets: quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 35, 40 and 50% down (baskets have no 35%). The rate falls as the down payment rises and is repriced with every menu run. A term above the 12% cap is left out.
 - The live PlanBook signs no rate under 5,000,000 ppb a period (6.08% a year), so a quote below that is raised to 6.1%.
 - Until 11 Dec 2026 every plan was at 12% APR exactly: quote = break-even + 3%, rounded up to 0.5%, and the down payment was the smallest of 25/30/35/40/50% whose quote fit under 12%. `model.pick` still holds that rule, for the tests that reproduce the launch menu.
 

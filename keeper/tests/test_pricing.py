@@ -141,8 +141,8 @@ def test_builds_a_valid_menu_and_leaves_out_failures(contract):
     assert [s["symbol"] for s in m["stocks"]] == ["NVDAc", "AAPLc"]
     nvda, aapl = (s["terms"] for s in m["stocks"])
     # NVIDIA is too volatile for the low down payments; Apple gets all eight terms.
-    assert [(t["periods"], t["downBps"]) for t in nvda] == [(3, 4000), (3, 5000), (6, 4000), (6, 5000)]
-    assert [(t["periods"], t["downBps"]) for t in aapl] == [(n, d) for n in (3, 6) for d in (2500, 3000, 4000, 5000)]
+    assert [(t["periods"], t["downBps"]) for t in nvda] == [(n, d) for n in (3, 6) for d in (3500, 4000, 5000)]
+    assert [(t["periods"], t["downBps"]) for t in aapl] == [(n, d) for n in (3, 6) for d in (2500, 3000, 3500, 4000, 5000)]
     for terms in (nvda, aapl):
         assert all(MIN_RATE_PPB <= t["ratePpb"] <= 9_863_014 and t["feeBps"] == 0 for t in terms)
         for n in (3, 6):  # more down never costs more
