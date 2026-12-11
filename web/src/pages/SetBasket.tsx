@@ -14,12 +14,12 @@ import { useBasket, yearlyRate } from '../lib/baskets';
 import { dateTime, duration, usd, usdCents } from '../lib/format';
 import { useMarket, useMenu } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
-import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
+import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
 
-type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string };
+type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string; retry?: boolean };
 
 interface QuoteResponse {
   quote: { buyer: Address; basket: number; principal: string; downBps: number; ratePpb: number; feeBps: number; periods: number; period: number; grace: number; expiry: string; nonce: string };
@@ -47,9 +47,11 @@ export function SetBasket() {
 
   const [amountText, setAmountText] = useState('1000');
   const cents = parseCents(amountText);
+  // The most a plan can have funded right now: the room under the basket's cap, or what LIUM can fund, if that is less.
+  const room = live.room !== undefined && live.funded !== undefined && live.funded < live.room ? live.funded : live.room;
   const limits = amountLimits({
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
-    maxPrincipal: live.config?.maxPrincipal, room: live.room,
+    maxPrincipal: live.config?.maxPrincipal, room,
   });
   const amountError = checkAmount(cents, limits)?.replace(/stock/g, 'basket') ?? null;
 
@@ -153,17 +155,27 @@ export function SetBasket() {
         if (((await allowance.refetch()).data ?? 0n) < maxPay) await tx.send([approveCall(maxPay)], (t) => busy(`Allow USDC. ${t}`));
         await tx.send([openCall(r)], (t) => busy(needsAllowance ? `Step 2 of 2: start plan. ${t}` : t));
       }
-      busy('Plan started. Opening it…');
-      const ids = (await client.readContract({ address: book, abi: basketBookClientAbi, functionName: 'planIdsOf', args: [address] })) as readonly bigint[];
-      navigate(`/plans/basket/${ids[ids.length - 1]}`);
     } catch (e) {
       if (e instanceof SponsorUnavailable) {
         setStep({ kind: 'idle' });
         setFeeAsk(true);
         return;
       }
-      setStep({ kind: 'error', text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.' : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment. Try again.' });
+      // Try again is offered only when nothing can still land: the market refused before anything was sent, or the
+      // network confirmed the failure. After a timeout the first transaction may yet go through.
+      setStep({
+        kind: 'error', retry: !isRejection(e) && (isPoolBusy(e) || e instanceof TxReverted),
+        text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.'
+          : isPoolBusy(e) ? 'The market was busy for a moment, so the plan did not start. No USDC was paid. Try again: it usually works the second time.'
+            : e instanceof TxReverted ? 'The plan did not start. No USDC was paid. Try again.'
+              : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment. Check Your plans before trying again.',
+      });
+      return;
     }
+    // The plan is open. Failing to find its number must not look like a failed payment.
+    busy('Plan started. Opening it…');
+    const ids = await client.readContract({ address: book, abi: basketBookClientAbi, functionName: 'planIdsOf', args: [address] }).then((r) => r as readonly bigint[], () => null);
+    navigate(ids?.length ? `/plans/basket/${ids[ids.length - 1]}` : '/plans');
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -273,7 +285,10 @@ export function SetBasket() {
             onUpdate={(a) => queryClient.setQueryData(['access', address.toLowerCase()], a)}
             onReady={() => { setAccessOpen(false); start(); }} onClose={() => setAccessOpen(false)} />
         )}
-        <div aria-live="polite">{step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}</div>
+        <div aria-live="polite">
+          {step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}
+          {step.kind === 'error' && step.retry && <button className="btn btn-outline btn-sm" style={{ marginTop: 'var(--space-3)' }} disabled={!!disabledReason} onClick={() => start()}>Try again</button>}
+        </div>
       </section>
     </div>
   );

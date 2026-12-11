@@ -124,8 +124,14 @@ export function Plans() {
   }
 
   const sorted = [...plans].sort((a, b) => (isActive(b) ? 1 : 0) - (isActive(a) ? 1 : 0) || Number(a.nextDue - b.nextDue));
-  const due = sorted.find((p) => isActive(p) && Number(p.nextDue) - now < 3 * 86400);
-  const dueSymbol = due ? symbolFor(due.stock, menu.data?.stocks) : '';
+  const basketName = (p: BasketPlanView) => menu.data?.baskets.find((b) => b.id === p.basket)?.name ?? 'Basket';
+  // The banner shows the payment due soonest, whether it is for one stock or for a basket.
+  const soon = <T extends { nextDue: bigint }>(ps: T[]) => ps.filter((p) => Number(p.nextDue) - now < 3 * 86400).sort((a, b) => Number(a.nextDue - b.nextDue))[0] as T | undefined;
+  const dueStock = soon(sorted.filter(isActive));
+  const dueBasket = soon(basketPlans.filter((p) => p.status === STATUS.Active));
+  const due = dueBasket && (!dueStock || dueBasket.nextDue < dueStock.nextDue)
+    ? { plan: dueBasket, name: basketName(dueBasket), to: `/plans/basket/${dueBasket.id}` }
+    : dueStock ? { plan: dueStock, name: stockName(symbolFor(dueStock.stock, menu.data?.stocks)), to: `/plans/${dueStock.id}` } : undefined;
 
   return (
     <section className="section">
@@ -133,8 +139,8 @@ export function Plans() {
       {due && (
         <div className="ink-card section" role="status">
           <p className="label" style={{ color: 'var(--on-ink-muted)', margin: 0 }}>Payment due</p>
-          <p className="title" style={{ margin: 'var(--space-2) 0' }}>{usd(nextPayment(due))} for {stockName(dueSymbol)}, {dateTime(due.nextDue)}</p>
-          <Link to={`/plans/${due.id}`} className="btn btn-on-ink" style={{ marginTop: 'var(--space-3)' }}>Pay now</Link>
+          <p className="title" style={{ margin: 'var(--space-2) 0' }}>{usd(nextPayment(due.plan))} for {due.name}, {dateTime(due.plan.nextDue)}</p>
+          <Link to={due.to} className="btn btn-on-ink" style={{ marginTop: 'var(--space-3)' }}>Pay now</Link>
         </div>
       )}
       <div className="section plans-grid">
@@ -152,7 +158,7 @@ export function Plans() {
           return <PlanCard key={String(p.id)} p={p} symbol={symbol} now={now} series={seriesFor(prices.data, symbol)} />;
         })}
         {[...basketPlans].sort((a, b) => (b.status === STATUS.Active ? 1 : 0) - (a.status === STATUS.Active ? 1 : 0) || Number(a.nextDue - b.nextDue)).map((p) => (
-          <BasketPlanCard key={`b${p.id}`} p={p} name={menu.data?.baskets.find((b) => b.id === p.basket)?.name ?? 'Basket'} now={now} />
+          <BasketPlanCard key={`b${p.id}`} p={p} name={basketName(p)} now={now} />
         ))}
       </div>
     </section>

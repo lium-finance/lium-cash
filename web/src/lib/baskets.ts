@@ -1,7 +1,7 @@
 import type { Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
-import { basketBookClientAbi, feedAbi } from './abi';
+import { basketBookClientAbi, erc20Abi, feedAbi } from './abi';
 import type { MenuTerm } from './hooks';
 
 /** Pooled basket plans (BasketBook): one plan buys every stock of a basket and holds them together until paid. */
@@ -84,12 +84,27 @@ export function useBasketPlans(ids: readonly bigint[]) {
   return { plans, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
 }
 
-/** A basket's settings and stocks in BasketBook, the room left under its cap, and each stock's live feed price. */
+/**
+ * A basket's settings and stocks in BasketBook, the room left under its cap, what LIUM can fund right now, and each
+ * stock's live feed price.
+ */
 export function useBasket(id: number | undefined) {
   const book = network.basketBook!;
   const on = id !== undefined && !!network.basketBook;
   const cfg = useReadContract({ address: book, abi: basketBookClientAbi, functionName: 'getBasket', args: on ? [id] : undefined, query: { enabled: on } });
   const room = useReadContract({ address: book, abi: basketBookClientAbi, functionName: 'capacityLeft', args: on ? [id] : undefined, query: { enabled: on, refetchInterval: 60_000 } });
+  // BasketBook takes the funded part of every plan from the funder's wallet, so a plan can be no larger than the
+  // USDC there, or than what the funder lets BasketBook take.
+  const funder = useReadContract({ address: book, abi: basketBookClientAbi, functionName: 'funder', query: { enabled: !!network.basketBook } });
+  const funds = useReadContracts({
+    contracts: [
+      { address: network.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [funder.data!] },
+      { address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: [funder.data!, book] },
+    ],
+    query: { enabled: !!funder.data, refetchInterval: 60_000 },
+  });
+  const [held, allowed] = [funds.data?.[0], funds.data?.[1]];
+  const funded = held?.status === 'success' && allowed?.status === 'success' ? (held.result < allowed.result ? held.result : allowed.result) : undefined;
   const config = cfg.data as BasketConfig | undefined;
   const legs = config?.legs ?? [];
   const feeds = useReadContracts({
@@ -98,5 +113,5 @@ export function useBasket(id: number | undefined) {
   });
   /** One price per stock, or undefined until every feed has answered. */
   const prices = feeds.data?.every((r) => r.status === 'success') ? feeds.data.map((r) => (r.result as readonly bigint[])[1]) : undefined;
-  return { config, legs, room: room.data as bigint | undefined, prices };
+  return { config, legs, room: room.data as bigint | undefined, funded, prices };
 }

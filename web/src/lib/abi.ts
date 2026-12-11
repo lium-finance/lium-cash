@@ -36,6 +36,7 @@ export const basketBookClientAbi = parseAbi([
   'function nextDue(uint256 planId) view returns (uint256)',
   'function defaultAt(uint256 planId) view returns (uint256)',
   'function getBasket(uint32 id) view returns (Basket)',
+  'function funder() view returns (address)',
   'function capacityLeft(uint32 basket) view returns (uint256)',
   'function marketClosed(uint256 t) view returns (bool)',
   'function registryPaused(uint32 basket) view returns (bool)',

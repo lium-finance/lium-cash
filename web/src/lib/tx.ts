@@ -47,6 +47,17 @@ export interface TxCall {
   args: readonly unknown[];
 }
 
+/**
+ * The network confirmed the transaction and it failed: nothing it asked for happened, so sending it again is safe.
+ * Any other failure after a send (a timeout, a dropped connection) may still land. `cause` is the reason, when the
+ * node gave one.
+ */
+export class TxReverted extends Error {
+  constructor(public cause?: unknown) {
+    super('The transaction did not go through.');
+  }
+}
+
 /** Sponsored gas was refused or failed: ask the buyer to pay the fee themselves. */
 export class SponsorUnavailable extends Error {}
 
@@ -54,6 +65,17 @@ export function isRejection(e: unknown): boolean {
   const err = e as { code?: number; name?: string; message?: string; cause?: unknown } | undefined;
   if (err?.code === 4001 || err?.name === 'UserRejectedRequestError') return true;
   return /reject|denied|cancel/i.test(String(err?.message ?? e)) || (err?.cause !== undefined && err.cause !== e && isRejection(err.cause));
+}
+
+/**
+ * The market refused the buy because the stock's pool already traded in the same second (AeroMarket.PoolBusy,
+ * selector 0x7d250782). It happens to about 1 buy in 20 per stock and clears a second later, so the buyer is told
+ * to try again. Read from the error as viem reports it: by name, or by selector when the ABI in use does not list it.
+ */
+export function isPoolBusy(e: unknown): boolean {
+  const err = e as { message?: string; data?: unknown; cause?: unknown } | undefined;
+  if (/PoolBusy|0x7d250782/.test(`${err?.message ?? e} ${typeof err?.data === 'string' ? err.data : ''}`)) return true;
+  return err?.cause !== undefined && err.cause !== e && isPoolBusy(err.cause);
 }
 
 /** Asks a wallet that sits on another network to switch to the app's. Callers also name the chain on the send itself. */
@@ -111,12 +133,12 @@ export function useSend() {
           forceAtomic: true,
         }));
       } catch (e) {
-        if (sponsorIt && !isRejection(e)) throw new SponsorUnavailable();
+        if (sponsorIt && !isRejection(e) && !isPoolBusy(e)) throw new SponsorUnavailable();
         throw e;
       }
       onStep('Waiting for the network…');
       const r = await waitForCallsStatus(config, { id, timeout: 180_000 });
-      if (r.status !== 'success') throw new Error('The transaction did not go through.');
+      if (r.status !== 'success') throw new TxReverted();
       return;
     }
     for (let i = 0; i < calls.length; i++) {
@@ -126,7 +148,13 @@ export function useSend() {
       const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: TX_SUFFIX } as never);
       onStep(`${step}Waiting for the network…`);
       const receipt = await client!.waitForTransactionReceipt({ hash });
-      if (receipt.status !== 'success') throw new Error('The transaction did not go through.');
+      if (receipt.status !== 'success') {
+        // A mined transaction that failed carries no reason. The same call against that block repeats a refusal
+        // that depends on the block (the market being busy), and throws it for the page to put in plain words.
+        const why = await client!.simulateContract({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, blockNumber: receipt.blockNumber } as never)
+          .then(() => undefined, (e: unknown) => e);
+        throw new TxReverted(why);
+      }
     }
   }
 
