@@ -11,7 +11,6 @@ from typing import Callable
 
 import jsonschema
 
-from .baskets import DOWNS, QUOTE_STEP, quote
 from .chains import ChainError, FetchError, Vols, chain_date, fetch_nasdaq, parse_nasdaq, vols_from_chain
 from .model import APR_CAP, EXIT_COST, RATE_SCALE, Model, Pick, rate_ppb, sigmas
 
@@ -20,6 +19,10 @@ log = logging.getLogger(__name__)
 # A copy of docs/lium-cash/menu.schema.json, so the keeper deploys on its own (tests check the two are identical).
 SCHEMA_PATH = Path(__file__).with_name("menu.schema.json")
 TERMS = (3, 6)
+# The pricing rule since 11 Dec 2026: quote = break-even + MARGIN, rounded up to QUOTE_STEP, at each of DOWNS.
+DOWNS = (0.25, 0.30, 0.40, 0.50)
+MARGIN = 0.015
+QUOTE_STEP = 0.001
 # The lowest rate the live PlanBook signs (`terms().minRatePpb`, 6.08% a year). A quote below it is raised to the
 # next 0.1% above it (6.1%), or the quote service would refuse the term.
 MIN_RATE_PPB = 5_000_000
@@ -53,10 +56,15 @@ def ticker(symbol: str) -> str:
     return symbol[:-1] if symbol.endswith("c") else symbol
 
 
+def quote(fair: float | None, margin: float = MARGIN) -> float | None:
+    """Break-even + margin, rounded up to 0.1%."""
+    return None if fair is None else math.ceil(round((fair + margin) / QUOTE_STEP, 6)) * QUOTE_STEP
+
+
 def price_stock(model: Model, vols: Vols, apr_cap: float = APR_CAP) -> list[Pick]:
-    """The stock's terms under the 11 Dec 2026 rule, the same as baskets: quote = break-even + 1.5%, rounded up to
-    0.1% and never below MIN_APR, for each plan length and each down payment in DOWNS. A term above the cap is
-    left out. Ordered by plan length, then down payment."""
+    """The stock's terms under the 11 Dec 2026 rule: quote = break-even + 1.5%, rounded up to 0.1% and never below
+    MIN_APR, for each plan length and each down payment in DOWNS. A term above the cap is left out. Ordered by plan
+    length, then down payment."""
     sig = sigmas(vols.iv_1m, vols.iv_3m, vols.iv_6m)
     picks = []
     for n in TERMS:
@@ -136,13 +144,6 @@ def validate(menu: dict) -> None:
         pairs = [(t["periods"], t["downBps"]) for t in s["terms"]]
         if len(pairs) != len(set(pairs)):
             raise jsonschema.ValidationError(f"{s['symbol']} lists a plan length and down payment twice")
-    ids = [b["id"] for b in menu.get("baskets", [])]
-    if len(ids) != len(set(ids)):
-        raise jsonschema.ValidationError("a basket is listed twice")
-    for b in menu.get("baskets", []):
-        pairs = [(t["periods"], t["downBps"]) for t in b["terms"]]
-        if len(pairs) != len(set(pairs)):
-            raise jsonschema.ValidationError(f"basket {b['name']} lists a plan length and down payment twice")
 
 
 def nasdaq_vols(as_of: dt.date, funding: float) -> Callable[[str], Vols]:

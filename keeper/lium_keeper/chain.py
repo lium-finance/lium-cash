@@ -25,6 +25,7 @@ ERC20_ABI = [
 ]
 
 NONE, ACTIVE, REPAID, SETTLED = 0, 1, 2, 3
+STOPPED = 3  # BasketBook's name for the same slot: stopped under the keep rule
 DRY_RUN_SENDER = "0x000000000000000000000000000000000000dEaD"
 
 
@@ -46,6 +47,7 @@ class Plan:
     instalment: int
     basket: int = 0  # BasketBook plans: the basket's id; `stock` is then empty
     stocks: tuple[str, ...] = ()  # BasketBook plans: every stock of the basket
+    treasury: str = ""  # BasketBook plans: who took the fee and put up the coupons
 
     @property
     def tokens(self) -> tuple[str, ...]:
@@ -75,6 +77,7 @@ class Book:
     name = "PlanBook"
     noun = "Plan"  # how alerts name a plan of this book
     tag = ""  # in front of plan numbers in once-only keys: both books number their plans from 1
+    keep_rule = False  # True for BasketBook: an unpaid plan is stopped, not settled at a price
 
     def __init__(self, w3: Web3, address: str, chain_id: int, private_key: str | None = None, dry_run: bool = True):
         self.w3 = w3
@@ -228,12 +231,16 @@ class Book:
 
 
 class BasketBook(Book):
-    """Pooled basket plans: one plan holds every stock of a basket. Same jobs as PlanBook, per basket."""
+    """Basket plans, version 2 (the keep rule): one plan buys every stock of a basket. An unpaid plan is stopped with
+    `stop`, which reads no price: the buyer keeps the units paid for and the funder takes the rest. There is no
+    interest, the instalment dates are the plan's own list (`nextDue` and `defaultAt` follow it), and each plan
+    has a treasury beside its funder."""
 
     ABI = BASKETBOOK_ABI
     name = "BasketBook"
     noun = "Basket plan"
     tag = "basket:"
+    keep_rule = True
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
@@ -248,12 +255,16 @@ class BasketBook(Book):
 
     def get_plan(self, plan_id: int) -> Plan:
         p = self.c.functions.getPlan(plan_id).call()
-        # (owner, status, periods, paid, ratePpb, funder, period, grace, basket, start, balance, instalment, principal,
-        #  down, fee, units[])
-        stocks = tuple(leg[0] for leg in self._basket(p[8])[7])
-        return Plan(id=plan_id, owner=p[0], status=p[1], periods=p[2], paid=p[3], rate_ppb=p[4], funder=p[5], period=p[6],
-                    grace=p[7], stock="", start=p[9], units=sum(p[15]), balance=p[10], instalment=p[11], basket=p[8],
-                    stocks=stocks)
+        # (owner, status, periods, paid, grace, basket, funder, start, treasury, balance, instalment, principal, down,
+        #  fee, due[], coupons[], units[])
+        stocks = tuple(leg[0] for leg in self._basket(p[5])[7])
+        # No interest and no fixed period: rate 0 makes tasks.next_payment the instalment, or what is left.
+        return Plan(id=plan_id, owner=p[0], status=p[1], periods=p[2], paid=p[3], rate_ppb=0, funder=p[6], period=0,
+                    grace=p[4], stock="", start=p[7], units=sum(p[16]), balance=p[9], instalment=p[10], basket=p[5],
+                    stocks=stocks, treasury=p[8])
+
+    def treasury(self) -> str:
+        return self.c.functions.treasury().call()
 
     def group(self, p: Plan):
         return p.basket

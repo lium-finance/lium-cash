@@ -1,5 +1,6 @@
-"""The keeper's jobs, for one book (PlanBook or BasketBook): settle plans past grace, sweep claimable balances to their owners (R10, design D8), send opt-in
-payment reminders (design D10), and the daily book report. Every on-chain step is simulated before it is sent."""
+"""The keeper's jobs, for one book (PlanBook or BasketBook): settle plans past grace (BasketBook: stop them under the
+keep rule), sweep claimable balances to their owners (R10, design D8), send opt-in payment reminders (design D10), and
+the daily book report. Every on-chain step is simulated before it is sent."""
 from __future__ import annotations
 
 import datetime as dt
@@ -26,7 +27,8 @@ def span(seconds: int) -> str:
 
 
 def next_payment(p: Plan) -> int:
-    """What PlanBook.pay will take next, mirroring PlanBook._pay."""
+    """What PlanBook.pay will take next, mirroring PlanBook._pay. A BasketBook plan has no interest (rate 0), so this
+    is its instalment, or what is left when that is less or it is the last payment (BasketBook._nextAmount)."""
     interest = p.balance * p.rate_ppb // RATE_SCALE
     if p.paid + 1 >= p.periods:
         return p.balance + interest
@@ -63,6 +65,8 @@ class Keeper:
     # ------------------------------------------------------------------ settle
 
     def settle_due(self, plans: list[Plan], now: int) -> list[str]:
+        if self.book.keep_rule:
+            return self.stop_due(plans, now)
         events: list[str] = []
         closed = None
         tag, noun = self.book.tag, self.book.noun
@@ -90,12 +94,33 @@ class Keeper:
             self.ops.once(f"stuck:{tag}{p.id}:{r.error}", f"{noun} {p.id} is past grace but could not be settled: {r.error}")
         return events
 
+    def stop_due(self, plans: list[Plan], now: int) -> list[str]:
+        """BasketBook: stops each plan whose instalment is still unpaid after its grace period (the keep rule). `stop`
+        reads no price, so nothing is waited for: not the market, not a corporate-action pause, not a feed."""
+        events: list[str] = []
+        tag, noun = self.book.tag, self.book.noun
+        for p in plans:
+            if p.status != ACTIVE:
+                continue
+            at = self.book.default_at(p.id)
+            if at == 0 or now <= at:  # 0: the plan was paid off or stopped after it was read
+                continue
+            r = self.book.send("stop", p.id)
+            if r.ok:
+                events.append(f"stopped {noun.lower()} {p.id} under the keep rule" + (f" ({r.tx})" if r.tx else f" [{r.error}]"))
+                continue
+            self.ops.once(f"stuck:{tag}{p.id}:{r.error}", f"{noun} {p.id} is past grace but could not be stopped: {r.error}")
+        return events
+
     # ------------------------------------------------------------------ sweeps
 
     def sweep(self, plans: list[Plan]) -> list[str]:
         """Pushes claimable balances to their own accounts (claimFor never sends anywhere else):
-        - the funder's USDC (instalments, payoffs, fees) once it reaches MIN_SWEEP_USDC, and any stock it took;
-        - each buyer's stock from repaid or settled plans."""
+        - the funder's USDC (instalments, payoffs, fees; on BasketBook instalments and coupons) once it reaches
+          MIN_SWEEP_USDC, and any stock it took;
+        - BasketBook: the treasury's USDC (fees, and coupons that came back), from the same amount;
+        - each buyer's stock from repaid or settled plans. On BasketBook also from open plans: the units a payment
+          pays for are the buyer's at once."""
         events: list[str] = []
         book = self.book
         usdc = book.usdc
@@ -108,9 +133,17 @@ class Keeper:
                 if amt == 0 or (token == usdc and amt < min_usdc):
                     continue
                 events += self._claim_for(f, token, amt, f"funder:{f}:{token}")
+        if book.keep_rule:
+            # An account that is both funder and treasury was swept just above.
+            for t in sorted(({book.treasury()} | {p.treasury for p in plans}) - funders):
+                amt = book.claimable(t, usdc)
+                if amt == 0 or amt < min_usdc:
+                    continue
+                events += self._claim_for(t, usdc, amt, f"treasury:{t}:{usdc}")
         seen: set[tuple[str, str]] = set()
         for p in plans:
-            if p.status not in (REPAID, SETTLED):
+            closed = p.status in (REPAID, SETTLED)  # SETTLED is also BasketBook's STOPPED
+            if not closed and not book.keep_rule:
                 continue
             for stock in p.tokens:
                 key = (p.owner, stock)
@@ -119,7 +152,7 @@ class Keeper:
                     amt = book.claimable(p.owner, stock)
                     if amt:
                         events += self._claim_for(p.owner, stock, amt, f"buyer:{p.owner}:{stock}")
-            if all(book.claimable(p.owner, s) == 0 and book.claimable(p.funder, s) == 0 for s in p.tokens):
+            if closed and all(book.claimable(p.owner, s) == 0 and book.claimable(p.funder, s) == 0 for s in p.tokens):
                 self.done.add(p.id)
         return events
 
@@ -173,10 +206,14 @@ class Keeper:
         amount = dollars(next_payment(p), self.book.usdc_decimals)
         day = dt.datetime.fromtimestamp(due, dt.timezone.utc).strftime("%a %-d %b %Y")
         name = self.book.label(p)
+        if self.book.keep_rule:
+            late = "the plan stops: you keep the part of each stock you have paid for, give up the rest, and owe nothing more."
+        else:
+            late = "the plan can be ended and the stock split at that day's price."
         return (
             f"Your {name} plan: payment {p.paid + 1} of {p.periods}, {amount}, is due {day}.\n"
             f"Pay at {self.app_url}{self.book.path(p)}\n"
-            f"If it is still unpaid {span(p.grace)} after the due date, the plan can be ended and the {'stocks' if len(p.tokens) > 1 else 'stock'} split at that day's price."
+            f"If it is still unpaid {span(p.grace)} after the due date, {late}"
         )
 
     # ------------------------------------------------------------------ report and health
@@ -201,6 +238,12 @@ class Keeper:
             f"Funder: claimable {dollars(book.claimable(f, book.usdc), dec)}, wallet {dollars(book.balance_of(book.usdc, f), dec)}, "
             f"allowance to {book.name} {dollars(book.allowance(book.usdc, f, book.address), dec)}"
         )
+        if book.keep_rule:  # the treasury puts up every new plan's coupons: its wallet and allowance gate new plans too
+            t = book.treasury()
+            lines.append(
+                f"Treasury: claimable {dollars(book.claimable(t, book.usdc), dec)}, wallet {dollars(book.balance_of(book.usdc, t), dec)}, "
+                f"allowance to {book.name} {dollars(book.allowance(book.usdc, t, book.address), dec)}"
+            )
         if book.account:
             lines.append(f"Keeper gas: {book.eth_balance(book.account.address) / 1e18:.4f} ETH")
         if book.paused():

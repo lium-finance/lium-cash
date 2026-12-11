@@ -1,7 +1,7 @@
 """LIUM Own keeper and pricing job.
 
   python -m lium_keeper run                      keeper loop + daily pricing + daily report (Railway start command)
-  python -m lium_keeper once                     one keeper pass (settle, sweep, remind), then exit
+  python -m lium_keeper once                     one keeper pass (settle or stop, sweep, remind), then exit
   python -m lium_keeper pricing [--publish] [--out menu.json]
   python -m lium_keeper prices [--publish] [--out prices.json]   chart series (lium-cash/prices.json)
   python -m lium_keeper report
@@ -17,14 +17,12 @@ import json
 import logging
 import sys
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 from . import config as cfgmod
 from .chain import BasketBook, Book
 from .notify import Ops, Store, redact
-from .pricing.baskets import BasketModel, build_baskets, load_baskets
-from .pricing.baskets import summary as basket_summary
-from .pricing.menu import build_menu, detail, nasdaq_vols, publish, summary, ticker, validate
+from .pricing.menu import build_menu, detail, nasdaq_vols, publish, summary
 from .pricing.model import Model
 from .pricing.series import PriceSeries, load_published, publish_prices
 from .tasks import Keeper
@@ -82,18 +80,6 @@ def run_pricing(cfg: cfgmod.Config, publish_it: bool, out: str | None, min_stock
     log.info("pricing detail: %s", json.dumps(detail(run)))
     priced = len(run.menu["stocks"]) if run.menu else 0
     text = summary(run)
-    listed, correlation = load_baskets(cfg.chain_id)
-    if run.menu and listed:
-        # Baskets ride on the stock menu: same file, same run, same option prices.
-        known = {(cfg.tickers.get(r.symbol) or ticker(r.symbol)): r.vols for r in run.results if r.vols}
-        entries, results = build_baskets(
-            listed, BasketModel(correlation["tickers"], correlation["matrix"], funding=cfg.funding_rate),
-            nasdaq_vols(now.date(), cfg.funding_rate), known, lambda symbol: cfg.tickers.get(symbol) or ticker(symbol))
-        log.info("basket pricing detail: %s", json.dumps([asdict(r) for r in results]))
-        if entries:
-            run.menu["baskets"] = entries
-            validate(run.menu)
-        text += "\n" + basket_summary(results)
     if run.menu and out:
         with open(out, "w") as f:
             json.dump(run.menu, f, indent=2)
