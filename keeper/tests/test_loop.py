@@ -145,4 +145,5 @@ def test_the_basketbook_comes_from_baskets_json_unless_the_environment_names_one
     assert cfg().basketbook == "0xAA9861012eB02b5936AF987507D9FF3a236861DA"  # Base mainnet, deployed 11 Dec 2026
     other = "0x" + "22" * 20
     assert cfgmod.load({"KEEPER_CHAIN_ID": "8453", "BASKETBOOK_ADDRESS": other}, need_chain=False).basketbook == other
+    assert cfgmod.load({"KEEPER_CHAIN_ID": "8453", "BASKETBOOK_ADDRESS": "off"}, need_chain=False).basketbook == ""
     assert cfgmod.load({"KEEPER_CHAIN_ID": "84532"}, need_chain=False).basketbook == ""  # no BasketBook on the test network

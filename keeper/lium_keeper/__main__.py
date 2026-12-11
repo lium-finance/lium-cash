@@ -201,11 +201,17 @@ def loop(cfg: cfgmod.Config, max_passes: int | None = None, sleep=time.sleep, cl
                 log.error("prices failed: %s: %s", type(e).__name__, redact(str(e)))
                 ops.once(f"prices-error:{now.date()}", f"Chart prices failed: {type(e).__name__}.")
         if k and reported_on != now.date() and now.hour >= cfg.report_hour_utc:
-            try:
-                ops.post("\n\n".join(x.report(x.plans(), x.book.now(), last_menu if x is k else "") for x in keepers))
+            reports = []
+            for x in keepers:  # one book's report failing must not hold back the other's
+                try:
+                    reports.append(x.report(x.plans(), x.book.now(), last_menu if x is k else ""))
+                except Exception as e:
+                    log.error("report failed (%s): %s: %s", x.book.name, type(e).__name__, redact(str(e)))
+            if len(reports) == len(keepers):
                 reported_on = now.date()
-            except Exception as e:
-                log.error("report failed: %s: %s", type(e).__name__, redact(str(e)))
+            if reports and (reported_on == now.date() or now.hour == 23):  # a book still failing: post the rest before the day ends
+                ops.post("\n\n".join(reports))
+                reported_on = now.date()
         if max_passes is None or passes < max_passes:
             sleep(max(5.0, cfg.loop_seconds - (time.time() - started)))
 

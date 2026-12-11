@@ -147,7 +147,9 @@ def load(env=None, need_chain: bool = True) -> Config:
         rpc_url=rpc,
         planbook=planbook,
         # Kept in a file so a new book needs no change to the service's settings. Used only with PLANBOOK_ADDRESS.
-        basketbook=(env.get("BASKETBOOK_ADDRESS") or "").strip() or (json.loads(BASKETS.read_text()).get("books") or {}).get(str(chain_id), ""),
+        # BASKETBOOK_ADDRESS=off switches the basket jobs off without a new upload.
+        basketbook="" if (env.get("BASKETBOOK_ADDRESS") or "").strip().lower() == "off"
+        else (env.get("BASKETBOOK_ADDRESS") or "").strip() or (json.loads(BASKETS.read_text()).get("books") or {}).get(str(chain_id), ""),
         private_key=key,
         dry_run=dry_run,
         loop_seconds=_int(env, "LOOP_SECONDS", 300, 30, 3600),
