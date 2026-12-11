@@ -34,6 +34,11 @@ export interface TxCall {
   abi: Abi;
   functionName: string;
   args: readonly unknown[];
+  /**
+   * For a call whose gas moves between the estimate and the block it lands in (a basket buys several stocks in one
+   * transaction): the app sets the gas limit itself, one and a half times the node's estimate.
+   */
+  headroom?: boolean;
 }
 
 /**
@@ -120,6 +125,22 @@ export function useSend() {
   const client = usePublicClient();
   const wallet = useWallet();
 
+  /**
+   * The gas limit for a call marked `headroom`: one and a half times the node's estimate, as the recorded fork run
+   * sends it (web/scripts/fork-demo.ts: with the bare estimate, opening a basket plan ran out of gas there). A refusal
+   * by the contract is thrown before the wallet is asked, for the page to put in plain words. Any other failure of
+   * the estimate leaves the limit to the wallet, as for every other call.
+   */
+  async function gasWithHeadroom(c: TxCall): Promise<bigint | undefined> {
+    try {
+      const estimate = await client!.estimateContractGas({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, dataSuffix: TX_SUFFIX } as never);
+      return (estimate * 3n) / 2n;
+    } catch (e) {
+      if (isPoolBusy(e) || contractError(e, c.abi)) throw e;
+      return undefined;
+    }
+  }
+
   /** Sends the calls; resolves once they are confirmed, throws if they fail, revert or are rejected. */
   async function send(calls: TxCall[], onStep: (text: string) => void, opts: { sponsor: boolean } = { sponsor: true }): Promise<void> {
     const chainId = network.chain.id;
@@ -153,8 +174,9 @@ export function useSend() {
     for (let i = 0; i < calls.length; i++) {
       const c = calls[i];
       const step = calls.length > 1 ? `Step ${i + 1} of ${calls.length}: ${c.label}. ` : '';
+      const gas = c.headroom ? await gasWithHeadroom(c) : undefined;
       onStep(`${step}Confirm in your wallet.`);
-      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: TX_SUFFIX } as never);
+      const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: TX_SUFFIX, ...(gas === undefined ? {} : { gas }) } as never);
       onStep(`${step}Waiting for the network…`);
       const receipt = await client!.waitForTransactionReceipt({ hash });
       if (receipt.status !== 'success') {

@@ -98,7 +98,7 @@ export function SetBasket() {
   }
 
   const approveCall = (amount: bigint): TxCall => ({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [book!, amount] });
-  const openCall = (r: OwnQuoteResponse): TxCall => ({ label: 'start plan', address: book!, abi: basketBookClientAbi, functionName: 'openPlan', args: openPlanArgs(r) });
+  const openCall = (r: OwnQuoteResponse): TxCall => ({ label: 'start plan', address: book!, abi: basketBookClientAbi, functionName: 'openPlan', args: openPlanArgs(r), headroom: true });
 
   /** Pay, as SetPlan: smart wallets confirm approve + start in one go; other wallets allow USDC first, then get the quote. */
   async function start(sponsor = true) {
