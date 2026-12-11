@@ -56,6 +56,17 @@ export function isRejection(e: unknown): boolean {
   return /reject|denied|cancel/i.test(String(err?.message ?? e)) || (err?.cause !== undefined && err.cause !== e && isRejection(err.cause));
 }
 
+/**
+ * The market refused the buy because the stock's pool already traded in the same second (AeroMarket.PoolBusy,
+ * selector 0x7d250782). It happens to about 1 buy in 20 per stock and clears a second later, so the buyer is told
+ * to try again. Read from the error as viem reports it: by name, or by selector when the ABI in use does not list it.
+ */
+export function isPoolBusy(e: unknown): boolean {
+  const err = e as { message?: string; data?: unknown; cause?: unknown } | undefined;
+  if (/PoolBusy|0x7d250782/.test(`${err?.message ?? e} ${typeof err?.data === 'string' ? err.data : ''}`)) return true;
+  return err?.cause !== undefined && err.cause !== e && isPoolBusy(err.cause);
+}
+
 /** Asks a wallet that sits on another network to switch to the app's. Callers also name the chain on the send itself. */
 export async function switchToAppChain(config: Config, onAsk: () => void = () => {}): Promise<void> {
   const walletChain = getAccount(config).chainId;
@@ -126,7 +137,12 @@ export function useSend() {
       const hash = await writeContract(config, { address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, chainId, dataSuffix: TX_SUFFIX } as never);
       onStep(`${step}Waiting for the network…`);
       const receipt = await client!.waitForTransactionReceipt({ hash });
-      if (receipt.status !== 'success') throw new Error('The transaction did not go through.');
+      if (receipt.status !== 'success') {
+        // A mined transaction that failed carries no reason. The same call against that block repeats a refusal
+        // that depends on the block (the market being busy), and throws it for the page to put in plain words.
+        await client!.simulateContract({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, blockNumber: receipt.blockNumber } as never);
+        throw new Error('The transaction did not go through.');
+      }
     }
   }
 

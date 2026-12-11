@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { DATA_SUFFIX, builderSuffix, isRejection, txSuffix, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, builderSuffix, isPoolBusy, isRejection, txSuffix, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -21,6 +21,9 @@ const wallet = vi.hoisted(() => {
     /** What the wallet says it can do on the app network. Undefined: an ordinary wallet. */
     caps: undefined as object | undefined,
     asked: [] as { method: string; params?: unknown }[],
+    /** How a mined transaction ended, and what the node says when the same call is repeated against its block. */
+    receipt: 'success' as 'success' | 'reverted',
+    replay: undefined as Error | undefined,
     config: undefined as unknown,
   };
 });
@@ -32,7 +35,10 @@ vi.mock('wagmi', async (original) => ({
   useBalance: () => ({ data: { value: 1n } }),
   useCapabilities: () => ({ data: wallet.caps ? { [network.chain.id]: wallet.caps } : undefined }),
   useConfig: () => wallet.config,
-  usePublicClient: () => ({ waitForTransactionReceipt: async () => ({ status: 'success' }) }),
+  usePublicClient: () => ({
+    waitForTransactionReceipt: async () => ({ status: wallet.receipt, blockNumber: 7n }),
+    simulateContract: async () => { if (wallet.replay) throw wallet.replay; },
+  }),
 }));
 
 const provider = {
@@ -80,7 +86,7 @@ const TAKES_CODE = { atomic: { status: 'supported' }, dataSuffix: { supported: t
 const MARKER = '80218021802180218021802180218021'; // every ERC-8021 suffix ends with it
 
 async function connectOn(chain: number, onSwitch: typeof wallet.onSwitch, caps?: object) {
-  Object.assign(wallet, { chain, onSwitch, caps, asked: [] });
+  Object.assign(wallet, { chain, onSwitch, caps, asked: [], receipt: 'success', replay: undefined });
   const config = createConfig({ chains: [network.chain], connectors: [fakeWallet], transports: { [network.chain.id]: http() } }) as unknown as Config;
   wallet.config = config;
   await connect(config, { connector: config.connectors[0] });
@@ -164,6 +170,35 @@ describe('useSend and the Builder Code', () => {
     const [{ to, data }] = asked('eth_sendTransaction')[0].params as [{ to: Hex; data: Hex }];
     expect(data.endsWith(MARKER)).toBe(true);
     expect(wrappedByMetaMask(to, data).endsWith(MARKER)).toBe(true);
+  });
+});
+
+describe('a transaction that fails on the network', () => {
+  // What viem throws for a revert whose error the ABI in use does not list (PoolBusy comes from the market contract).
+  const busy = Object.assign(new Error('The contract function "openPlan" reverted.'), {
+    cause: Object.assign(new Error('reverted with the following signature:\n0x7d250782'), { data: `0x7d250782${'00'.repeat(32)}` }),
+  });
+
+  it('says the market was busy when the same call against that block is refused for it', async () => {
+    await connectOn(network.chain.id, 'switches');
+    Object.assign(wallet, { receipt: 'reverted', replay: busy });
+    const error = await useSend().send([APPROVE], () => {}).catch((e: unknown) => e);
+    expect(isPoolBusy(error)).toBe(true);
+  });
+
+  it('fails with the general message when the repeated call gives no reason', async () => {
+    await connectOn(network.chain.id, 'switches');
+    wallet.receipt = 'reverted';
+    const error = await useSend().send([APPROVE], () => {}).catch((e: unknown) => e);
+    expect(String(error)).toMatch(/did not go through/);
+    expect(isPoolBusy(error)).toBe(false);
+  });
+
+  it('reads a busy market from the error name or its selector, at any depth', () => {
+    expect(isPoolBusy(busy)).toBe(true);
+    expect(isPoolBusy(new Error('PoolBusy(0xabc)'))).toBe(true);
+    expect(isPoolBusy(new Error('User rejected the request.'))).toBe(false);
+    expect(isPoolBusy(undefined)).toBe(false);
   });
 });
 
