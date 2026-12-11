@@ -12,7 +12,7 @@ import { PlanPage } from './pages/PlanPage';
 import { Plans } from './pages/Plans';
 import { SetBasket } from './pages/SetBasket';
 import { SetPlan } from './pages/SetPlan';
-import { PRIVY_APP_ID } from './config';
+import { network, PRIVY_APP_ID } from './config';
 import { wagmiConfig } from './wagmi';
 
 const queryClient = new QueryClient();
@@ -33,9 +33,10 @@ createRoot(document.getElementById('root')!).render(
             <Route element={<Layout />}>
               <Route index element={<Home />} />
               <Route path="plan/:symbol" element={<SetPlan />} />
-              <Route path="basket/:id" element={<SetBasket />} />
+              {/* The basket screens state BasketBook version 2's terms, so they exist only where that contract is set. */}
+              {network.basketBook && <Route path="basket/:key" element={<SetBasket />} />}
               <Route path="plans" element={<Plans />} />
-              <Route path="plans/basket/:id" element={<BasketPlanPage />} />
+              {network.basketBook && <Route path="plans/basket/:id" element={<BasketPlanPage />} />}
               <Route path="plans/:id" element={<PlanPage />} />
               <Route path="*" element={<p className="section">That page doesn't exist.</p>} />
             </Route>

@@ -1,9 +1,9 @@
 import { geolocation } from '@vercel/functions';
 
 // Vercel Routing Middleware (R18): new plans are not offered in the United States or the United Kingdom, so the
-// landing page and the stock pages are blocked there. Your plans (/plans, /plans/:id) stay reachable everywhere so
+// landing page, the stock pages and the basket pages are blocked there. Your plans (/plans, /plans/:id) stay reachable everywhere so
 // existing buyers can pay, pay off, walk away and collect. The APIs check the country themselves and answer in JSON.
-export const config = { matcher: ['/', '/plan/:path*'] };
+export const config = { matcher: ['/', '/plan/:path*', '/basket/:path*'] };
 
 const BLOCKED = new Set(['US', 'GB']);
 

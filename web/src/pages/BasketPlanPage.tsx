@@ -1,211 +1,270 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import type { Address } from 'viem';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
 import { Sheet } from '../components/Sheet';
-import { basketBookClientAbi, erc20Abi, STATUS } from '../lib/abi';
-import { basketSplit, legValue, useBasket, useBasketPlans } from '../lib/baskets';
-import { dateTime, timeLeft, units, usd } from '../lib/format';
-import { useMenu } from '../lib/hooks';
-import { leftToPay, nextPayment, paidIn, payoffAmount } from '../lib/plans';
+import { BASKET_STATUS, basketBookClientAbi, erc20Abi } from '../lib/abi';
+import { basketName, DISCLOSURE, paidSoFar, planErrorText, planPercent, planSchedule, stopNow, tickerFor, useBasketConfigs, useBasketPlans } from '../lib/baskets';
+import { date, dateTime, short, units, usd } from '../lib/format';
 import { StockLogo, stockName } from '../lib/stocks';
-import { isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
-import { Schedule } from './PlanPage';
-import { Progress } from './Plans';
+import { contractError, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
-type Busy = { text: string } | null;
-type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim' };
+type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'stop' | 'claim' };
 
-/** One basket plan: what is held of each stock, what it is worth now, and pay / pay off / walk away (as PlanPage). */
+/**
+ * One basket plan (BasketBook version 2): what is paid and owned, the next payment, pay everything, stop, and sending
+ * paid-for tokens to the wallet. Keep rule: stopping keeps the tokens already paid for; nothing more is owed. Every
+ * figure comes from the contract, and no price is read.
+ */
 export function BasketPlanPage() {
   const { id = '0' } = useParams();
   const planId = BigInt(/^\d+$/.test(id) ? id : '0');
-  const book = network.basketBook!;
-  const { plans, isLoading, refetch } = useBasketPlans(network.basketBook ? [planId] : []);
+  const started = (useLocation().state as { started?: boolean } | null)?.started === true;
+  const book = network.basketBook;
+  const { plans, isLoading, refetch } = useBasketPlans(book ? [planId] : []);
   const p = plans[0];
-  const basket = useBasket(p?.basket);
-  const { legs, prices } = basket;
-  const menu = useMenu();
+  const config = useBasketConfigs(p ? [p.basket] : []).configs.get(p?.basket ?? 0);
+  const legs = config?.legs ?? [];
   const { address } = useAccount();
   const client = usePublicClient();
   const tx = useSend();
-  const now = BigInt(Math.floor(Date.now() / 1000));
-  const state = useReadContracts({
-    contracts: p
-      ? [
-          { address: book, abi: basketBookClientAbi, functionName: 'marketClosed', args: [now] },
-          { address: book, abi: basketBookClientAbi, functionName: 'registryPaused', args: [p.basket] },
-        ]
-      : [],
-    query: { enabled: !!p, refetchInterval: 30_000 },
-  });
-  const closed = state.data?.[0]?.status === 'success' && (state.data[0].result as boolean);
-  const paused = state.data?.[1]?.status === 'success' && (state.data[1].result as boolean);
+  // Paid-for tokens BasketBook holds for the plan's wallet. The count is per wallet and token, across its basket plans.
   const owed = useReadContracts({
-    contracts: p ? legs.map((l) => ({ address: book, abi: basketBookClientAbi, functionName: 'claimable' as const, args: [p.owner, l.stock] as const })) : [],
+    contracts: p && book ? legs.map((l) => ({ address: book, abi: basketBookClientAbi, functionName: 'claimable' as const, args: [p.owner, l.stock] as const })) : [],
     query: { enabled: !!p && legs.length > 0, refetchInterval: 30_000 },
   });
-  const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address ? [address, book] : undefined, query: { enabled: !!address && !!network.basketBook } });
-  const [busy, setBusy] = useState<Busy>(null);
+  const allowance = useReadContract({ address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: address && book ? [address, book] : undefined, query: { enabled: !!address && !!book } });
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [feeAsk, setFeeAsk] = useState<Action | null>(null);
 
+  if (!book) return <section className="section"><p>Basket plans are not open yet.</p><Link to="/plans">Your plans</Link></section>;
   if (isLoading) return <p className="section skeleton">Loading…</p>;
   if (!p) return <section className="section"><p>We can't find that plan.</p><Link to="/plans">Your plans</Link></section>;
 
-  const name = basket.config?.name ?? menu.data?.baskets.find((b) => b.id === p.basket)?.name ?? 'Basket';
-  const symbolOf = (stock: Address) => menu.data?.stocks.find((s) => s.address.toLowerCase() === stock.toLowerCase())?.symbol
-    ?? menu.data?.baskets.flatMap((b) => b.stocks).find((s) => s.address.toLowerCase() === stock.toLowerCase())?.symbol ?? 'stock';
+  const now = BigInt(Math.floor(Date.now() / 1000));
+  const name = basketName(config);
+  const ticker = (i: number) => (legs[i] ? tickerFor(legs[i].stock, network.chain.id) ?? short(legs[i].stock) : '…');
+  const amount = (u: bigint, i: number) => `${units(u, legs[i]?.stockDecimals ?? 18)} ${ticker(i)}`;
   const mine = address?.toLowerCase() === p.owner.toLowerCase();
-  const active = p.status === STATUS.Active;
-  const due = nextPayment(p);
-  const off = payoffAmount(p);
-  const inGrace = active && p.nextDue < now;
-  const held = active && p.units.length === legs.length ? p.units : undefined;
-  const values = held && prices ? held.map((u, i) => legValue(u, prices[i], legs[i])) : undefined;
-  const split = held && values ? basketSplit(held, values, off) : null;
-  const claimable = legs.map((l, i) => ({ leg: l, amount: owed.data?.[i]?.status === 'success' ? (owed.data[i].result as bigint) : 0n })).filter((c) => c.amount > 0n);
-  const walkReason = closed ? 'Walking away waits until the US market opens.' : paused ? 'Paused by Coinbase for a corporate action. Paying still works.' : null;
+  const active = p.status === BASKET_STATUS.Active;
+  const repaid = p.status === BASKET_STATUS.Repaid;
+  const late = active && p.nextDue < now;
+  const percent = planPercent(p);
+  const paid = paidSoFar(p);
+  const rows = planSchedule(p);
+  const next = rows.find((r) => r.state === 'next');
+  const stop = stopNow(p);
+  const waiting = legs.map((_, i) => ({ i, amount: owed.data?.[i]?.status === 'success' ? (owed.data[i].result as bigint) : 0n })).filter((c) => c.amount > 0n);
+  const waitingText = waiting.map((c) => amount(c.amount, c.i)).join(', ');
 
   /** Approve (when needed) and act: one confirmation on a smart wallet, one transaction per step otherwise. */
   async function run(a: Action, sponsor = true) {
-    if (!client || !address) return;
+    if (!client || !address || !book || !p) return;
     setError(null);
     setFeeAsk(null);
-    const claim = (stock: Address): TxCall => ({ label: `collect ${symbolOf(stock)}`, address: book, abi: basketBookClientAbi, functionName: 'claim', args: [stock, address] });
     const calls: TxCall[] = [];
     if (a.amount !== null && (allowance.data ?? 0n) < a.amount) {
       calls.push({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [book, a.amount] });
     }
-    if (a.fn === 'claim') calls.push(...claimable.map((c) => claim(c.leg.stock)));
-    else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p!.id] });
-    // A payment never carries the claims: one stock paused for transfers would undo the payment with them.
+    // Sending tokens never rides with a payment or a stop: one token paused for transfers would undo them with it.
+    if (a.fn === 'claim') calls.push(...waiting.map((c): TxCall => ({ label: `send ${ticker(c.i)}`, address: book, abi: basketBookClientAbi, functionName: 'claim', args: [legs[c.i].stock, address] })));
+    else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p.id] });
     try {
-      await tx.send(calls, (text) => setBusy({ text }), { sponsor });
+      await tx.send(calls, setBusy, { sponsor });
       setSheet(false);
-      await Promise.all([refetch(), state.refetch(), owed.refetch(), allowance.refetch()]);
+      await Promise.all([refetch(), owed.refetch(), allowance.refetch()]);
     } catch (e) {
       if (e instanceof SponsorUnavailable) setFeeAsk(a);
-      else setError(isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.' : 'That did not go through. Nothing changed; try again.');
+      else {
+        setError(isRejection(e) ? 'You cancelled in your wallet. Nothing changed.'
+          : planErrorText(contractError(e, basketBookClientAbi)) ?? 'That did not go through. Wait a minute and check this page before trying again.');
+      }
     } finally {
       setBusy(null);
     }
   }
 
-  return (
-    <section className="section">
-      <h1 className="title">{name} <span className="muted" style={{ fontWeight: 400 }}>· plan {String(p.id)}</span></h1>
+  const sendTokens = () => run({ label: 'send tokens', amount: null, fn: 'claim' });
+  const status = (
+    <div aria-live="polite" className="stack">
+      {busy && <p className="notice">{busy}</p>}
+      {error && <p className="notice notice-error">{error}</p>}
+      {feeAsk && (
+        <div className="notice stack" role="alert">
+          <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has changed yet.</p>
+          <button className="btn btn-outline btn-sm" onClick={() => run(feeAsk, false)}>Pay the fee and continue</button>
+        </div>
+      )}
+    </div>
+  );
 
-      <div className="card section">
-        <p className="label" style={{ margin: 0 }}>{active ? 'Locked for you' : p.status === STATUS.Repaid ? 'Yours' : 'Plan ended'}</p>
-        {active && <p className="money" style={{ margin: 'var(--space-1) 0' }}>{split ? usd(split.value) : <span className="skeleton">$000.00</span>}</p>}
-        {active && <p className="row-sub" style={{ margin: 0 }}>What your {legs.length || ''} stocks are worth now. They are held together until the plan is paid.</p>}
-        {active && (
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 'var(--space-4)' }}>
-            <div>
-              <p className="label" style={{ margin: 0 }}>You've paid</p>
-              <p className="fig" style={{ margin: 0, fontSize: 16 }}>{usd(paidIn(p))}</p>
+  return (
+    <section style={{ marginTop: 'var(--space-4)' }}>
+      <Link to="/plans" className="back-link">‹ Your plans</Link>
+
+      {active ? (
+        <>
+          {started && (
+            <div className="ink-card stack" role="status">
+              <p className="notice-title"><span className="check-mark" aria-hidden="true">✓</span>Plan started</p>
+              <p className="muted" style={{ marginBottom: 0 }}>
+                You paid {usd(paid)}. {percent}% of each stock token is yours.{next ? ` Next payment ${usd(next.amount)} on ${date(next.dueAt)}.` : ''}
+              </p>
             </div>
-            <div style={{ textAlign: 'right' }}>
-              <p className="label" style={{ margin: 0 }}>Left to pay</p>
-              <p className="fig" style={{ margin: 0, fontSize: 16 }}>{usd(leftToPay(p))}</p>
+          )}
+          <header className="plan-head" style={{ marginTop: 'var(--space-5)' }}>
+            <p className="label">{name} · {late ? 'Payment late' : 'Active'}</p>
+            <h1 className="money">{usd(p.principal + p.down)}</h1>
+            <p style={{ color: 'var(--graphite)' }}>of {p.units.length} stock tokens, bought {date(p.start)}. You own {percent}% of each.</p>
+          </header>
+          <div className="tiles" style={{ marginTop: 'var(--space-5)' }}>
+            <div className="tile"><p className="label">You've paid</p><p className="fig">{usd(paid)}</p></div>
+            <div className="tile"><p className="label">Left to pay</p><p className="fig">{usd(p.balance)}</p></div>
+          </div>
+
+          <div className="card stack" style={{ marginTop: 'var(--space-3)' }}>
+            <div className="card-head">
+              <h2 className="label">{late ? 'Payment late' : 'Next payment'}</h2>
+              <span className="fig fig-lg">{usd(p.nextPayment)}</span>
             </div>
+            <p className={late ? 'danger-text' : undefined} style={late ? undefined : { color: 'var(--graphite)' }}>
+              {!late ? `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.${next ? ` Paying it makes ${next.ownedAfter}% of each stock token yours.` : ''}`
+                : p.defaultAt > now ? `This payment was due ${dateTime(p.nextDue)}. There is no late fee. Pay by ${dateTime(p.defaultAt)} to keep the plan going. After that the plan can be stopped: you keep the ${percent}% you have paid for and owe nothing more.`
+                  : `The time to pay ended ${dateTime(p.defaultAt)}. There is no late fee. Until the plan is stopped, paying now keeps it going. If it is stopped, you keep the ${percent}% you have paid for and owe nothing more.`}
+            </p>
+            {mine
+              ? <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: p.nextPayment, fn: 'pay' })}>Pay {usd(p.nextPayment)} now</button>
+              : <p className="legal">Connect the wallet that owns this plan to pay, stop it or send its tokens.</p>}
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="ink-card ink-card-lg stack" style={{ marginTop: 'var(--space-3)' }}>
+            <p className="label">{name} · {repaid ? 'Paid in full' : 'Stopped'}</p>
+            <h1 className="heading">
+              {repaid ? 'Paid in full.' : 'Plan stopped.'}
+              <br />
+              <em>{repaid ? 'Every token is yours.' : `You kept ${percent}% of each token.`}</em>
+            </h1>
+            {!repaid && <p className="muted">The tokens not paid for went back to the funder. You owe nothing more.</p>}
+            {!owed.isLoading && (
+              <div className="ink-rule stack">
+                {waiting.length > 0 ? (
+                  <>
+                    <p className="label">Waiting to be sent to your wallet</p>
+                    <p className="fig" role="status">{waitingText}</p>
+                    {mine
+                      ? <button className="btn btn-on-ink" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>
+                      : <p className="muted">Connect the wallet that owns this plan to send them.</p>}
+                  </>
+                ) : (
+                  <p className="muted">Nothing is waiting: the tokens were sent to the wallet.</p>
+                )}
+              </div>
+            )}
+          </div>
+          <dl style={{ margin: 'var(--space-5) 0 0' }}>
+            <div className="kv"><dt>You paid in total</dt><dd>{usd(paid)}</dd></div>
+            <div className="kv"><dt>Of which fee</dt><dd>{usd(p.fee)}</dd></div>
+            {!repaid && <div className="kv"><dt>Not paid, and not owed</dt><dd>{usd(p.balance)}</dd></div>}
+          </dl>
+        </>
+      )}
+
+      {!sheet && <div style={{ marginTop: 'var(--space-3)' }}>{status}</div>}
+
+      <section className="section" aria-labelledby="held-h">
+        <div className="section-head">
+          <h2 id="held-h" className="label">In this plan</h2>
+          <span className="row-sub">yours, of all bought</span>
+        </div>
+        <ul className="rows">
+          {p.units.map((all, i) => (
+            <li key={i} className="hold-row">
+              <StockLogo symbol={ticker(i)} size={32} />
+              <span>{stockName(ticker(i))}</span>
+              <span className="fig">{units(p.owned[i] ?? 0n, legs[i]?.stockDecimals ?? 18)} <span className="muted">of {amount(all, i)}</span></span>
+            </li>
+          ))}
+        </ul>
+        {active && waiting.length > 0 && (
+          <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
+            <p className="legal" role="status">Paid-for tokens waiting to be sent to your wallet, across your basket plans: {waitingText}.</p>
+            {mine && <button className="btn btn-outline" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>}
           </div>
         )}
-        {p.status !== STATUS.Settled && <Progress p={p} />}
-      </div>
+      </section>
 
-      {held && (
-        <section className="section" aria-labelledby="held-h">
-          <h2 id="held-h" className="label">In this plan</h2>
-          <ul className="rows">
-            {legs.map((l, i) => {
-              const symbol = symbolOf(l.stock);
-              return (
-                <li key={l.stock} className="row" style={{ minHeight: 44 }}>
-                  <StockLogo symbol={symbol} size={32} />
-                  <span className="row-main">
-                    <span className="row-name">{stockName(symbol)}</span>
-                    <span className="row-sub">{units(held[i], l.stockDecimals)} {symbol}</span>
-                  </span>
-                  <span className="fig">{values ? usd(values[i]) : '…'}</span>
-                </li>
-              );
-            })}
-          </ul>
+      <section className="section" aria-labelledby="sched-h">
+        <h2 id="sched-h" className="label">Schedule</h2>
+        <ol className="sched sched-lined">
+          <li className="sched-row" data-state="paid">
+            <span className="sched-dot" aria-hidden="true" />
+            <span>Start · {date(p.start)}</span>
+            <span>{usd(p.down + p.fee)}</span>
+            <span className="sched-note">Paid</span>
+          </li>
+          {rows.map((r) => (
+            <li key={r.number} className="sched-row" data-state={r.state}>
+              <span className="sched-dot" aria-hidden="true" />
+              <span>{r.number} · {date(r.dueAt)}</span>
+              <span>{usd(r.amount)}</span>
+              <span className="sched-note">{r.state === 'paid' ? 'Paid' : r.state === 'next' ? (late ? 'Late' : 'Due next') : ''}</span>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      {active && mine && (
+        <section className="section stack" aria-labelledby="any-h">
+          <h2 id="any-h" className="label">Or, any time</h2>
+          <div className="btn-pair">
+            {p.nextPayment < p.balance && (
+              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay everything', amount: p.balance, fn: 'payoff' })}>
+                Pay everything
+                <small>{usd(p.balance)} today</small>
+              </button>
+            )}
+            <button className="btn btn-danger-outline" disabled={!!busy} onClick={() => setSheet(true)}>
+              Stop
+              <small>keep {percent}%</small>
+            </button>
+          </div>
+          <p className="legal">Paying everything today makes every token yours. Stopping ends the plan: you keep the {percent}% you have paid for and owe nothing more.</p>
         </section>
       )}
 
-      <div aria-live="polite">
-        {busy && <p className="notice section">{busy.text}</p>}
-        {error && <p className="notice notice-error section">{error}</p>}
-        {feeAsk && (
-          <div className="notice stack section" role="alert">
-            <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has been paid yet.</p>
-            <button className="btn btn-outline btn-sm" onClick={() => run(feeAsk, false)}>Pay the fee and continue</button>
+      <section className="section" aria-labelledby="chain-h">
+        <h2 id="chain-h" className="label">On chain</h2>
+        <p className="chain-row"><span>Held in BasketBook</span><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">{short(book)} ↗</a></p>
+        <p className="chain-row"><span>Plan number</span><span>{String(p.id)}</span></p>
+      </section>
+      <p className="legal section">{DISCLOSURE}</p>
+
+      {sheet && active && (
+        <Sheet labelledBy="stop-h" onClose={() => setSheet(false)}>
+          <h2 id="stop-h" className="heading">Stop this plan?</h2>
+          <p style={{ color: 'var(--graphite)' }}>You keep {stop.percent}% of each stock token. The rest goes back to the funder. Nothing more to pay.</p>
+          <div className="split">
+            <div className="split-row">
+              <div><p><strong>You keep</strong></p><p className="row-sub">the tokens you have paid for</p></div>
+              <span className="fig">{stop.keep.map(amount).join('\n')}</span>
+            </div>
+            <div className="split-row">
+              <div><p><strong>Goes to the funder</strong></p><p className="row-sub">the tokens not paid for</p></div>
+              <span className="fig" style={{ color: 'var(--graphite)' }}>{stop.back.map(amount).join('\n')}</span>
+            </div>
+            <div className="split-row">
+              <p style={{ color: 'var(--graphite)' }}>You've paid so far</p>
+              <span className="fig" style={{ color: 'var(--graphite)' }}>{usd(paid)}</span>
+            </div>
           </div>
-        )}
-      </div>
-
-      {active ? (
-        <div className="card section stack">
-          <p className="label" style={{ margin: 0 }}>{!inGrace ? 'Next payment' : p.defaultAt > now ? `Late: ${timeLeft(Number(p.defaultAt - now))} to pay` : 'Late: the grace has ended'}</p>
-          <p className="money" style={{ margin: 0 }}>{usd(due)}</p>
-          <p className={inGrace ? 'danger-text' : 'muted'} style={{ margin: 0 }}>
-            {!inGrace ? `Due ${dateTime(p.nextDue)}, payment ${p.paid + 1} of ${p.periods}.`
-              : p.defaultAt > now ? `Grace ends ${dateTime(p.defaultAt)}. After that the plan can be ended and the stocks split at that day's prices.`
-                : `The grace ended ${dateTime(p.defaultAt)}. Until someone ends it, paying now keeps your plan going.`}
-          </p>
-          {mine ? (
-            <>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay' })}>Pay {usd(due)} now</button>
-              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff' })}>
-                Pay off
-                <small>{usd(off)} today</small>
-              </button>
-              <button className="btn btn-danger-outline" disabled={!!busy || !!walkReason || !split} onClick={() => setSheet(true)}>
-                Walk away
-                {split && <small>{split.underwater ? 'you get nothing back' : `get stocks worth about ${usd(split.worth)}`}</small>}
-              </button>
-              {walkReason && <p className="btn-reason">{walkReason}</p>}
-            </>
-          ) : (
-            <p className="legal">Connect the wallet that owns this plan to pay or walk away. Anyone can pay a plan's next payment.</p>
-          )}
-          <dl style={{ margin: 0 }}>
-            <div className="kv"><dt>Paid so far</dt><dd>{p.paid} of {p.periods} payments</dd></div>
-            <div className="kv"><dt>To pay off today</dt><dd>{usd(off)}</dd></div>
-          </dl>
-        </div>
-      ) : (
-        <div className="card section stack">
-          <p className="title">{p.status === STATUS.Repaid ? 'Paid off. The stocks are yours.' : 'This plan has ended.'}</p>
-          {claimable.length > 0 ? (
-            <>
-              <p className="muted" role="status">Ready to collect: {claimable.map((c) => `${units(c.amount, c.leg.stockDecimals)} ${symbolOf(c.leg.stock)}`).join(', ')}.</p>
-              {mine && <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'collect', amount: null, fn: 'claim' })}>Collect your stocks</button>}
-            </>
-          ) : (
-            <p className="muted">Nothing left to collect from this plan.</p>
-          )}
-        </div>
-      )}
-
-      {active && <Schedule p={p} />}
-
-      {sheet && split && held && (
-        <Sheet labelledBy="walk-h" onClose={() => setSheet(false)}>
-          <h2 id="walk-h" className="heading">Walk away?</h2>
-          {split.underwater ? (
-            <p>You get nothing back. LIUM takes all the stocks in this plan. You owe nothing more.</p>
-          ) : (
-            <p>You get part of every stock, worth about <strong className="fig">{usd(split.worth)}</strong> together: {legs.map((l, i) => `${units(split.toYou[i], l.stockDecimals)} ${symbolOf(l.stock)}`).join(', ')}. You get stock, not USDC. LIUM takes the rest for the {usd(off)} still owed.</p>
-          )}
-          <p>The split uses the prices when your walk-away goes through. This can't be undone.</p>
-          <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle' })}>Walk away now</button>
-          <button className="btn btn-outline" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
+          <p className="legal">You owe nothing more: the {usd(stop.unpaid)} left is not collected. This can't be undone.</p>
+          {status}
+          <button className="btn btn-primary" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
+          <button className="btn btn-danger-outline" disabled={!!busy} onClick={() => run({ label: 'stop', amount: null, fn: 'stop' })}>Stop now</button>
         </Sheet>
       )}
     </section>

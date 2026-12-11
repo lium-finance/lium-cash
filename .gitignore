@@ -12,3 +12,7 @@ __pycache__/
 
 # Vercel CLI link
 .vercel
+
+# Second build folders used for the fork rehearsal
+out-fork/
+cache-fork/

@@ -1,14 +1,16 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { decodeFunctionData, erc20Abi, getAddress, type Abi, type Address, type PublicClient } from 'viem';
+import { Attribution } from 'ox/erc8021';
+import { concat, decodeFunctionData, erc20Abi, getAddress, type Abi, type Address, type PublicClient } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import calendarHandler from '../api/agent/calendar.js';
 import plansHandler from '../api/agent/plans.js';
 import mcpHandler from '../api/mcp.js';
 import { handleMcp } from '../api/_lib/agent.js';
+import { builderDataSuffix, txSuffix } from '../api/_lib/builder-code.js';
 import { calendarFeed } from '../api/_lib/calendar.js';
-import { agentPlan, cents, paymentsToCome, paymentTxs, plansReader, preparePayment, walletPlans, type PlansDeps, type RawPlan, type Usdc } from '../api/_lib/plans.js';
+import { agentPlan, cents, paymentsToCome, paymentTxs, plansFromEnv, plansReader, preparePayment, walletPlans, type PlansDeps, type RawPlan, type Usdc } from '../api/_lib/plans.js';
 import { paymentSchedule } from '../api/_lib/schedule.js';
 import { BUYER, NOW, NVDA, PLANBOOK, RATE_12_APR } from './helpers.js';
 
@@ -110,6 +112,29 @@ describe('payment transactions', () => {
     expect(decodeFunctionData({ abi: erc20Abi, data: approve.data })).toEqual({ functionName: 'approve', args: [PLANBOOK, 112_070_000n] });
     expect(pay).toEqual({ to: PLANBOOK, data: pay.data, value: '0', chainId: 8453 });
     expect(decodeFunctionData({ abi: compiled, data: pay.data })).toEqual({ functionName: 'pay', args: [12n] });
+  });
+
+  it("end with LIUM's Builder Code when the site has one, and decode to the same calls", () => {
+    const code = 'bc_q2ncnjca';
+    // The same bytes the app puts on its own transactions (src/lib/tx.ts builds them with ox).
+    expect(builderDataSuffix(code)).toBe(Attribution.toDataSuffix({ codes: [code] }));
+    expect(builderDataSuffix(` ${code} `)).toBe(builderDataSuffix(code));
+    for (const bad of [undefined, '', 'not a code', 'bc_']) expect(builderDataSuffix(bad)).toBeUndefined();
+
+    const dataSuffix = txSuffix(builderDataSuffix(code))!;
+    const plain = paymentTxs(deps([]), USDC, 12n, 112_070_000n).transactions;
+    const coded = paymentTxs({ ...deps([]), dataSuffix }, USDC, 12n, 112_070_000n).transactions;
+    coded.forEach((t, i) => {
+      expect(t.data).toBe(concat([plain[i].data, dataSuffix]));
+      expect(Attribution.fromData(t.data)?.codes).toEqual([code]);
+      expect({ ...t, data: plain[i].data }).toEqual(plain[i]);
+    });
+    expect(decodeFunctionData({ abi: erc20Abi, data: coded[0].data })).toEqual({ functionName: 'approve', args: [PLANBOOK, 112_070_000n] });
+    expect(decodeFunctionData({ abi: compiled, data: coded[1].data })).toEqual({ functionName: 'pay', args: [12n] });
+
+    const env = { PLANBOOK_ADDRESS: PLANBOOK, QUOTE_CHAIN_ID: '8453', QUOTE_RPC_URL: 'https://rpc.invalid' };
+    expect(plansFromEnv({ ...env, VITE_BUILDER_CODE: code })?.dataSuffix).toBe(dataSuffix);
+    expect(plansFromEnv(env)?.dataSuffix).toBeUndefined();
   });
 
   it('leave the approval out only when the allowance already covers the payment', () => {
@@ -261,9 +286,10 @@ describe('the handlers', () => {
 });
 
 describe('the agent connector, driven by the protocol library\'s own client', () => {
-  async function connect(d: PlansDeps) {
+  // 'settings': what_if is offered where BasketBook version 2 is set, as on the deployed site.
+  async function connect(d: PlansDeps, baskets: boolean | 'settings' = true) {
     const transport = new StreamableHTTPClientTransport(new URL('https://lium.cash/api/mcp'), {
-      fetch: (input, init) => handleMcp(new Request(input as string | URL, init as RequestInit), d),
+      fetch: (input, init) => handleMcp(new Request(input as string | URL, init as RequestInit), d, baskets === 'settings' ? undefined : baskets),
     });
     const client = new Client({ name: 'test', version: '1.0.0' });
     await client.connect(transport);
@@ -271,12 +297,23 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
   }
   const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0].text);
 
-  it('offers three read-only tools', async () => {
+  it('offers four read-only tools', async () => {
     const client = await connect(deps([plan()]));
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    expect(tools.map((t) => t.name)).toEqual(['list_plans', 'get_plan', 'prepare_payment', 'what_if']);
     for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
     expect(client.getInstructions()).toMatch(/never taken automatically/);
+  });
+
+  it('offers what_if only where BasketBook version 2 is set', async () => {
+    const names = async (baskets: boolean | 'settings') => (await (await connect(deps([plan()]), baskets)).listTools()).tools.map((t) => t.name);
+    expect(await names(false)).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    expect((await connect(deps([plan()]), false)).getInstructions()).not.toMatch(/what_if/);
+    // Left to the settings: "off" (or any value that is not an address) switches baskets off; an address switches them on.
+    vi.stubEnv('OWN_BASKET_BOOK_ADDRESS', 'off');
+    expect(await names('settings')).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    vi.stubEnv('OWN_BASKET_BOOK_ADDRESS', '0x00000000000000000000000000000000000000b2');
+    expect(await names('settings')).toContain('what_if');
   });
 
   it('lists plans, gets one and prepares a payment', async () => {
@@ -300,6 +337,25 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
     const missing = await client.callTool({ name: 'prepare_payment', arguments: { plan_id: '99', payer: PAYER } });
     expect(missing.isError).toBe(true);
     expect(textOf(missing)).toBe('There is no plan 99 on Base.');
+  });
+
+  it('answers what_if under the keep rule without reading the chain', async () => {
+    const d = deps([]);
+    d.reader.plansOf = async () => { throw new Error('what_if must not read the chain'); };
+    d.reader.plan = async () => { throw new Error('what_if must not read the chain'); };
+    const client = await connect(d);
+    // The design record's case: Big-Tech Five, $1,000, down 21.5%, the buyer stops with only the down payment paid.
+    const args = { basket: 'big-tech-five', amount_usd: 1000, price_change_pct: -21.5, payments_made: 0 };
+    const r = JSON.parse(textOf(await client.callTool({ name: 'what_if', arguments: args })));
+    expect(r).toMatchObject({ rule: 'keep', basket: { name: 'Big-Tech Five' }, positionUsd: 1000 });
+    expect(r.ifStopped.customer).toMatchObject({ paidInUsd: 299, tokensKeptUsd: 196.25, netUsd: -102.75 });
+    expect(r.ifStopped.funder.netUsd).toBe(-133.54);
+    expect(r.ifStopped.lium.netUsd).toBe(21.29);
+    const bad = await client.callTool({ name: 'what_if', arguments: { ...args, basket: 'mag-7' } });
+    expect(bad.isError).toBe(true);
+    expect(textOf(bad)).toMatch(/calm-four, nvda-barbell, big-tech-five/);
+    const late = await client.callTool({ name: 'what_if', arguments: { ...args, payments_made: 4 } });
+    expect(late.isError).toBe(true);
   });
 
   it('turns a failed chain read into a refusal, not a crash', async () => {

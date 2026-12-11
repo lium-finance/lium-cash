@@ -7,7 +7,7 @@ The pricing job:
 - publishes `menu.json`, which the quote service reads
 
 The keeper:
-- settles plans past grace
+- settles plans past grace (basket plans: stops them under the keep rule)
 - pushes claimable balances to their owners
 - sends opt-in payment reminders
 - posts a daily book report
@@ -42,12 +42,15 @@ The keeper:
    - **Corporate-action pause:** if the stock is paused, the keeper waits and alerts once (R14).
    - **Dead feed:** if `settle` cannot price the plan, the feed is dead (`feedDead`), and `FALLBACK_DELAY` has passed, it alerts once and sends nothing. `settleWithoutPrice` gives every unit to the funder, so a person checks the feed and sends it (R13).
    - **Anything else:** alerted once per plan and reason.
+   - **Basket plans (BasketBook version 2):** each active plan past `defaultAt` is stopped with `stop` (the keep rule): the buyer keeps the units paid for and the funder takes the rest. `stop` reads no price, so the keeper waits for nothing: not the market, not a corporate-action pause, not a feed. A stop that fails is alerted once per plan and reason.
 2. **Sweep** (R10, design D8). `claimFor` only ever pays an account its own balance.
    - **The funder's USDC** (instalments, payoffs, fees), once it reaches `MIN_SWEEP_USDC` ($10).
    - **Stock the funder took** in a settlement.
    - **Each buyer's stock** from repaid or settled plans.
+   - **Basket plans:** the funder's USDC is instalments and coupons, and its stock is the unpaid units of stopped plans. The treasury's USDC (fees, and coupons that came back) is swept from the same $10. Each plan's own funder and treasury are swept, not only the book's current ones. A buyer's units are swept while the plan is still open, because every payment makes units the buyer's at once.
    - A plan that is closed and fully swept is never read again.
 3. **Remind** (design D10). Opt-in Telegram or email, 3 days and 1 day before each due date, once per payment. A reminder is marked as sent in Upstash only after a channel delivers it, so a failed send is retried on the next loop.
+   - **Basket plans** are due on their own dates, not every 30 days: 35, 70 and 98 days after the start for the Lium Own baskets. The plan stores them as seconds after its start; the keeper does not add them up itself but asks the contract (`nextDue`, and `defaultAt` for stops). Instalments are fixed, with no interest, and the last one is what is left. The reminder says what happens if the payment is missed: the plan stops, the buyer keeps what is paid for and owes nothing more.
 4. **Health.** A low keeper gas balance (under `MIN_KEEPER_ETH`) is alerted at most once a day.
 
 **Every day:**
@@ -58,12 +61,13 @@ The keeper:
   - **Source down:** after 3 failed fetches in a row the run stops, so a blocked source never stalls settlement.
   - **Retries:** a retry never replaces a fuller menu published earlier that day.
   - **Nothing priced:** nothing is published, and the last menu stays valid until it is 48 hours old.
-- **Daily report** to the ops channel, at `REPORT_HOUR_UTC` (22:00). Per stock:
+- **Daily report** to the ops channel, at `REPORT_HOUR_UTC` (22:00). Per stock (per basket in the basket report):
   - active plans and open principal against `maxOpen`
-  - plans in grace, and plans past grace
+  - plans in grace, and plans past grace (a basket plan past grace is stopped on the next loop)
 
   For the book as a whole:
   - the funder's claimable USDC, wallet and allowance
+  - basket report only: the same three numbers for the treasury, which puts up the coupons of every new plan
   - keeper gas
   - pause state
   - when the menu was last published
@@ -79,7 +83,7 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 **Assumptions:**
 - Exit cost 5%.
 - Funding at `PRICING_FUNDING_RATE` (4.3%).
-- Rule since 11 Dec 2026, the same as baskets: quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 40 and 50% down. The rate falls as the down payment rises and is repriced with every menu run. A term above the 12% cap is left out.
+- Rule since 11 Dec 2026: quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 40 and 50% down. The rate falls as the down payment rises and is repriced with every menu run. A term above the 12% cap is left out.
 - The live PlanBook signs no rate under 5,000,000 ppb a period (6.08% a year), so a quote below that is raised to 6.1%.
 - Until 11 Dec 2026 every plan was at 12% APR exactly: quote = break-even + 3%, rounded up to 0.5%, and the down payment was the smallest of 25/30/35/40/50% whose quote fit under 12%. `model.pick` still holds that rule, for the tests that reproduce the launch menu.
 
@@ -96,17 +100,19 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 - MSTR is at 50%.
 - The quote service's parser accepted the menu.
 
-### Baskets (11 Dec 2026)
+### Baskets (12 Dec 2026: BasketBook version 2)
 
-Pooled basket plans (`src/BasketBook.sol`) are priced in the same run and published in the same file, under an optional `baskets` key. The stock entries are unchanged, and a quote service that does not know the key ignores it.
+The keeper no longer prices baskets. `menu.json` holds stocks only.
 
-- **Model:** `keeper/lium_keeper/pricing/baskets.py`, ported from `own/research/2026-11-30-baskets/basket.py`. It is the stock model with correlated stocks: the buyer walks away when what is owed is more than the whole basket is worth.
-- **Rule:** quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 40 and 50% down. The rate falls as the down payment rises. A term above the 12% cap is left out.
-- **Inputs:** that day's option prices (the stocks already priced are reused, the others are fetched) and the correlation matrix in `keeper/baskets.json` (daily returns over the eleven tickers' common history, made by `own/research/2026-12-11-baskets/corr.py`). The matrix is fixed until someone regenerates it.
-- **Left out:** a basket with any stock whose option prices cannot be read is left out whole. No stand-in volatility is used.
-- **Baskets listed:** `keeper/baskets.json`, per chain id. Ids and stock order must match BasketBook (a test checks them against the deploy script).
-- **Dry run of 10 Dec 2026:** all four baskets priced: 6.1% to 8.2% a year at 25% down, 5.9% at 40% down or more.
-- **Not built:** the keeper loop does not yet settle, sweep or send reminders for BasketBook plans. The first basket plan can pass its grace period 33 days after it opens.
+- **Where basket prices come from:** the fee and the coupons of a Lium Own basket plan come from the quote service's fixed pricing line (`web/api/_lib/own-pricing.ts`) and are signed into each quote. The contract keeps them with the plan.
+- **Removed:** the basket model (`keeper/lium_keeper/pricing/baskets.py`), its correlation matrix and the `baskets` key of the menu. The menu schema still allows the key; the keeper does not write it.
+- **`keeper/baskets.json`** now holds two things:
+  - `books`: the version-2 BasketBook per chain id, used when `OWN_BASKET_BOOK_ADDRESS` is not set. It is empty until version 2 is deployed.
+  - the three Lium Own baskets on Base, equal weights, for reference: Calm Four (BRK.B, KO, MCD, AAPL), NVDA Barbell (NVDA, BRK.B, KO, MCD, AAPL) and Big-Tech Five (AAPL, MSFT, GOOGL, AMZN, META). The keeper does not read this list: it takes each basket's name and stocks from the contract.
+- **Version 2 only.** The keeper's copy of the BasketBook ABI is version 2. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
+- **No book, no basket work.** With no address set and none in the file, the keeper connects to PlanBook alone and says nothing about baskets.
+- **To turn basket work on** after version 2 is deployed: set `OWN_BASKET_BOOK_ADDRESS` on the keeper's Railway service, or add the address to `books` and upload the keeper.
+- **What the keeper does for basket plans:** stop, sweep, remind and report. See "What it does" above.
 
 **Publishing:** `menu.json` goes to Vercel Blob at `lium-cash/menu-<chainId>.json`. It is public, overwritten in place and cached for 60 seconds. That URL is the quote service's `MENU_URL`.
 
@@ -182,7 +188,7 @@ A channel without its settings stays hidden in the app.
 |---|---|---|
 | `KEEPER_CHAIN_ID` | | 8453, 84532, or 31337 for tests |
 | `KEEPER_RPC_URL`, `PLANBOOK_ADDRESS` | | Required for the keeper. Without them the service runs pricing only |
-| `BASKETBOOK_ADDRESS` | `books` in `keeper/baskets.json` | The BasketBook the keeper also settles, sweeps and reminds for (basket plans). Base mainnet is listed in the file, so nothing needs setting there; `off` switches the basket jobs off. Used only with `PLANBOOK_ADDRESS` |
+| `OWN_BASKET_BOOK_ADDRESS` | `books` in `keeper/baskets.json` (empty) | The version-2 BasketBook the keeper also stops, sweeps and reminds for (basket plans). The quote service reads the same name. Unset, with nothing in the file: no basket work. `off` switches the basket jobs off. Used only with `PLANBOOK_ADDRESS`. The old `BASKETBOOK_ADDRESS` is not read: it may still hold the version-1 address |
 | `KEEPER_PRIVATE_KEY` | | A key with no special rights, holding a little ETH for gas. Required when `DRY_RUN=false` |
 | `DRY_RUN` | `true` | `false` to send transactions and publish the menu |
 | `BLOB_READ_WRITE_TOKEN` | | Vercel Blob store token. Required when `DRY_RUN=false`, unless `PRICING_ENABLED=false` |
@@ -235,28 +241,47 @@ Run `forge build` first, then:
 cd keeper && pip install -r requirements-dev.txt && pytest
 ```
 
-The suite has 43 tests:
+The suite has 86 tests (12 Dec 2026):
 - **Model:** the reconcile of the 27 Nov menu, all 10 stocks, and both period conventions.
 - **Chain parsing:** reading a real Nasdaq option chain.
-- **Menu:** schema validation and the schema copy.
+- **Menu:** schema validation and the schema copy. The menu the keeper writes has stocks only, with no `baskets` key.
 - **Keeper logic, against a fake PlanBook:**
   - only settling after grace and while the market is open
   - the corporate-action wait
   - the dead-feed fallback
   - sweep thresholds
+  - an open plan's buyer is not swept
   - reminder windows and de-duplication
   - reminder copy free of instrument words
   - the report
-- **End to end on anvil.** The test deploys the real PlanBook from `out/` with the testnet tokens and opens two plans with signed quotes. Then:
+- **Keeper logic, against a fake BasketBook (version 2).** The fake fails the test if the keeper asks about the market, a pause or a feed.
+  - a plan is stopped after `defaultAt` and not at or before it
+  - the stop time moves to the next date with each payment
+  - a repaid or stopped plan is never stopped; a plan closed since it was read is left alone
+  - a stop that fails is alerted once
+  - reminders follow uneven dates (35, 70 and 98 days), with the fixed instalment and the last payment's remainder
+  - the reminder states the keep rule
+  - the sweep covers the buyer (also on an open plan), each plan's funder and each plan's treasury; the treasury's USDC waits for $10; one account that is both funder and treasury is claimed once
+  - the report shows the treasury
+- **End to end on anvil, PlanBook.** The test deploys the real PlanBook from `out/` with the testnet tokens and opens two plans with signed quotes. Then:
   - a dry run changes nothing
   - the keeper sweeps a repaid plan's stock to the buyer and the payoff USDC to the funder
   - a revert comes back by name (`NotInDefault`)
   - nothing happens inside grace
   - the keeper settles the plan past grace on a weekday
   - it sweeps both sides of the split
-- **Loop:** pricing retries hourly, at most 4 times a day, with one alert a day and no error text that could hold a key. A dry run reports the menu as not published.
+- **End to end on anvil, BasketBook version 2.** On a chain of its own, the test deploys the real BasketBook from `out/` with a funder, a treasury and a two-stock basket, and opens three plans with signed version-2 quotes (due after 35, 70 and 98 days). Then:
+  - a dry run changes nothing
+  - with all three plans open, the keeper sweeps the buyer's units and the treasury's fees
+  - one plan is paid off early: the payoff and first coupon go to the funder, the other coupons back to the treasury
+  - `stop` before the stop time comes back as `NotInDefault`; nothing happens at the stop time itself
+  - one second later the keeper stops the unpaid plan, on a Saturday with prices 38 days old
+  - the buyer keeps the units paid for, the funder gets the rest and the coupon, the treasury gets the later coupons
+  - `nextDue` and `defaultAt` move from day 35 to 70 to 98 as the third plan pays, and the keeper's payment amount equals the contract's `nextPayment` each time
+  - a real reminder for the last payment, and after the last sweep the book holds no USDC and no stock
+- **Loop:** pricing retries hourly, at most 4 times a day, with one alert a day and no error text that could hold a key. A dry run reports the menu as not published. BasketBook is connected only when `OWN_BASKET_BOOK_ADDRESS` or `books` names one, and the old `BASKETBOOK_ADDRESS` is ignored. `keeper/baskets.json` never lists the version-1 book.
 - **Guards:** old chains and off-target strikes are refused, and a failing source stops the run after 3 fetches.
-- **ABI:** the keeper's copy of the PlanBook ABI must match `out/`.
+- **ABI:** the keeper's copies of the PlanBook and BasketBook ABIs must match `out/`. The BasketBook copy must be version 2 (`stop`, no `settle`), with the plan fields where the keeper reads them.
 
 **Alerts and logs:** they carry the error type only, or text with URLs, hosts and keys removed, because RPC URLs can hold API keys.
 

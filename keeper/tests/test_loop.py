@@ -1,4 +1,5 @@
 import datetime as dt
+import json
 
 from lium_keeper import config as cfgmod
 from lium_keeper.__main__ import PricingOutcome, PricingSchedule, loop
@@ -141,9 +142,69 @@ def test_stock_entries_may_carry_a_ticker_and_a_test_feed(tmp_path):
         cfgmod.load({"KEEPER_CHAIN_ID": "8453", "STOCKS_FILE": str(f)}, need_chain=False)
 
 
-def test_the_basketbook_comes_from_baskets_json_unless_the_environment_names_one():
-    assert cfg().basketbook == "0xAA9861012eB02b5936AF987507D9FF3a236861DA"  # Base mainnet, deployed 11 Dec 2026
-    other = "0x" + "22" * 20
-    assert cfgmod.load({"KEEPER_CHAIN_ID": "8453", "BASKETBOOK_ADDRESS": other}, need_chain=False).basketbook == other
-    assert cfgmod.load({"KEEPER_CHAIN_ID": "8453", "BASKETBOOK_ADDRESS": "off"}, need_chain=False).basketbook == ""
-    assert cfgmod.load({"KEEPER_CHAIN_ID": "84532"}, need_chain=False).basketbook == ""  # no BasketBook on the test network
+V1_BASKETBOOK = "0xAA9861012eB02b5936AF987507D9FF3a236861DA"  # version 1 on Base: the version-2 ABI must never reach it
+V2_BASKETBOOK = "0x" + "22" * 20
+
+
+def books_file(tmp_path, monkeypatch, books: dict) -> None:
+    f = tmp_path / "baskets.json"
+    f.write_text(json.dumps({"books": books}))
+    monkeypatch.setattr(cfgmod, "BASKETS", f)
+
+
+def test_the_basketbook_comes_from_own_basket_book_address_else_baskets_json(tmp_path, monkeypatch):
+    books_file(tmp_path, monkeypatch, {})
+    assert cfg().basketbook == ""  # nothing set, nothing listed: no basket work
+    own = lambda env: cfgmod.load({"KEEPER_CHAIN_ID": "8453", **env}, need_chain=False).basketbook
+    assert own({"OWN_BASKET_BOOK_ADDRESS": V2_BASKETBOOK}) == V2_BASKETBOOK
+    # The old name is never read: the deployment may still hold the version-1 address under it.
+    assert own({"BASKETBOOK_ADDRESS": V1_BASKETBOOK}) == ""
+    assert own({"BASKETBOOK_ADDRESS": V1_BASKETBOOK, "OWN_BASKET_BOOK_ADDRESS": V2_BASKETBOOK}) == V2_BASKETBOOK
+    # The file is the fallback, per chain. `off` switches the basket jobs off, and the old name cannot do that either.
+    books_file(tmp_path, monkeypatch, {"8453": V2_BASKETBOOK})
+    assert cfg().basketbook == V2_BASKETBOOK
+    assert own({"BASKETBOOK_ADDRESS": "off"}) == V2_BASKETBOOK
+    assert own({"OWN_BASKET_BOOK_ADDRESS": "off"}) == ""
+    assert cfgmod.load({"KEEPER_CHAIN_ID": "84532"}, need_chain=False).basketbook == ""
+
+
+def test_with_no_basketbook_the_keeper_serves_planbook_alone(tmp_path, monkeypatch):
+    """No basket work without a book: BasketBook is never connected, and nothing is said about it."""
+    from lium_keeper import __main__ as main
+    from lium_keeper.chain import Book
+
+    connected = []
+
+    def connect(cls, rpc_url, address, *rest):
+        connected.append((cls.name, address))
+        return FakeBook()
+
+    monkeypatch.setattr(Book, "connect", classmethod(connect))  # BasketBook.connect is the same method
+    books_file(tmp_path, monkeypatch, {})
+    env = {"KEEPER_CHAIN_ID": "8453", "KEEPER_RPC_URL": "http://x", "PLANBOOK_ADDRESS": "0x" + "11" * 20}
+    assert len(main.make_keepers(cfgmod.load({**env, "BASKETBOOK_ADDRESS": V1_BASKETBOOK}))) == 1
+    assert connected == [("PlanBook", "0x" + "11" * 20)]
+    connected.clear()
+    assert len(main.make_keepers(cfgmod.load({**env, "OWN_BASKET_BOOK_ADDRESS": V2_BASKETBOOK}))) == 2
+    assert connected == [("PlanBook", "0x" + "11" * 20), ("BasketBook", V2_BASKETBOOK)]
+
+
+def test_baskets_json_never_lists_the_version_1_book_and_holds_the_three_lium_own_baskets():
+    from eth_utils import is_address, is_checksum_address
+
+    data = json.loads(cfgmod.BASKETS.read_text())
+    assert set(data) == {"note", "books", "8453"}  # the correlation matrix went with basket pricing
+    assert all(is_address(a) and a.lower() != V1_BASKETBOOK.lower() for a in data["books"].values())
+    assert {b["name"]: [s["symbol"] for s in b["stocks"]] for b in data["8453"]} == {
+        "Calm Four": ["BRK.Bc", "KOc", "MCDc", "AAPLc"],
+        "NVDA Barbell": ["NVDAc", "BRK.Bc", "KOc", "MCDc", "AAPLc"],
+        "Big-Tech Five": ["AAPLc", "MSFTc", "GOOGLc", "AMZNc", "METAc"],
+    }
+    address_of = {}
+    for b in data["8453"]:
+        for s in b["stocks"]:
+            assert is_checksum_address(s["address"]), s["symbol"]
+            assert address_of.setdefault(s["symbol"], s["address"]) == s["address"]  # one token per symbol
+    assert len(set(address_of.values())) == len(address_of) == 9
+    listed = json.loads(cfgmod.DEFAULT_STOCKS.read_text())["8453"]
+    assert all(listed[s] == a for s, a in address_of.items() if s in listed)  # the same tokens the stock product lists

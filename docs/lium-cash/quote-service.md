@@ -1,11 +1,11 @@
 # Quote service (T4)
 
-The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts. It runs as two Vercel Functions in the `web/` project:
+The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2) accepts. It runs as two Vercel Functions in the `web/` project:
 
 - `GET /api/menu`
 - `POST /api/quote`
 
-Code: `web/api/`. Tests: `web/api-tests/` and `test/QuoteSignature.t.sol`.
+Code: `web/api/`. Tests: `web/api-tests/`, `test/QuoteSignature.t.sol` and `test/OwnQuoteSignature.t.sol`.
 
 ## Endpoints
 
@@ -54,6 +54,54 @@ How the amounts are worked out:
 - **Principal:** position × (1 − down).
 - **Down payment, fee and instalment:** read from PlanBook (`quoteDown`, `quoteFee`, `instalmentFor`), so the contract is the only source of the maths (C2).
 - **Payment schedule:** follows `PlanBook._pay` exactly.
+
+### `POST /api/quote` with a basket
+
+A body with a `basket` field asks for a Lium Own basket plan on BasketBook version 2: one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
+
+Request:
+
+```json
+{ "buyer": "0x…", "basket": "big-tech-five", "amountUsd": "1000", "invite": "LIUM-ABCD-EFGH" }
+```
+
+- `basket` is a key from `OWN_BASKETS` in `web/api/_lib/own-pricing.ts`: `calm-four`, `nvda-barbell` or `big-tech-five`.
+- `amountUsd` and `invite` work as they do for a stock.
+- The down payment, the fee and the dates are fixed in `own-pricing.ts`. `periods` and `downBps` are no longer inputs; if sent, they are ignored.
+- No menu is read. A basket quote does not depend on the daily menu or its age.
+
+Answer, valid for 120 seconds:
+
+```json
+{
+  "chainId": 8453, "basketBook": "0x…",
+  "quote": { "buyer": "0x…", "basket": 1, "principal": "750000000", "downBps": 2500, "fee": "49000000",
+             "due": [3024000, 6048000, 8467200], "coupons": ["27710000", "18480000", "7390000"],
+             "grace": 0, "expiry": "…", "nonce": "…" },
+  "signature": "0x…",
+  "maxPay": "299000000",
+  "expiresAt": "2026-12-01T12:02:00.000Z",
+  "summary": {
+    "basket": { "key": "big-tech-five", "name": "Big-Tech Five", "id": 1,
+                "stocks": [{ "symbol": "AAPL", "address": "0x…" }, { "symbol": "MSFT", "address": "0x…" }] },
+    "positionCents": "100000", "downCents": "25000", "feeCents": "4900", "payTodayCents": "29900",
+    "instalments": [{ "number": 1, "dueAt": 1799150400, "amountCents": "25000" },
+                    { "number": 2, "dueAt": 1802174400, "amountCents": "25000" },
+                    { "number": 3, "dueAt": 1804593600, "amountCents": "25000" }],
+    "volsAsOf": "2026-12-10", "flat": false
+  }
+}
+```
+
+The app passes `quote`, `signature` and `maxPay` to `BasketBook.openPlan`. The example lists two of the five stocks.
+
+How the amounts are worked out:
+- **Every amount** comes from `ownTerms` in `own-pricing.ts`, in whole cents. `summary` gives cents as decimal strings. `quote` gives USDC units: cents × `BasketBook.cent()`.
+- **`quote.basket`** is the basket's number in BasketBook. The service reads `basketCount()` and every `getBasket(i)`, and picks the enabled basket that holds exactly this basket's stock tokens (`findOnchainBasket`).
+- **`quote.due`** is seconds after the plan opens: each day × `OWN_DAY_SECONDS`.
+- **`quote.coupons`** is what LIUM's treasury pays the funder, one for each instalment. The contract needs them in the signed quote. The buyer does not pay them, so `summary` leaves them out.
+- **`maxPay`** is the down payment BasketBook itself works out (`quoteDown`) plus the fee. It is never above `payTodayCents`, and it can be up to one cent below: the pricing rule rounds the down payment up from the position, the contract rounds it up from the principal. The two agree when the position's cents divide by 4.
+- **`summary.instalments[].dueAt`** is in unix seconds, counted from the quote. The plan's own dates count from the block it opens in, which is up to 120 seconds later.
 
 ### Agent links (read-only)
 
@@ -113,6 +161,36 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 
 **Mainnet locks:** on Base mainnet, invites cannot be turned off, and US and GB must stay blocked. The Coinbase Verifications check is on by default there and can be switched off with `REQUIRE_COINBASE_VERIFICATIONS=false`; the invite, the IP country block and the buyer's own statement on the first-plan sheet then remain.
 
+### Basket quotes
+
+A basket quote uses the same codes, statuses and order, read against BasketBook. `prices_unavailable` never comes back, because no menu is read. These rows differ:
+
+| Code | Status | When |
+|---|---|---|
+| `bad_request` | 400 | Also when `basket` is not a key made of lower-case letters, digits and hyphens. A number, as version 1 took, is refused |
+| `not_offered` | 404 | The key is not in `OWN_BASKETS`. Checked before Coinbase Verifications |
+| `not_open_yet` | 409 | The basket is priced but cannot open yet. Checked after the invite and before the market. Message: "This basket is priced but not open yet." |
+| `amount_out_of_range` | 400 | Outside $50 to $1,000, or the principal is above the basket's `maxPrincipal` |
+| `corporate_action` | 409 | Coinbase's registry pause is on for any stock in the basket |
+| `price_unavailable` | 503 | The sequencer is down or came back less than an hour ago, a stock's feed is stale, zero or unreadable, or a stock's pool price is too far below its feed |
+| `stock_full` | 409 | `capacityLeft(basket)` is below the principal |
+
+`not_open_yet` covers three cases:
+- `OWN_BASKET_BOOK_ADDRESS` is unset or malformed
+- the contract at that address does not answer `QUOTE_TYPEHASH()` with version 2's type hash (version 1, or no contract)
+- the contract lists no enabled basket with exactly this basket's stock tokens, or `own-pricing.ts` lists no tokens for this chain
+
+Calm Four and NVDA Barbell answer `not_open_yet` until BasketBook lists them. They are never dropped from the price list.
+
+`quotes_unavailable` for a basket covers these cases, and each one is logged:
+- missing or bad settings
+- the signer key does not match `BasketBook.quoteSigner()`
+- the quote is outside `BasketBook.terms()`: the number of instalments, the gap between two dates, the grace, the fee cap or the coupon cap; or its down payment is below the basket's `minDownBps`
+- the funder's allowance or balance is below the principal, or the treasury's is below the coupons. When one address is both, it needs the principal and the coupons together
+- BasketBook could not be read
+
+Nothing is signed unless every check passed.
+
 ## Settings (Vercel environment variables)
 
 | Variable | Example | Notes |
@@ -122,7 +200,10 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `PLANBOOK_ADDRESS` | `0x…` | After the T8 deploy |
 | `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
 | `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
-| `BASKET_BOOK_ADDRESS` | `0x…` | Optional. BasketBook, for basket quotes: `POST /api/quote` with a `basket` id (pooled basket plans). Unset or malformed: basket quotes are refused and nothing else changes. The gas sponsor and bundler proxies then also accept BasketBook calls. Its `quoteSigner()` must be the same key as `QUOTE_SIGNER_KEY`. The app shows baskets only when `VITE_BASKET_BOOK` is also set at build time |
+| `OWN_BASKET_BOOK_ADDRESS` | `0x…` | Optional. BasketBook version 2, for basket quotes. Unset or malformed: every basket quote answers `not_open_yet` and nothing else changes. When set, the gas sponsor and bundler proxies also accept BasketBook calls (`openPlan`, `pay`, `payoff`, `stop`, `claim`). Its `quoteSigner()` must be the address of `QUOTE_SIGNER_KEY`. The app has its own build-time setting, `VITE_OWN_BASKET_BOOK` |
+| `BASKET_BOOK_ADDRESS` | | No longer read. It named the version-1 BasketBook, which signs another quote type. It can be removed |
+| `OWN_GRACE_SECONDS` | `0` | Grace written into every basket quote, in seconds. Default 0. Must fit `BasketBook.terms()` |
+| `OWN_DAY_SECONDS` | `86400` | Length of one "day" of a basket plan's dates. Default 86400. A test network can set less to run the 98 days in minutes. On Base mainnet any other value is refused as a bad setting, which stops stock quotes too |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
 | `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on for mainnet, where invites are forced on. Both can be off on Base Sepolia |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
@@ -172,11 +253,15 @@ forge build
 cd web && npm test
 npm run typecheck:api
 forge test --match-path test/QuoteSignature.t.sol
+forge test --match-path test/OwnQuoteSignature.t.sol
 ```
 
 - **`npm test` (vitest):** covers the refusal rules, the worked example ($112.11 × 5, last $112.07, interest $22.62), the menu format, the settings rules, the attestation checks, the invite store calls, the handlers, and a check of every ABI entry against the compiled PlanBook.
+- **Baskets (`web/api-tests/basket.test.ts`):** the service's and the app's BasketBook ABI against the compiled contract, the signed type against `src/BasketBook.sol`, the digest built by hand the way `hashQuote` builds it, the worked example ($1,000 of Big-Tech Five: $250 down, $49 fee, three payments of $250), every refusal, and the chain reader against a stand-in for the chain.
 - **`QuoteSignature.t.sol`:** deploys PlanBook on the fixture's chain and address. It checks that the service's digest equals `hashQuote` and that the service's signature recovers to the signer.
-- **Changing the quote type:** regenerate the fixture with `UPDATE_FIXTURE=1 npm test`.
+- **`OwnQuoteSignature.t.sol`:** the same for a basket quote, with its lists of dates and coupons: BasketBook version 2 against `test/fixtures/basket-quote.json`. It also checks `QUOTE_TYPEHASH()`, and that `maxPay` is the down payment `quoteDown` gives plus the fee.
+- **The basket fixture** is the answer of `makeBasketQuote`, the function behind `POST /api/quote`, for $1,000 of Big-Tech Five. `web/api-tests/basket.test.ts` writes it. It holds what `openPlan` takes (`quote`, `signature`, `maxPay`) and where it is valid (`chainId`, `basketBook`, `signer`). Amounts are decimal strings, as the service sends them.
+- **Changing a quote type:** regenerate both fixtures with `UPDATE_FIXTURE=1 npm test`.
 
 ## Not done here
 
@@ -185,6 +270,7 @@ forge test --match-path test/QuoteSignature.t.sol
 - **KMS signer:** the signer is an environment key for now. A KMS signer can replace it behind the same `QuoteSigner` interface.
 - **Tested only against fakes so far:**
   - **Chain reader** (`web/api/_lib/chain.ts`): it has never read a deployed PlanBook, including how it maps revert reasons to "price unavailable". Its first real run is on the Base Sepolia PlanBook (T8).
+  - **Basket reader** (`basketBookReader` in `web/api/_lib/basket.ts`): it has never read a deployed BasketBook version 2. Its first real run is on Base mainnet, because `own-pricing.ts` lists stock tokens for Base only; on Base Sepolia every basket answers `not_open_yet`, so `OWN_DAY_SECONDS` has no use there until test tokens are listed.
   - **Invite store:** the Upstash `EVAL` call and `web/scripts/invites.mjs` have never run against a real store.
   - **Vercel:** this has not run on a Vercel deployment with real settings.
 - **Tested live:** the Coinbase Verifications read is the only integration checked against Base mainnet.

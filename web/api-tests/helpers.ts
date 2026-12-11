@@ -26,6 +26,8 @@ export const ENV = {
   MENU_URL: 'https://menu.example/menu.json',
   UPSTASH_REDIS_REST_URL: 'https://redis.example',
   UPSTASH_REDIS_REST_TOKEN: 'test-token',
+  // Off, so no test depends on the address committed in own-deployed.ts. A test that wants a book sets one.
+  OWN_BASKET_BOOK_ADDRESS: 'off',
 };
 
 export function config(over: Record<string, string> = {}): Config {

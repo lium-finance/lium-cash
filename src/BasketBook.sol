@@ -18,33 +18,31 @@ import {IMarketCalendar} from "./interfaces/IMarketCalendar.sol";
 import {IOracleRegistry} from "./interfaces/IAero.sol";
 
 /// @title BasketBook
-/// @notice Buy now, pay later for a basket of stock tokens, funded by one funder (LIUM's treasury Safe). PlanBook
-///         with one change: a plan holds several stocks, bought by fixed weights, and all of them secure one loan.
+/// @notice LIUM Own: buy now, pay later for a basket of stock tokens, under the keep rule. Version 2.
 ///
 ///         A buyer opens a plan with a quote signed by `quoteSigner`: a basket, the amount the funder puts in
-///         (principal), the down payment, a rate per period, an optional opening fee and a number of periods.
-///         The funder's principal plus the buyer's down payment buys every stock of the basket at once, and the
-///         units stay locked here.
+///         (principal), the down payment, a fee, the dates of the instalments and a coupon for each of them.
+///         The funder's principal plus the buyer's whole down payment buys every stock of the basket at once, at
+///         the day's price. The fee is paid on top, to LIUM's treasury.
 ///
-///         - Each instalment (interest plus principal, amortising) is credited to the plan's funder.
-///         - When the balance reaches zero, by instalments or an early payoff, every unit is the buyer's.
-///         - If an instalment is still unpaid after its grace period, anyone may settle the plan. The buyer may also
-///           settle (walk away) at any time. Settlement values the whole basket at the oracle prices and splits
-///           every stock in the same proportion: the funder takes the share worth what it is owed (everything if
-///           the basket is worth less), and the buyer keeps the rest. Nothing is ever sold on price.
-///         - If any stock's price feed has stopped publishing (no update for FEED_DEAD_AGE) and the plan has been
-///           settleable for FALLBACK_DELAY, anyone may settle it without a price: every unit goes to the funder.
-///           The owner can avoid this at any time by paying the missed instalment or paying off.
+///         - The price is locked on the day the plan opens. Each dollar paid makes the same share of every stock
+///           the buyer's: the down payment at once, and each instalment when it is paid. There is no interest.
+///         - Keep rule: the buyer may stop at any time, and anyone may stop a plan whose instalment is still unpaid
+///           after its grace period. The buyer keeps every unit already paid for and owes nothing more. The unpaid
+///           units go to the funder. No price is read, so nothing is ever sold or valued when a plan stops.
+///         - Coupons: the buyer does not pay for the right to stop. The treasury does: it puts the plan's coupons
+///           in when the plan opens. Each coupon pays the funder for holding the unpaid units until the next
+///           instalment date. It is paid when that instalment is paid, or when the plan stops or is paid off in
+///           that period. Coupons of periods that never start go back to the treasury.
 /// @dev All amounts owed to people are credited to `claimable` and pulled with `claim` (or pushed to the account
-///      itself with `claimFor`), so a blocklisted address cannot stop a plan.
+///      itself with `claimFor`), so a blocked or paused token transfer cannot stop a plan from being paid or stopped.
 ///      A basket's stocks, weights, feeds, markets, price band, feed age and minimum down payment are fixed when
-///      it is added. The owner can only switch it off for new plans and change its size limits, so no admin
-///      change reaches the price sources or the make-up of an open plan. Each plan stores its funder.
-///      There are no permit variants: the app sends the USDC approval and the call in one batch.
-///      Quotes are signed under this contract's own EIP-712 domain, so a PlanBook quote cannot open a plan here.
-///      Quotes must leave the position worth at least one period's debt at the worst fill the price band allows.
-///      Prices are read only while the market is open and never while Coinbase's oracle registry reports any stock
-///      of the basket paused for a corporate action.
+///      it is added. The owner can only switch it off for new plans and change its size limits. Each plan stores
+///      its funder and its treasury.
+///      Version 1 (commit cdc756f) split the locked units at the oracle price and charged interest; it is replaced.
+///      Quotes are signed under this contract's own EIP-712 domain (version "2").
+///      Prices are read only when a plan opens: while the market is open and never while Coinbase's oracle
+///      registry reports any stock of the basket paused for a corporate action.
 contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
     using BitMaps for BitMaps.BitMap;
@@ -52,29 +50,26 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     // ------------------------------------------------------------------ constants
 
     uint256 internal constant BPS = 10_000;
-    uint256 internal constant WAD = 1e18;
-    /// @notice Rates are parts per billion of the outstanding balance, per period.
-    uint256 public constant RATE_SCALE = 1e9;
     uint256 internal constant MAX_PERIODS = 24;
-    uint256 internal constant MAX_RATE_PPB = 100_000_000;
-    uint256 internal constant MAX_FEE_BPS = 1_000;
+    /// @dev Outer ceilings of the fee and of a plan's coupons in total, as shares of the position.
+    uint256 internal constant MAX_FEE_BPS = 2_000;
+    uint256 internal constant MAX_COUPON_BPS = 3_000;
     uint256 internal constant MAX_BAND_BPS = 300;
     uint256 public constant MAX_DOWN_BPS = 9_000;
-    uint256 internal constant MAX_PERIOD = 366 days;
+    /// @dev Longest time between two instalment dates.
+    uint256 internal constant MAX_GAP = 366 days;
     uint256 internal constant SEQUENCER_GRACE = 1 hours;
     uint256 internal constant MONDAY_REOPEN = 1 hours;
     uint256 internal constant MAX_FEED_AGE = 25 hours;
-    uint256 public constant FALLBACK_DELAY = 7 days;
-    uint256 public constant FEED_DEAD_AGE = 30 days;
     /// @notice Most stocks in one basket.
     uint256 internal constant MAX_LEGS = 16;
 
-    /// @dev EIP-712 domain: name "BasketBook", version "1", this chain and this contract.
+    /// @dev EIP-712 domain: name "BasketBook", version "2", this chain and this contract.
     bytes32 internal constant DOMAIN_TYPEHASH =
         keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)");
     /// @notice EIP-712 type of a signed quote.
     bytes32 public constant QUOTE_TYPEHASH = keccak256(
-        "Quote(address buyer,uint32 basket,uint128 principal,uint16 downBps,uint32 ratePpb,uint16 feeBps,uint16 periods,uint32 period,uint32 grace,uint64 expiry,uint256 nonce)"
+        "Quote(address buyer,uint32 basket,uint128 principal,uint16 downBps,uint128 fee,uint32[] due,uint128[] coupons,uint32 grace,uint64 expiry,uint256 nonce)"
     );
 
     // ------------------------------------------------------------------ types
@@ -83,7 +78,7 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         None,
         Active,
         Repaid,
-        Settled
+        Stopped
     }
 
     /// @notice One stock of a basket.
@@ -112,27 +107,33 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     /// @notice What the owner lets a quote ask for. Checked at open, on top of the outer ceilings.
     struct Terms {
+        /// @dev Fewest and most instalments.
         uint16 minPeriods;
         uint16 maxPeriods;
-        uint32 minPeriod;
-        uint32 maxPeriod;
+        /// @dev Shortest and longest time from one instalment date to the next (and from the start to the first).
+        uint32 minGap;
+        uint32 maxGap;
         uint32 minGrace;
         uint32 maxGrace;
-        uint32 minRatePpb;
-        uint32 maxRatePpb;
+        /// @dev Largest fee, and largest sum of a plan's coupons, as shares of the position in basis points.
         uint16 maxFeeBps;
+        uint16 maxCouponBps;
     }
 
     /// @notice A plan offer for one buyer, signed by `quoteSigner` (EIP-712, bound to this contract and chain).
     struct Quote {
         address buyer;
         uint32 basket;
+        /// @dev USDC the funder puts in. The position is the principal plus the down payment.
         uint128 principal;
+        /// @dev Down payment as a share of the position.
         uint16 downBps;
-        uint32 ratePpb;
-        uint16 feeBps;
-        uint16 periods;
-        uint32 period;
+        /// @dev USDC the buyer pays the treasury on top of the down payment.
+        uint128 fee;
+        /// @dev When each instalment is due, in seconds after the plan opens. Increasing.
+        uint32[] due;
+        /// @dev USDC the treasury pays the funder for each period; one per instalment.
+        uint128[] coupons;
         uint32 grace;
         uint64 expiry;
         uint256 nonce;
@@ -141,20 +142,23 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     struct Plan {
         address owner;
         Status status;
+        /// @dev Number of instalments, and how many payments have been made.
         uint16 periods;
         uint16 paid;
-        uint32 ratePpb;
-        address funder;
-        uint32 period;
         uint32 grace;
         uint32 basket;
+        address funder;
         uint64 start;
+        address treasury;
+        /// @dev USDC not yet paid. After a stop it stays at the amount that was unpaid.
         uint128 balance;
         uint128 instalment;
         uint128 principal;
         uint128 down;
         uint128 fee;
-        /// @dev Locked units of each stock, in the order of the basket's legs. Empty once the plan is closed.
+        uint32[] due;
+        uint128[] coupons;
+        /// @dev Units of each stock bought when the plan opened, in the order of the basket's legs.
         uint128[] units;
     }
 
@@ -180,8 +184,6 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     error UnspentUsdc();
     error ShortUnits();
     error NothingToClaim();
-    error FallbackNotReady(uint256 planId, uint256 readyAt);
-    error PriceLive(uint256 planId);
     error RenounceDisabled();
 
     // ------------------------------------------------------------------ events
@@ -191,19 +193,27 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     event TermsSet(Terms terms);
     event QuoteSignerSet(address indexed signer);
     event FunderSet(address indexed funder);
+    event TreasurySet(address indexed treasury);
     event SequencerFeedSet(address indexed feed);
     event OracleRegistrySet(address indexed registry);
     event PlanOpened(uint256 indexed planId, address indexed owner, uint32 indexed basket, uint256 nonce, Plan plan);
+    /// @param number Payments made on the plan, this one included.
+    /// @param coupon USDC paid to the funder from the treasury's coupons with this payment.
     event Paid(
-        uint256 indexed planId, address indexed payer, uint256 number, uint256 amount, uint256 interest, uint256 balance
+        uint256 indexed planId, address indexed payer, uint256 number, uint256 amount, uint256 coupon, uint256 balance
     );
-    event Repaid(uint256 indexed planId, uint128[] units);
-    event Settled(
+    event Repaid(uint256 indexed planId);
+    /// @param unpaid USDC the buyer did not pay.
+    /// @param coupon USDC paid to the funder for the period the plan stopped in.
+    /// @param couponsReturned USDC of later coupons returned to the treasury.
+    /// @param unitsToFunder The unpaid units of each stock, now the funder's.
+    event Stopped(
         uint256 indexed planId,
         address indexed caller,
-        bool walkAway,
-        uint256 value,
-        uint256 owed,
+        bool byOwner,
+        uint256 unpaid,
+        uint256 coupon,
+        uint256 couponsReturned,
         uint256[] unitsToFunder
     );
     event Claimed(address indexed account, address indexed token, address to, uint256 amount);
@@ -225,8 +235,11 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     /// @notice Signs quotes. Rotated by the owner.
     address public quoteSigner;
-    /// @notice Puts up the principal of every new plan (pulled with `transferFrom`) and receives its payments.
+    /// @notice Puts up the principal of every new plan (pulled with `transferFrom`). Receives its instalments, its
+    ///         coupons and, if the buyer stops, the unpaid units.
     address public funder;
+    /// @notice Receives the fee of every new plan and puts up its coupons (pulled with `transferFrom`).
+    address public treasury;
 
     Terms internal _terms;
     mapping(uint32 basket => Basket) internal _baskets;
@@ -251,6 +264,7 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         address owner_,
         address quoteSigner_,
         address funder_,
+        address treasury_,
         Terms memory terms_
     ) Ownable(owner_) {
         if (usdc_ == address(0)) revert ZeroAddress();
@@ -260,7 +274,7 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         cent = usdcDecimals > 2 ? 10 ** (uint256(usdcDecimals) - 2) : 1;
         _setSequencerFeed(sequencerFeed_);
         if (calendar_ != address(0)) {
-            // The address is immutable: refuse anything that cannot answer, or every priced call would revert forever.
+            // The address is immutable: refuse anything that cannot answer, or every open would revert forever.
             if (calendar_.code.length == 0) revert BadConfig();
             IMarketCalendar(calendar_).isClosed(block.timestamp);
         }
@@ -268,6 +282,7 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         _setOracleRegistry(oracleRegistry_);
         _setQuoteSigner(quoteSigner_);
         _setFunder(funder_);
+        _setTreasury(treasury_);
         _setTerms(terms_);
     }
 
@@ -366,17 +381,22 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         _setFunder(funder_);
     }
 
-    /// @notice Stop checking the sequencer uptime feed, for open plans too. One way.
+    /// @notice Change who takes the fee and pays the coupons of new plans. Open plans keep their treasury.
+    function setTreasury(address treasury_) external onlyOwner {
+        _setTreasury(treasury_);
+    }
+
+    /// @notice Stop checking the sequencer uptime feed. One way.
     function disableSequencerCheck() external onlyOwner {
         _setSequencerFeed(address(0));
     }
 
-    /// @notice Stop checking the oracle registry (the corporate-action pause), for open plans too. One way.
+    /// @notice Stop checking the oracle registry (the corporate-action pause). One way.
     function disableRegistryCheck() external onlyOwner {
         _setOracleRegistry(address(0));
     }
 
-    /// @notice Stop new plans. Paying, settling and claiming keep working.
+    /// @notice Stop new plans. Paying, stopping and claiming keep working.
     function pause() external onlyOwner {
         _pause();
     }
@@ -392,10 +412,9 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     function _setTerms(Terms memory t) internal {
         if (
-            t.minPeriods == 0 || t.minPeriods > t.maxPeriods || t.maxPeriods > MAX_PERIODS || t.minPeriod == 0
-                || t.minPeriod > t.maxPeriod || t.maxPeriod > MAX_PERIOD || t.minGrace > t.maxGrace
-                || t.maxGrace > t.maxPeriod || t.minRatePpb > t.maxRatePpb || t.maxRatePpb > MAX_RATE_PPB
-                || t.maxFeeBps > MAX_FEE_BPS
+            t.minPeriods == 0 || t.minPeriods > t.maxPeriods || t.maxPeriods > MAX_PERIODS || t.minGap == 0
+                || t.minGap > t.maxGap || t.maxGap > MAX_GAP || t.minGrace > t.maxGrace || t.maxGrace > t.maxGap
+                || t.maxFeeBps > MAX_FEE_BPS || t.maxCouponBps > MAX_COUPON_BPS
         ) revert BadConfig();
         _terms = t;
         emit TermsSet(t);
@@ -413,6 +432,12 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         emit FunderSet(funder_);
     }
 
+    function _setTreasury(address treasury_) internal {
+        if (treasury_ == address(0)) revert ZeroAddress();
+        treasury = treasury_;
+        emit TreasurySet(treasury_);
+    }
+
     function _setSequencerFeed(address feed) internal {
         sequencerFeed = IAggregatorV3(feed);
         emit SequencerFeedSet(feed);
@@ -426,12 +451,13 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     // ------------------------------------------------------------------ buyer side
 
-    /// @notice Open a plan from a signed quote: pay the down payment (plus any opening fee), and the whole basket
-    ///         is bought with the funder's principal and locked for you. Each stock must fill within the basket's
-    ///         price band of its oracle price, or the whole call reverts.
+    /// @notice Open a plan from a signed quote: pay the down payment plus the fee, and the whole basket is bought
+    ///         with the funder's principal and your down payment. The share your down payment paid for is yours
+    ///         at once. Each stock must fill within the basket's price band of its oracle price, or the whole call
+    ///         reverts.
     /// @param q The quote; `q.buyer` must be the caller.
     /// @param sig `quoteSigner`'s EIP-712 signature over `q`.
-    /// @param maxPay Most USDC you agree to pay today: the down payment plus the opening fee.
+    /// @param maxPay Most USDC you agree to pay today: the down payment plus the fee.
     function openPlan(Quote calldata q, bytes calldata sig, uint256 maxPay)
         external
         nonReentrant
@@ -441,49 +467,36 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         return _openPlan(q, sig, maxPay);
     }
 
-    /// @notice Pay the next instalment. Anyone may pay for any plan; paying early is allowed.
+    /// @notice Pay the next instalment. Anyone may pay for any plan; paying early is allowed. The units it pays for
+    ///         become the owner's.
     /// @return amount USDC pulled from the caller.
     function pay(uint256 planId) external nonReentrant returns (uint256 amount) {
-        return _pay(planId);
+        return _pay(planId, false);
     }
 
-    /// @notice Pay off the whole balance plus one period's interest now; the units become the owner's.
+    /// @notice Pay everything still unpaid now; every remaining unit becomes the owner's.
     /// @return amount USDC pulled from the caller.
     function payoff(uint256 planId) external nonReentrant returns (uint256 amount) {
-        return _payoff(planId);
+        return _pay(planId, true);
     }
 
-    /// @notice Settle a plan in kind at the oracle prices. Anyone may call once an instalment is unpaid past its
-    ///         grace period; the owner may call at any time. The funder takes the same share of every stock, worth
-    ///         what it is owed in total. Reverts while any stock's corporate-action pause is on or its price is
-    ///         not live.
-    function settle(uint256 planId) external nonReentrant {
+    /// @notice Stop a plan under the keep rule. The owner may call at any time; anyone may call once an instalment
+    ///         is unpaid past its grace period. The owner keeps the units already paid for and owes nothing more;
+    ///         the unpaid units become the funder's. Reads no price, so it works while the market is closed.
+    function stop(uint256 planId) external nonReentrant {
         Plan storage p = _plans[planId];
         if (p.status != Status.Active) revert NotActive(planId);
-        bool walkAway = msg.sender == p.owner;
-        if (!walkAway) {
+        bool byOwner = msg.sender == p.owner;
+        if (!byOwner) {
             uint256 at = defaultAt(planId);
             if (block.timestamp <= at) revert NotInDefault(planId, at);
         }
-        uint256 value = _basketValue(p, true);
-        uint256 b = p.balance;
-        uint256 owed = b + Math.mulDiv(b, p.ratePpb, RATE_SCALE);
-        emit Settled(planId, msg.sender, walkAway, value, owed, _close(p, Status.Settled, owed, value));
-    }
-
-    /// @notice Settle a defaulted plan without a price, when a feed of its basket has stopped: every unit goes to
-    ///         the funder. Needs the plan settleable for FALLBACK_DELAY, the market open, and a dead feed.
-    function settleWithoutPrice(uint256 planId) external nonReentrant {
-        Plan storage p = _plans[planId];
-        if (p.status != Status.Active) revert NotActive(planId);
-        uint256 readyAt = defaultAt(planId) + FALLBACK_DELAY;
-        if (block.timestamp <= readyAt) revert FallbackNotReady(planId, readyAt);
-        if (marketClosed(block.timestamp)) revert MarketClosed();
-        if (!feedDead(planId)) revert PriceLive(planId);
-
-        uint256 b = p.balance;
-        uint256 owed = b + Math.mulDiv(b, p.ratePpb, RATE_SCALE);
-        emit Settled(planId, msg.sender, false, 0, owed, _close(p, Status.Settled, owed, 0));
+        uint256 unpaid = p.balance;
+        (uint256 coupon, uint256 returned) = _endCoupons(p, p.paid);
+        uint256[] memory toFunder = _unpaidUnitsToFunder(p);
+        openPrincipal[p.basket] -= unpaid;
+        p.status = Status.Stopped;
+        emit Stopped(planId, msg.sender, byOwner, unpaid, coupon, returned, toFunder);
     }
 
     /// @notice Pull what you are owed in `token` (USDC or a stock) to `to`.
@@ -522,15 +535,20 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
 
     /// @notice The EIP-712 digest `quoteSigner` signs for `q`.
     function hashQuote(Quote calldata q) public view returns (bytes32) {
-        // Every Quote field is a static type, so abi.encode lays them out exactly as EIP-712 encodeData does.
-        return MessageHashUtils.toTypedDataHash(domainSeparator(), keccak256(abi.encode(QUOTE_TYPEHASH, q)));
+        // EIP-712 encodes an array as the hash of its members, each padded to 32 bytes, which is what
+        // abi.encodePacked does for an array. The static fields are encoded in two halves to keep the stack small.
+        bytes memory head = abi.encode(QUOTE_TYPEHASH, q.buyer, q.basket, q.principal, q.downBps, q.fee);
+        bytes memory tail = abi.encode(
+            keccak256(abi.encodePacked(q.due)), keccak256(abi.encodePacked(q.coupons)), q.grace, q.expiry, q.nonce
+        );
+        return MessageHashUtils.toTypedDataHash(domainSeparator(), keccak256(bytes.concat(head, tail)));
     }
 
     /// @notice The EIP-712 domain separator, computed on each call so it follows the chain id.
     function domainSeparator() public view returns (bytes32) {
         return
             keccak256(
-                abi.encode(DOMAIN_TYPEHASH, keccak256("BasketBook"), keccak256("1"), block.chainid, address(this))
+                abi.encode(DOMAIN_TYPEHASH, keccak256("BasketBook"), keccak256("2"), block.chainid, address(this))
             );
     }
 
@@ -539,50 +557,45 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         return Math.mulDiv(principal, downBps, BPS - downBps, Math.Rounding.Ceil);
     }
 
-    /// @notice Opening fee at `feeBps` of the whole position (principal plus down payment), rounded up.
-    function quoteFee(uint256 principal, uint256 downBps, uint256 feeBps) public pure returns (uint256) {
-        if (feeBps == 0) return 0;
-        return Math.mulDiv(principal + quoteDown(principal, downBps), feeBps, BPS, Math.Rounding.Ceil);
+    /// @notice Instalment that pays `principal` in `periods` equal parts, rounded up to a whole cent. The last
+    ///         instalment is the exact remainder.
+    function instalmentFor(uint256 principal, uint256 periods) public view returns (uint256) {
+        return Math.ceilDiv(Math.ceilDiv(principal, periods), cent) * cent;
     }
 
-    /// @notice Level instalment that repays `principal` over `periods` at `ratePpb` per period, rounded up to a
-    ///         whole cent. The last instalment is the exact remainder.
-    function instalmentFor(uint256 principal, uint256 ratePpb, uint256 periods) public view returns (uint256) {
-        uint256 exact;
-        if (ratePpb == 0) {
-            exact = Math.ceilDiv(principal, periods);
-        } else {
-            uint256 r = ratePpb * (WAD / RATE_SCALE); // parts per billion to WAD
-            uint256 growth = WAD;
-            for (uint256 i; i < periods; ++i) {
-                growth = Math.mulDiv(growth, WAD + r, WAD);
-            }
-            exact = Math.mulDiv(principal, Math.mulDiv(r, growth, WAD), growth - WAD, Math.Rounding.Ceil);
-        }
-        return Math.ceilDiv(exact, cent) * cent;
-    }
-
-    /// @notice Due date of the next unpaid instalment.
+    /// @notice Due date of the next unpaid instalment; zero when the plan is not active.
     function nextDue(uint256 planId) public view returns (uint256) {
         Plan storage p = _plans[planId];
-        return uint256(p.start) + (uint256(p.paid) + 1) * p.period;
+        if (p.status != Status.Active) return 0;
+        return uint256(p.start) + p.due[p.paid];
     }
 
-    /// @notice After this time, anyone may settle the plan if the next instalment is still unpaid.
+    /// @notice After this time, anyone may stop the plan if the next instalment is still unpaid; zero when the plan
+    ///         is not active.
     function defaultAt(uint256 planId) public view returns (uint256) {
-        return nextDue(planId) + _plans[planId].grace;
-    }
-
-    /// @notice What the funder is owed if the plan settles now: balance plus one period's interest.
-    function owedNow(uint256 planId) external view returns (uint256) {
         Plan storage p = _plans[planId];
         if (p.status != Status.Active) return 0;
-        return uint256(p.balance) + Math.mulDiv(p.balance, p.ratePpb, RATE_SCALE);
+        return uint256(p.start) + p.due[p.paid] + p.grace;
     }
 
-    /// @notice Value in USDC of a plan's locked units at the current feed answers. Reverts while prices are not live.
-    function valueNow(uint256 planId) external view returns (uint256) {
-        return _basketValue(_plans[planId], false);
+    /// @notice USDC the next `pay` takes; zero when the plan is not active.
+    function nextPayment(uint256 planId) external view returns (uint256) {
+        Plan storage p = _plans[planId];
+        if (p.status != Status.Active) return 0;
+        return _nextAmount(p, false);
+    }
+
+    /// @notice Units of each stock the plan's payments have made the owner's so far, in the order of the basket's
+    ///         legs. They were credited to `claimable` as each payment was made. For a stopped plan: what the owner
+    ///         kept.
+    function ownedUnits(uint256 planId) external view returns (uint256[] memory owned) {
+        Plan storage p = _plans[planId];
+        uint256 n = p.units.length;
+        owned = new uint256[](n);
+        uint256 notional = uint256(p.principal) + p.down;
+        for (uint256 i; i < n; ++i) {
+            owned[i] = _ownedOf(p.units[i], notional, p.balance);
+        }
     }
 
     /// @notice Principal a new plan in `basket` can still take before `maxOpen`.
@@ -601,26 +614,6 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         return false;
     }
 
-    /// @notice A feed's answer and update time, unchecked.
-    function lastPriceUpdate(IAggregatorV3 feed) external view returns (int256 answer, uint256 updatedAt) {
-        (, answer,, updatedAt,) = feed.latestRoundData();
-    }
-
-    /// @notice True when any feed of the plan's basket has stopped: it reverts, answers zero or less, reports a
-    ///         future update, or has not updated for FEED_DEAD_AGE.
-    function feedDead(uint256 planId) public view returns (bool) {
-        Leg[] storage legs = _baskets[_plans[planId].basket].legs;
-        for (uint256 i; i < legs.length; ++i) {
-            try this.lastPriceUpdate(legs[i].feed) returns (int256 answer, uint256 updatedAt) {
-                if (answer <= 0 || updatedAt > block.timestamp) return true;
-                if (block.timestamp - updatedAt > FEED_DEAD_AGE) return true;
-            } catch {
-                return true;
-            }
-        }
-        return false;
-    }
-
     /// @notice True when US equity feeds are frozen: from Saturday 00:00 UTC to Monday 01:00 UTC, and during any
     ///         closure listed in the market calendar.
     function marketClosed(uint256 t) public view returns (bool) {
@@ -635,38 +628,40 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     function _openPlan(Quote calldata q, bytes calldata sig, uint256 maxPay) internal returns (uint256 planId) {
         _checkQuote(q, sig);
         Basket storage bk = _baskets[q.basket];
-        _checkTerms(q, bk);
-
         uint256 down = quoteDown(q.principal, q.downBps);
-        uint256 fee = quoteFee(q.principal, q.downBps, q.feeBps);
-        if (down + fee > maxPay) revert PayTooHigh();
+        uint256 coupons = _checkTerms(q, bk, down);
+        if (down + q.fee > maxPay) revert PayTooHigh();
 
         uint256 open = openPrincipal[q.basket] + q.principal;
         if (open > bk.maxOpen) revert CapExceeded(q.basket, open, bk.maxOpen);
         openPrincipal[q.basket] = open;
 
-        address f = funder;
-        usdc.safeTransferFrom(f, address(this), q.principal);
-        usdc.safeTransferFrom(msg.sender, address(this), down + fee);
-        if (fee != 0) claimable[f][address(usdc)] += fee;
-
         planId = ++planCount;
         Plan storage p = _plans[planId];
         p.owner = msg.sender;
         p.status = Status.Active;
-        p.periods = q.periods;
-        p.ratePpb = q.ratePpb;
-        p.funder = f;
-        p.period = q.period;
+        p.periods = uint16(q.due.length);
         p.grace = q.grace;
         p.basket = q.basket;
+        p.funder = funder;
         p.start = uint64(block.timestamp);
+        p.treasury = treasury;
         p.balance = q.principal;
-        p.instalment = _u128(instalmentFor(q.principal, q.ratePpb, q.periods));
+        p.instalment = _u128(instalmentFor(q.principal, q.due.length));
         p.principal = q.principal;
         p.down = _u128(down);
-        p.fee = _u128(fee);
+        p.fee = q.fee;
+        p.due = q.due;
+        p.coupons = q.coupons;
+
+        usdc.safeTransferFrom(p.funder, address(this), q.principal);
+        if (coupons != 0) usdc.safeTransferFrom(p.treasury, address(this), coupons);
+        usdc.safeTransferFrom(msg.sender, address(this), down + q.fee);
+        if (q.fee != 0) claimable[p.treasury][address(usdc)] += q.fee;
+
         _buyLegs(p, bk, q.principal + down);
+        // The down payment's share of every stock is the buyer's from the start.
+        _release(p, q.principal + down, q.principal);
 
         _planIds[msg.sender].push(planId);
         emit PlanOpened(planId, msg.sender, q.basket, q.nonce, p);
@@ -682,18 +677,26 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         if (!SignatureChecker.isValidSignatureNowCalldata(quoteSigner, hashQuote(q), sig)) revert BadSignature();
     }
 
-    /// @dev The basket's own limits, the owner's envelope, and the underwater check:
-    ///      principal * (1 + rate) <= notional * (1 - band), with notional = principal / (1 - down).
-    function _checkTerms(Quote calldata q, Basket storage bk) internal view {
+    /// @dev The basket's own limits and the owner's envelope.
+    /// @return coupons The sum of the quote's coupons.
+    function _checkTerms(Quote calldata q, Basket storage bk, uint256 down) internal view returns (uint256 coupons) {
         if (!bk.enabled) revert BasketNotEnabled(q.basket);
         Terms memory t = _terms;
+        uint256 n = q.due.length;
         if (
             q.principal < 10 ** uint256(usdcDecimals) || q.principal > bk.maxPrincipal || q.downBps < bk.minDownBps
-                || q.downBps > MAX_DOWN_BPS || q.periods < t.minPeriods || q.periods > t.maxPeriods
-                || q.period < t.minPeriod || q.period > t.maxPeriod || q.grace < t.minGrace || q.grace > t.maxGrace
-                || q.grace > q.period || q.ratePpb < t.minRatePpb || q.ratePpb > t.maxRatePpb || q.feeBps > t.maxFeeBps
+                || q.downBps > MAX_DOWN_BPS || n < t.minPeriods || n > t.maxPeriods || q.coupons.length != n
+                || q.grace < t.minGrace || q.grace > t.maxGrace
         ) revert BadTerms();
-        if ((RATE_SCALE + q.ratePpb) * (BPS - q.downBps) > RATE_SCALE * (BPS - bk.bandBps)) revert BadTerms();
+        uint256 last;
+        for (uint256 i; i < n; ++i) {
+            uint256 at = q.due[i];
+            if (at <= last || at - last < t.minGap || at - last > t.maxGap) revert BadTerms();
+            last = at;
+            coupons += q.coupons[i];
+        }
+        uint256 notional = q.principal + down;
+        if (q.fee > notional * t.maxFeeBps / BPS || coupons > notional * t.maxCouponBps / BPS) revert BadTerms();
     }
 
     /// @dev Split `notional` by the basket's weights (the last stock takes the remainder, so every cent is spent)
@@ -715,84 +718,91 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         }
     }
 
-    // ------------------------------------------------------------------ internal: pay
+    // ------------------------------------------------------------------ internal: pay and stop
 
-    function _pay(uint256 planId) internal returns (uint256 amount) {
+    function _pay(uint256 planId, bool all) internal returns (uint256 amount) {
         Plan storage p = _plans[planId];
         if (p.status != Status.Active) revert NotActive(planId);
 
-        uint256 b = p.balance;
-        uint256 interest = Math.mulDiv(b, p.ratePpb, RATE_SCALE);
+        uint256 balance = p.balance;
         uint256 number = uint256(p.paid) + 1;
-        uint256 principalPart;
-        if (number >= p.periods) {
-            principalPart = b;
-            amount = b + interest;
-        } else {
-            amount = p.instalment;
-            principalPart = amount - interest;
-            if (principalPart >= b) {
-                principalPart = b;
-                amount = b + interest;
-            }
-        }
+        amount = _nextAmount(p, all);
+        uint256 left = balance - amount;
+        address u = address(usdc);
 
-        uint256 newBalance = b - principalPart;
+        uint256 coupon;
+        if (left == 0) {
+            // The plan ends with this payment: the coupon of this period is paid, later ones go back.
+            (coupon,) = _endCoupons(p, number - 1);
+            p.status = Status.Repaid;
+        } else {
+            coupon = p.coupons[number - 1];
+            if (coupon != 0) claimable[p.funder][u] += coupon;
+        }
+        claimable[p.funder][u] += amount;
+        _release(p, balance, left);
+        openPrincipal[p.basket] -= amount;
+        p.balance = uint128(left);
         p.paid = uint16(number);
-        claimable[p.funder][address(usdc)] += amount;
-        if (newBalance == 0) {
-            _repay(planId, p);
-        } else {
-            p.balance = _u128(newBalance);
-            openPrincipal[p.basket] -= principalPart;
+
+        usdc.safeTransferFrom(msg.sender, address(this), amount);
+        emit Paid(planId, msg.sender, number, amount, coupon, left);
+        if (left == 0) emit Repaid(planId);
+    }
+
+    /// @dev The next payment: one instalment, or everything when `all`, on the last instalment, or when one
+    ///      instalment covers what is left.
+    function _nextAmount(Plan storage p, bool all) internal view returns (uint256) {
+        uint256 balance = p.balance;
+        if (all || uint256(p.paid) + 1 >= p.periods || p.instalment >= balance) return balance;
+        return p.instalment;
+    }
+
+    /// @dev A plan ends in period `k` (counted from zero): that period's coupon goes to the funder and the coupons
+    ///      of later periods go back to the treasury.
+    function _endCoupons(Plan storage p, uint256 k) internal returns (uint256 coupon, uint256 returned) {
+        address u = address(usdc);
+        coupon = p.coupons[k];
+        uint256 n = p.coupons.length;
+        for (uint256 i = k + 1; i < n; ++i) {
+            returned += p.coupons[i];
         }
-
-        usdc.safeTransferFrom(msg.sender, address(this), amount);
-        emit Paid(planId, msg.sender, number, amount, interest, newBalance);
+        if (coupon != 0) claimable[p.funder][u] += coupon;
+        if (returned != 0) claimable[p.treasury][u] += returned;
     }
 
-    function _payoff(uint256 planId) internal returns (uint256 amount) {
-        Plan storage p = _plans[planId];
-        if (p.status != Status.Active) revert NotActive(planId);
-        uint256 b = p.balance;
-        uint256 interest = Math.mulDiv(b, p.ratePpb, RATE_SCALE);
-        amount = b + interest;
-        claimable[p.funder][address(usdc)] += amount;
-        _repay(planId, p);
-        usdc.safeTransferFrom(msg.sender, address(this), amount);
-        emit Paid(planId, msg.sender, uint256(p.paid), amount, interest, 0);
-    }
-
-    /// @dev The balance is paid: every unit is the owner's.
-    function _repay(uint256 planId, Plan storage p) internal {
-        uint128[] memory units = p.units;
-        _close(p, Status.Repaid, 0, 1);
-        emit Repaid(planId, units);
-    }
-
-    /// @dev Close a plan and credit its units: the funder gets the share `owed / value` of every stock, rounded up
-    ///      (everything when `owed >= value`), and the owner the rest.
-    function _close(Plan storage p, Status status, uint256 owed, uint256 value)
-        internal
-        returns (uint256[] memory toFunder)
-    {
+    /// @dev Credit the owner the units that paying the balance down from `fromBalance` to `toBalance` pays for.
+    function _release(Plan storage p, uint256 fromBalance, uint256 toBalance) internal {
         Leg[] storage legs = _baskets[p.basket].legs;
         uint256 n = legs.length;
-        toFunder = new uint256[](n);
-        address f = p.funder;
+        uint256 notional = uint256(p.principal) + p.down;
         address o = p.owner;
         for (uint256 i; i < n; ++i) {
             uint256 units = p.units[i];
-            uint256 share = owed >= value ? units : Math.mulDiv(units, owed, value, Math.Rounding.Ceil);
-            address stock = legs[i].stock;
-            if (share != 0) claimable[f][stock] += share;
-            if (units != share) claimable[o][stock] += units - share;
-            toFunder[i] = share;
+            uint256 more = _ownedOf(units, notional, toBalance) - _ownedOf(units, notional, fromBalance);
+            if (more != 0) claimable[o][legs[i].stock] += more;
         }
-        openPrincipal[p.basket] -= p.balance;
-        p.status = status;
-        p.balance = 0;
-        delete p.units;
+    }
+
+    /// @dev Keep rule: every unit not yet paid for becomes the funder's.
+    function _unpaidUnitsToFunder(Plan storage p) internal returns (uint256[] memory toFunder) {
+        Leg[] storage legs = _baskets[p.basket].legs;
+        uint256 n = legs.length;
+        toFunder = new uint256[](n);
+        uint256 notional = uint256(p.principal) + p.down;
+        address f = p.funder;
+        for (uint256 i; i < n; ++i) {
+            uint256 units = p.units[i];
+            uint256 unpaid = units - _ownedOf(units, notional, p.balance);
+            if (unpaid != 0) claimable[f][legs[i].stock] += unpaid;
+            toFunder[i] = unpaid;
+        }
+    }
+
+    /// @dev Units paid for, of `units` bought, when `balance` of a `notional` position is still unpaid. Rounded
+    ///      down; everything once the balance is zero.
+    function _ownedOf(uint256 units, uint256 notional, uint256 balance) internal pure returns (uint256) {
+        return Math.mulDiv(units, notional - balance, notional);
     }
 
     // ------------------------------------------------------------------ internal: helpers
@@ -806,19 +816,6 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     function _registryPaused(address stock) internal view returns (bool paused) {
         if (address(oracleRegistry) == address(0)) return false;
         (, paused) = oracleRegistry.getOracleParams(stock);
-    }
-
-    /// @dev USDC value of a plan's units at live prices. With `strict`, also reverts on a corporate-action pause.
-    function _basketValue(Plan storage p, bool strict) internal view returns (uint256 value) {
-        _checkLive();
-        Basket storage bk = _baskets[p.basket];
-        uint256 n = p.units.length;
-        uint256 maxAge = bk.maxFeedAge;
-        for (uint256 i; i < n; ++i) {
-            Leg memory l = bk.legs[i];
-            if (strict && _registryPaused(l.stock)) revert CorporateActionPause(l.stock);
-            value += _valueOf(p.units[i], _answer(l.feed, maxAge), l.stockDecimals, l.feedDecimals);
-        }
     }
 
     function _buy(address stock, IStockMarket market, uint256 notional, uint256 minOut)
@@ -863,11 +860,6 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         returns (uint256)
     {
         return Math.mulDiv(usdcAmount, 10 ** (uint256(sd) + fd), price * 10 ** uint256(usdcDecimals), rounding);
-    }
-
-    /// @dev Stock units -> USDC amount at `price`, rounded down.
-    function _valueOf(uint256 units, uint256 price, uint8 sd, uint8 fd) internal view returns (uint256) {
-        return Math.mulDiv(units, price * 10 ** uint256(usdcDecimals), 10 ** (uint256(sd) + fd));
     }
 
     function _u128(uint256 x) internal pure returns (uint128) {

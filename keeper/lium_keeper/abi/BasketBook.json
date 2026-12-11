@@ -38,6 +38,11 @@
     "internalType": "address"
    },
    {
+    "name": "treasury_",
+    "type": "address",
+    "internalType": "address"
+   },
+   {
     "name": "terms_",
     "type": "tuple",
     "internalType": "struct BasketBook.Terms",
@@ -53,12 +58,12 @@
       "internalType": "uint16"
      },
      {
-      "name": "minPeriod",
+      "name": "minGap",
       "type": "uint32",
       "internalType": "uint32"
      },
      {
-      "name": "maxPeriod",
+      "name": "maxGap",
       "type": "uint32",
       "internalType": "uint32"
      },
@@ -73,17 +78,12 @@
       "internalType": "uint32"
      },
      {
-      "name": "minRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "maxRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxCouponBps",
       "type": "uint16",
       "internalType": "uint16"
      }
@@ -91,32 +91,6 @@
    }
   ],
   "stateMutability": "nonpayable"
- },
- {
-  "type": "function",
-  "name": "FALLBACK_DELAY",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "FEED_DEAD_AGE",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -140,19 +114,6 @@
     "name": "",
     "type": "bytes32",
     "internalType": "bytes32"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "RATE_SCALE",
-  "inputs": [],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
    }
   ],
   "stateMutability": "view"
@@ -406,25 +367,6 @@
  },
  {
   "type": "function",
-  "name": "feedDead",
-  "inputs": [
-   {
-    "name": "planId",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "bool",
-    "internalType": "bool"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
   "name": "funder",
   "inputs": [],
   "outputs": [
@@ -566,21 +508,6 @@
       "internalType": "uint16"
      },
      {
-      "name": "ratePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "funder",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
-      "name": "period",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "grace",
       "type": "uint32",
       "internalType": "uint32"
@@ -591,9 +518,19 @@
       "internalType": "uint32"
      },
      {
+      "name": "funder",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
       "name": "start",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "treasury",
+      "type": "address",
+      "internalType": "address"
      },
      {
       "name": "balance",
@@ -619,6 +556,16 @@
       "name": "fee",
       "type": "uint128",
       "internalType": "uint128"
+     },
+     {
+      "name": "due",
+      "type": "uint32[]",
+      "internalType": "uint32[]"
+     },
+     {
+      "name": "coupons",
+      "type": "uint128[]",
+      "internalType": "uint128[]"
      },
      {
       "name": "units",
@@ -660,24 +607,19 @@
       "internalType": "uint16"
      },
      {
-      "name": "ratePpb",
-      "type": "uint32",
-      "internalType": "uint32"
+      "name": "fee",
+      "type": "uint128",
+      "internalType": "uint128"
      },
      {
-      "name": "feeBps",
-      "type": "uint16",
-      "internalType": "uint16"
+      "name": "due",
+      "type": "uint32[]",
+      "internalType": "uint32[]"
      },
      {
-      "name": "periods",
-      "type": "uint16",
-      "internalType": "uint16"
-     },
-     {
-      "name": "period",
-      "type": "uint32",
-      "internalType": "uint32"
+      "name": "coupons",
+      "type": "uint128[]",
+      "internalType": "uint128[]"
      },
      {
       "name": "grace",
@@ -716,11 +658,6 @@
     "internalType": "uint256"
    },
    {
-    "name": "ratePpb",
-    "type": "uint256",
-    "internalType": "uint256"
-   },
-   {
     "name": "periods",
     "type": "uint256",
     "internalType": "uint256"
@@ -729,30 +666,6 @@
   "outputs": [
    {
     "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "lastPriceUpdate",
-  "inputs": [
-   {
-    "name": "feed",
-    "type": "address",
-    "internalType": "contract IAggregatorV3"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "answer",
-    "type": "int256",
-    "internalType": "int256"
-   },
-   {
-    "name": "updatedAt",
     "type": "uint256",
     "internalType": "uint256"
    }
@@ -799,6 +712,25 @@
  },
  {
   "type": "function",
+  "name": "nextPayment",
+  "inputs": [
+   {
+    "name": "planId",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "outputs": [
+   {
+    "name": "",
+    "type": "uint256",
+    "internalType": "uint256"
+   }
+  ],
+  "stateMutability": "view"
+ },
+ {
+  "type": "function",
   "name": "openPlan",
   "inputs": [
    {
@@ -827,24 +759,19 @@
       "internalType": "uint16"
      },
      {
-      "name": "ratePpb",
-      "type": "uint32",
-      "internalType": "uint32"
+      "name": "fee",
+      "type": "uint128",
+      "internalType": "uint128"
      },
      {
-      "name": "feeBps",
-      "type": "uint16",
-      "internalType": "uint16"
+      "name": "due",
+      "type": "uint32[]",
+      "internalType": "uint32[]"
      },
      {
-      "name": "periods",
-      "type": "uint16",
-      "internalType": "uint16"
-     },
-     {
-      "name": "period",
-      "type": "uint32",
-      "internalType": "uint32"
+      "name": "coupons",
+      "type": "uint128[]",
+      "internalType": "uint128[]"
      },
      {
       "name": "grace",
@@ -917,7 +844,7 @@
  },
  {
   "type": "function",
-  "name": "owedNow",
+  "name": "ownedUnits",
   "inputs": [
    {
     "name": "planId",
@@ -927,9 +854,9 @@
   ],
   "outputs": [
    {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
+    "name": "owned",
+    "type": "uint256[]",
+    "internalType": "uint256[]"
    }
   ],
   "stateMutability": "view"
@@ -1076,35 +1003,6 @@
  },
  {
   "type": "function",
-  "name": "quoteFee",
-  "inputs": [
-   {
-    "name": "principal",
-    "type": "uint256",
-    "internalType": "uint256"
-   },
-   {
-    "name": "downBps",
-    "type": "uint256",
-    "internalType": "uint256"
-   },
-   {
-    "name": "feeBps",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "stateMutability": "pure"
- },
- {
-  "type": "function",
   "name": "quoteSigner",
   "inputs": [],
   "outputs": [
@@ -1229,12 +1127,12 @@
       "internalType": "uint16"
      },
      {
-      "name": "minPeriod",
+      "name": "minGap",
       "type": "uint32",
       "internalType": "uint32"
      },
      {
-      "name": "maxPeriod",
+      "name": "maxGap",
       "type": "uint32",
       "internalType": "uint32"
      },
@@ -1249,17 +1147,12 @@
       "internalType": "uint32"
      },
      {
-      "name": "minRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "maxRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxCouponBps",
       "type": "uint16",
       "internalType": "uint16"
      }
@@ -1271,12 +1164,12 @@
  },
  {
   "type": "function",
-  "name": "settle",
+  "name": "setTreasury",
   "inputs": [
    {
-    "name": "planId",
-    "type": "uint256",
-    "internalType": "uint256"
+    "name": "treasury_",
+    "type": "address",
+    "internalType": "address"
    }
   ],
   "outputs": [],
@@ -1284,7 +1177,7 @@
  },
  {
   "type": "function",
-  "name": "settleWithoutPrice",
+  "name": "stop",
   "inputs": [
    {
     "name": "planId",
@@ -1316,12 +1209,12 @@
       "internalType": "uint16"
      },
      {
-      "name": "minPeriod",
+      "name": "minGap",
       "type": "uint32",
       "internalType": "uint32"
      },
      {
-      "name": "maxPeriod",
+      "name": "maxGap",
       "type": "uint32",
       "internalType": "uint32"
      },
@@ -1336,17 +1229,12 @@
       "internalType": "uint32"
      },
      {
-      "name": "minRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "maxRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxCouponBps",
       "type": "uint16",
       "internalType": "uint16"
      }
@@ -1367,6 +1255,19 @@
   ],
   "outputs": [],
   "stateMutability": "nonpayable"
+ },
+ {
+  "type": "function",
+  "name": "treasury",
+  "inputs": [],
+  "outputs": [
+   {
+    "name": "",
+    "type": "address",
+    "internalType": "address"
+   }
+  ],
+  "stateMutability": "view"
  },
  {
   "type": "function",
@@ -1397,25 +1298,6 @@
     "name": "",
     "type": "uint8",
     "internalType": "uint8"
-   }
-  ],
-  "stateMutability": "view"
- },
- {
-  "type": "function",
-  "name": "valueNow",
-  "inputs": [
-   {
-    "name": "planId",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ],
-  "outputs": [
-   {
-    "name": "",
-    "type": "uint256",
-    "internalType": "uint256"
    }
   ],
   "stateMutability": "view"
@@ -1594,7 +1476,7 @@
     "internalType": "uint256"
    },
    {
-    "name": "interest",
+    "name": "coupon",
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
@@ -1676,21 +1558,6 @@
       "internalType": "uint16"
      },
      {
-      "name": "ratePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "funder",
-      "type": "address",
-      "internalType": "address"
-     },
-     {
-      "name": "period",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "grace",
       "type": "uint32",
       "internalType": "uint32"
@@ -1701,9 +1568,19 @@
       "internalType": "uint32"
      },
      {
+      "name": "funder",
+      "type": "address",
+      "internalType": "address"
+     },
+     {
       "name": "start",
       "type": "uint64",
       "internalType": "uint64"
+     },
+     {
+      "name": "treasury",
+      "type": "address",
+      "internalType": "address"
      },
      {
       "name": "balance",
@@ -1729,6 +1606,16 @@
       "name": "fee",
       "type": "uint128",
       "internalType": "uint128"
+     },
+     {
+      "name": "due",
+      "type": "uint32[]",
+      "internalType": "uint32[]"
+     },
+     {
+      "name": "coupons",
+      "type": "uint128[]",
+      "internalType": "uint128[]"
      },
      {
       "name": "units",
@@ -1762,12 +1649,6 @@
     "type": "uint256",
     "indexed": true,
     "internalType": "uint256"
-   },
-   {
-    "name": "units",
-    "type": "uint128[]",
-    "indexed": false,
-    "internalType": "uint128[]"
    }
   ],
   "anonymous": false
@@ -1787,7 +1668,7 @@
  },
  {
   "type": "event",
-  "name": "Settled",
+  "name": "Stopped",
   "inputs": [
    {
     "name": "planId",
@@ -1802,19 +1683,25 @@
     "internalType": "address"
    },
    {
-    "name": "walkAway",
+    "name": "byOwner",
     "type": "bool",
     "indexed": false,
     "internalType": "bool"
    },
    {
-    "name": "value",
+    "name": "unpaid",
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
    },
    {
-    "name": "owed",
+    "name": "coupon",
+    "type": "uint256",
+    "indexed": false,
+    "internalType": "uint256"
+   },
+   {
+    "name": "couponsReturned",
     "type": "uint256",
     "indexed": false,
     "internalType": "uint256"
@@ -1849,12 +1736,12 @@
       "internalType": "uint16"
      },
      {
-      "name": "minPeriod",
+      "name": "minGap",
       "type": "uint32",
       "internalType": "uint32"
      },
      {
-      "name": "maxPeriod",
+      "name": "maxGap",
       "type": "uint32",
       "internalType": "uint32"
      },
@@ -1869,21 +1756,29 @@
       "internalType": "uint32"
      },
      {
-      "name": "minRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
-      "name": "maxRatePpb",
-      "type": "uint32",
-      "internalType": "uint32"
-     },
-     {
       "name": "maxFeeBps",
+      "type": "uint16",
+      "internalType": "uint16"
+     },
+     {
+      "name": "maxCouponBps",
       "type": "uint16",
       "internalType": "uint16"
      }
     ]
+   }
+  ],
+  "anonymous": false
+ },
+ {
+  "type": "event",
+  "name": "TreasurySet",
+  "inputs": [
+   {
+    "name": "treasury",
+    "type": "address",
+    "indexed": true,
+    "internalType": "address"
    }
   ],
   "anonymous": false
@@ -1976,22 +1871,6 @@
  },
  {
   "type": "error",
-  "name": "FallbackNotReady",
-  "inputs": [
-   {
-    "name": "planId",
-    "type": "uint256",
-    "internalType": "uint256"
-   },
-   {
-    "name": "readyAt",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ]
- },
- {
-  "type": "error",
   "name": "MarketClosed",
   "inputs": []
  },
@@ -2063,17 +1942,6 @@
   "type": "error",
   "name": "PayTooHigh",
   "inputs": []
- },
- {
-  "type": "error",
-  "name": "PriceLive",
-  "inputs": [
-   {
-    "name": "planId",
-    "type": "uint256",
-    "internalType": "uint256"
-   }
-  ]
  },
  {
   "type": "error",

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAccount, useReadContract } from 'wagmi';
 import { network } from '../config';
 import { planBookClientAbi } from '../lib/abi';
-import { lowestRate, yearlyRate } from '../lib/baskets';
+import { availabilityLabel, lowestRate, useOwnBaskets, yearlyRate } from '../lib/baskets';
 import { price } from '../lib/format';
 import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
@@ -41,7 +41,7 @@ export function Home() {
   const stocks = menu.data?.stocks ?? [];
   const live = useStocks(stocks.map((s) => s.address));
   const prices = usePrices();
-  const baskets = menu.data?.baskets ?? [];
+  const baskets = useOwnBaskets();
 
   return (
     <>
@@ -112,32 +112,38 @@ export function Home() {
         </ul>
       </section>
 
-      {baskets.length > 0 && (
-        <section className="section" aria-labelledby="baskets-h">
-          <h2 id="baskets-h" className="label">Baskets</h2>
-          <ul className="rows">
-            {baskets.map((b) => (
-              <li key={b.id}>
-                <Link to={`/basket/${b.id}`} className="row stock-row">
-                  <span className="disc" style={{ width: 40, height: 40 }} aria-hidden="true">{b.stocks.length}</span>
-                  <span className="row-main">
-                    <span className="row-name">{b.name}</span>
-                    <span className="row-sub">{b.stocks.map((s) => tickerOf(s.symbol)).join(' · ')}</span>
+      {/* Lium Own baskets, where BasketBook version 2 is set (the fees and the keep rule are that contract's terms).
+          There every basket is listed with its fee: one that cannot be bought yet says so; it is never hidden. */}
+      {network.basketBook && <section className="section" aria-labelledby="baskets-h">
+        <div className="section-head">
+          <h2 id="baskets-h" className="label">Baskets <span className="pill" aria-hidden="true">New</span></h2>
+          <span className="row-sub">25% down, 3 payments, no interest</span>
+        </div>
+        <ul className="rows">
+          {baskets.map(({ basket: b, price: p, state }) => (
+            <li key={b.key}>
+              <Link to={`/basket/${b.key}`} className="row basket-row">
+                <span className="disc disc-count" style={{ width: 40, height: 40 }} aria-hidden="true">{b.tickers.length}</span>
+                <span className="row-main">
+                  <span className="row-name">{b.name}</span>
+                  <span className="logo-strip" aria-hidden="true">
+                    {b.tickers.map((t) => <StockLogo key={t} symbol={t} size={20} />)}
                   </span>
-                  <span className="row-end">
-                    <span className="fig">from {Math.min(...b.terms.map((t) => t.downBps)) / 100}% now</span>
-                    <span className="row-sub">{network.testnet ? 'one plan, all stocks' : `from ${yearlyRate(lowestRate(b.terms))}% a year`}</span>
-                  </span>
-                  <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
-                    <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                  </svg>
-                  <span className="sr-only">Start a {b.name} plan</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+                  <span className="row-sub">{b.tickers.join(' · ')}</span>
+                </span>
+                <span className="row-end">
+                  <span className="fig">{p ? `$${p.feePer1000} per $1,000` : 'No price yet'}</span>
+                  <span className="row-sub">Fee · {availabilityLabel(state, b.key)}</span>
+                </span>
+                <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
+                  <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+                <span className="sr-only">Set up a {b.name} plan</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </section>}
     </>
   );
 }

@@ -27,9 +27,17 @@ def test_basketbook_fields_sit_where_the_keeper_reads_them():
     def fields(fn):
         return [c["name"] for c in next(e for e in BASKETBOOK_ABI if e.get("name") == fn)["outputs"][0]["components"]]
 
-    assert fields("getPlan") == ["owner", "status", "periods", "paid", "ratePpb", "funder", "period", "grace", "basket",
-                                 "start", "balance", "instalment", "principal", "down", "fee", "units"]
+    assert fields("getPlan") == ["owner", "status", "periods", "paid", "grace", "basket", "funder", "start", "treasury",
+                                 "balance", "instalment", "principal", "down", "fee", "due", "coupons", "units"]
     basket = fields("getBasket")
     assert (basket[5], basket[6], basket[7]) == ("maxOpen", "name", "legs")
     legs = next(e for e in BASKETBOOK_ABI if e.get("name") == "getBasket")["outputs"][0]["components"][7]["components"]
     assert legs[0]["name"] == "stock"
+
+
+def test_the_basketbook_abi_is_version_2():
+    """The keep rule: `stop` and a treasury, and nothing left that settles at a price. The version-1 ABI must not
+    come back into this folder: the keeper would then call functions the version-2 contract does not have."""
+    functions = {e["name"] for e in BASKETBOOK_ABI if e.get("type") == "function"}
+    assert {"stop", "claimFor", "defaultAt", "nextDue", "nextPayment", "treasury"} <= functions
+    assert not {"settle", "settleWithoutPrice", "feedDead", "owedNow", "valueNow", "quoteFee"} & functions

@@ -33,6 +33,7 @@
   --focus-outer: #0a0a0a;
   --backdrop: rgba(10, 10, 10, 0.6);
   --sheet-shadow: 0 -12px 32px -16px rgba(0, 0, 0, 0.28);
+  --on-ink-line: rgba(255, 255, 255, 0.16);
 
   --ink-gradient: linear-gradient(180deg, var(--ink-gradient-top) 0%, var(--ink-gradient-bottom) 100%);
   --ink-hover-gradient: linear-gradient(180deg, var(--ink-hover-top) 0%, var(--ink-hover-bottom) 100%);

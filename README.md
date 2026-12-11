@@ -1,14 +1,69 @@
-# LIUM Strike
+# Lium Own
 
-Buy now, pay later for stock tokens, funded by autocallable-style notes.
+Buy a basket of stock tokens on Base with 25% down and pay the rest in three fixed payments. Stop whenever you like and keep what you have paid for.
+
+Built for Base's Stocks Maxxing hackathon. Not available to US persons. Stock tokens are not shares and give no shareholder rights. Nothing here is financial advice.
+
+## How a basket plan works
+
+1. The customer picks a basket and an amount, for example $1,000 of Big-Tech Five.
+2. Today they pay 25% down ($250) and a fee ($49). LIUM's treasury funds the other 75%, and the whole basket is bought at once, at the day's price.
+3. They pay three fixed instalments ($250 each) on days 35, 70 and 98. There is no interest.
+4. Every payment makes the same share of every stock theirs: 25% on day 0, then 50%, 75% and 100%.
+5. **Keep rule.** They can stop at any time. They keep the tokens already paid for and owe nothing more. The unpaid tokens go to the funder. Nothing is sold and no price is read when a plan stops.
+
+The customer does not pay for the right to stop. LIUM's treasury pays the funder a coupon for each period the funder holds unpaid tokens.
+
+## Baskets and prices
+
+| Basket | Stocks (equal weights) | Fee per $1,000 | Coupons per $1,000 | On Base mainnet |
+|---|---|---|---|---|
+| Calm Four | BRK.B, KO, MCD, AAPL | $33 | $17.67, $11.78, $4.71 | Priced, not open yet: KO, MCD and BRK.B have no Chainlink feed |
+| NVDA Barbell | NVDA, BRK.B, KO, MCD, AAPL | $41 | $22.63, $15.09, $6.03 | Priced, not open yet (same reason) |
+| Big-Tech Five | AAPL, MSFT, GOOGL, AMZN, META | $49 | $27.71, $18.48, $7.39 | Can open |
+| Mag 7 | AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA | $53 | $30.59, $20.39, $8.16 | Can open |
+
+The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib/own-pricing.ts). The quote service signs its numbers and the app shows them.
+
+- Break-even fee = (15.29% x volatility + 0.50%) x unpaid share.
+- Fee = break-even + margin. The margin is a setting ($5 per $1,000). A flat $20 per $1,000 launch offer is a switch.
+- Coupons add up to 1.23 x break-even, split 51.7 / 34.5 / 13.8 over the three periods, and are paid only while the plan is alive.
+- Basket volatility uses equal weights and a correlation of 0.75. The volatility table is dated 10 Dec 2026 and is updated by hand.
+
+## Parts
+
+| Part | Where | What it does |
+|---|---|---|
+| Contract | [`src/BasketBook.sol`](src/BasketBook.sol), version 2 | Plans, the keep rule, fee and coupons from a signed quote |
+| Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, invite), prices the plan, signs the quote |
+| Web app | [`web/src/`](web/src) | Baskets, set-up, plan, pay, stop |
+| Keeper | [`keeper/`](keeper) | Stops plans past their date, sends reminders, pushes out what people are owed |
+| Deploy | [`script/DeployBasketBookMainnet.s.sol`](script/DeployBasketBookMainnet.s.sol) | Deploys the contract with Big-Tech Five and Mag 7 and hands it to the admin Safe |
+
+```bash
+forge test                                                   # contracts: unit, fuzz and signature tests
+FORK_TESTS=true forge test --match-path "test/fork/*" -vv    # the deploy rehearsal on Base mainnet state
+cd web && npm test                                           # quote service, pricing rule and app
+cd keeper && python -m pytest                                # keeper
+```
+
+The contract's address is committed in [`web/api/_lib/own-deployed.ts`](web/api/_lib/own-deployed.ts) (quote service, gas sponsor and app) and in `books` in [`keeper/baskets.json`](keeper/baskets.json) (keeper); a test keeps the two and the deploy record equal. The settings `OWN_BASKET_BOOK_ADDRESS` and `VITE_OWN_BASKET_BOOK` override it, and a value that is not an address switches baskets off. On a chain with no address, every basket shows as priced but not open yet.
+
+The contract is new and not audited. Its launch limits are small on purpose: 750 USDC of funding per plan, 1,500 USDC of open funding per basket, and a fixed USDC allowance from the treasury Safe.
+
+## Earlier builds in this repository
+
+The repository was called LIUM Strike, then LIUM Cash. The sections below describe those builds. Their contracts are still live and are not changed by Lium Own basket plans.
+
+**StrikeBook (first build).** Buy now, pay later for stock tokens, funded by autocallable-style notes.
 
 - **Noteholder (investor):** posts an offer and escrows USDC principal. Earns each instalment's interest as a coupon. Is repaid early if the buyer pays off. If the buyer stops paying, receives the stock at the strike (the buyer's debt) instead of a forced sale.
 - **Buyer:** pays a down payment, and the whole position is bought and locked at once. Pays level monthly instalments and gets the stock when the balance reaches zero. Can walk away at any time and keep any units above what is owed.
 - Nothing is ever sold on price: a default or walk-away splits the locked units at the Chainlink price, noteholder first.
 
-## PlanBook (LIUM Own, in development)
+## PlanBook (single-stock plans)
 
-[`src/PlanBook.sol`](src/PlanBook.sol) replaces StrikeBook for LIUM Own, where LIUM is the only funder. A buyer opens a plan with a quote signed by LIUM's quote signer (EIP-712); the funder (LIUM's treasury Safe) puts up the principal through its USDC allowance. Offers are gone. The owner sets an envelope every quote must fit (periods, a 30-day period, grace, rate, fee), and each stock has a cap that counts open principal plus the stock the funder already holds. Rates are in parts per billion per period (12% a year over 30 days is 9,863,014). Settlement waits while Coinbase's oracle registry reports a corporate-action pause; settling without a price needs the feed silent for 30 days. Design and decisions: [`docs/lium-cash/PLAN.md`](docs/lium-cash/PLAN.md). Not deployed yet.
+[`src/PlanBook.sol`](src/PlanBook.sol) replaces StrikeBook for LIUM Own, where LIUM is the only funder. A buyer opens a plan with a quote signed by LIUM's quote signer (EIP-712); the funder (LIUM's treasury Safe) puts up the principal through its USDC allowance. Offers are gone. The owner sets an envelope every quote must fit (periods, a 30-day period, grace, rate, fee), and each stock has a cap that counts open principal plus the stock the funder already holds. Rates are in parts per billion per period (12% a year over 30 days is 9,863,014). Settlement waits while Coinbase's oracle registry reports a corporate-action pause; settling without a price needs the feed silent for 30 days. Design and decisions: [`docs/lium-cash/PLAN.md`](docs/lium-cash/PLAN.md). Deployed on Base mainnet: [`deployed/base-mainnet-planbook.json`](deployed/base-mainnet-planbook.json).
 
 The sections below describe StrikeBook, the two-sided first build. Its source and deploy scripts are at commit `30cd798` (`src/StrikeBook.sol`, `script/Deploy*.s.sol`); its deployments below are still live. Test venue for Base Sepolia (no stock tokens or equity feeds exist there): [`src/testnet/`](src/testnet).
 

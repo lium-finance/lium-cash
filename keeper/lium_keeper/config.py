@@ -20,7 +20,7 @@ class Config:
     chain_id: int
     rpc_url: str
     planbook: str
-    basketbook: str  # BasketBook for this chain, or empty: BASKETBOOK_ADDRESS, else `books` in baskets.json
+    basketbook: str  # BasketBook (version 2) for this chain, or empty: OWN_BASKET_BOOK_ADDRESS, else `books` in baskets.json
     private_key: str | None
     dry_run: bool
     loop_seconds: int
@@ -146,10 +146,12 @@ def load(env=None, need_chain: bool = True) -> Config:
         chain_id=chain_id,
         rpc_url=rpc,
         planbook=planbook,
-        # Kept in a file so a new book needs no change to the service's settings. Used only with PLANBOOK_ADDRESS.
-        # BASKETBOOK_ADDRESS=off switches the basket jobs off without a new upload.
-        basketbook="" if (env.get("BASKETBOOK_ADDRESS") or "").strip().lower() == "off"
-        else (env.get("BASKETBOOK_ADDRESS") or "").strip() or (json.loads(BASKETS.read_text()).get("books") or {}).get(str(chain_id), ""),
+        # The version-2 BasketBook: OWN_BASKET_BOOK_ADDRESS (the quote service's name for it), else `books` in
+        # baskets.json. Used only with PLANBOOK_ADDRESS. OWN_BASKET_BOOK_ADDRESS=off switches the basket jobs off
+        # without a new upload. The old BASKETBOOK_ADDRESS is never read: it may still name the version-1 book, and
+        # the version-2 ABI must never be pointed at that.
+        basketbook="" if (env.get("OWN_BASKET_BOOK_ADDRESS") or "").strip().lower() == "off"
+        else (env.get("OWN_BASKET_BOOK_ADDRESS") or "").strip() or (json.loads(BASKETS.read_text()).get("books") or {}).get(str(chain_id), ""),
         private_key=key,
         dry_run=dry_run,
         loop_seconds=_int(env, "LOOP_SECONDS", 300, 30, 3600),

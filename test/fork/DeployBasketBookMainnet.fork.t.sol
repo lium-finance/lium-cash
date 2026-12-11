@@ -7,22 +7,42 @@ import {DeployBasketBookMainnet} from "../../script/DeployBasketBookMainnet.s.so
 import {BasketBook} from "../../src/BasketBook.sol";
 import {AeroMarket} from "../../src/AeroMarket.sol";
 
-/// @dev Rehearsal of script/DeployBasketBookMainnet.s.sol: runs the script itself on a Base mainnet fork, plays the
-///      Safe's part, then opens a real $1,000 plan on every basket through the Aerodrome pools.
+/// @dev Rehearsal of script/DeployBasketBookMainnet.s.sol (BasketBook version 2, the keep rule): runs the script
+///      itself on a Base mainnet fork, plays the Safe's part, then opens a real $1,000 Big-Tech Five plan through
+///      the Aerodrome pools at the live Chainlink prices, pays, stops and claims the real stock tokens. It also
+///      opens and stops a $1,000 Mag 7 plan. Prices, market calendar and pools are the live ones, not stand-ins.
+///      The stand-ins are the Safe (an address with empty code), the USDC balances and the passing of time.
 ///      Run with: FORK_TESTS=true forge test --match-path test/fork/DeployBasketBookMainnet.fork.t.sol -vv
 ///      REHEARSAL_BLOCK=0 forks the latest block instead of the pinned one: do that on deploy day.
 contract DeployBasketBookMainnetForkTest is Test {
     address internal constant USDC = 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913;
 
-    /// @dev Thursday 10 Dec 2026, about 19:40 UTC.
-    uint256 internal constant PINNED_BLOCK = 68696613;
+    /// @dev Friday 11 Dec 2026, 17:22 UTC: the US market is open.
+    uint256 internal constant PINNED_BLOCK = 69096752;
     uint256 internal constant DEPLOYER_KEY = 0xD3910;
     uint256 internal constant SIGNER_KEY = 0xA11CE;
 
+    // The pricing line's numbers for a $1,000 Big-Tech Five plan (web/api/_lib/own-pricing.ts).
+    uint128 internal constant PRINCIPAL = 750e6;
+    uint128 internal constant DOWN = 250e6;
+    uint128 internal constant FEE = 49e6;
+    uint128 internal constant COUPON_1 = 27_710_000;
+    uint128 internal constant COUPON_2 = 18_480_000;
+    uint128 internal constant COUPON_3 = 7_390_000;
+    uint256 internal constant COUPONS = 53_580_000;
+    // The same for a $1,000 Mag 7 plan.
+    uint128 internal constant MAG7_FEE = 53e6;
+    uint128 internal constant MAG7_COUPON_1 = 30_590_000;
+    uint128 internal constant MAG7_COUPON_2 = 20_390_000;
+    uint128 internal constant MAG7_COUPON_3 = 8_160_000;
+    uint256 internal constant LIMIT = 10_000e6;
+
     BasketBook internal book;
     address internal safe = makeAddr("admin safe");
-    address internal funder = makeAddr("treasury safe");
+    /// @dev LIUM's treasury is the funder at launch: one Safe plays both parts.
+    address internal treasury = makeAddr("treasury safe");
     address internal buyer = makeAddr("buyer");
+    address internal stranger = makeAddr("stranger");
     bool internal offline;
     uint256 internal nonce;
 
@@ -37,10 +57,11 @@ contract DeployBasketBookMainnetForkTest is Test {
         else vm.createSelectFork(rpc, blockNumber);
 
         vm.etch(safe, hex"00"); // stand in for the Safes: the script only needs code at the addresses
-        vm.etch(funder, hex"00");
+        vm.etch(treasury, hex"00");
         vm.setEnv("MAINNET_DEPLOYER_KEY", vm.toString(DEPLOYER_KEY));
         vm.setEnv("OWNER_SAFE", vm.toString(safe));
-        vm.setEnv("FUNDER_SAFE", vm.toString(funder));
+        vm.setEnv("FUNDER_SAFE", vm.toString(treasury));
+        vm.setEnv("TREASURY_SAFE", vm.toString(treasury));
         vm.setEnv("QUOTE_SIGNER", vm.toString(vm.addr(SIGNER_KEY)));
         DeployBasketBookMainnet script = new DeployBasketBookMainnet();
         script.run();
@@ -48,11 +69,14 @@ contract DeployBasketBookMainnetForkTest is Test {
 
         vm.prank(safe);
         book.acceptOwnership();
-        deal(USDC, funder, 10_000e6);
+        deal(USDC, treasury, LIMIT);
         deal(USDC, buyer, 10_000e6);
-        vm.prank(funder);
-        IERC20(USDC).approve(address(book), 10_000e6);
+        deal(USDC, stranger, 10_000e6);
+        vm.prank(treasury);
+        IERC20(USDC).approve(address(book), LIMIT);
         vm.prank(buyer);
+        IERC20(USDC).approve(address(book), type(uint256).max);
+        vm.prank(stranger);
         IERC20(USDC).approve(address(book), type(uint256).max);
     }
 
@@ -61,50 +85,72 @@ contract DeployBasketBookMainnetForkTest is Test {
         _;
     }
 
-    function test_handoverAndBaskets() public forked {
+    function test_handoverAndBasket() public forked {
         assertEq(book.owner(), safe);
-        assertEq(book.funder(), funder);
-        assertEq(book.basketCount(), 4);
-        uint8[4] memory sizes = [5, 7, 6, 4];
-        for (uint32 id = 1; id <= 4; ++id) {
-            BasketBook.Basket memory b = book.getBasket(id);
-            assertTrue(b.enabled);
-            assertEq(b.legs.length, sizes[id - 1]);
-            assertEq(b.minDownBps, 2500);
-            uint256 total;
-            for (uint256 i; i < b.legs.length; ++i) {
-                total += b.legs[i].weightBps;
-                // every feed is the Coinbase feed for the token's own ticker
-                string memory symbol = IERC20Symbol(b.legs[i].stock).symbol();
-                bytes memory ticker = bytes(symbol);
-                assembly {
-                    mstore(ticker, sub(mload(ticker), 1)) // drop the trailing "c"
-                }
-                // older feeds are described "Coinbase AAPL", newer ones "Coinbase AMD / USD"
-                string memory d = IFeedDescription(address(b.legs[i].feed)).description();
-                string memory plain = string.concat("Coinbase ", string(ticker));
-                bool ok = keccak256(bytes(d)) == keccak256(bytes(plain))
-                    || keccak256(bytes(d)) == keccak256(bytes(string.concat(plain, " / USD")));
-                assertTrue(ok, d);
-            }
-            assertEq(total, 10_000);
+        assertEq(book.funder(), treasury);
+        assertEq(book.treasury(), treasury);
+        assertEq(book.quoteSigner(), vm.addr(SIGNER_KEY));
+        assertEq(book.basketCount(), 2);
+        BasketBook.Terms memory t = book.terms();
+        assertEq(t.minPeriods, 3);
+        assertEq(t.maxPeriods, 3);
+        assertEq(t.minGap, 28 days);
+        assertEq(t.maxGap, 35 days);
+        assertEq(t.minGrace, 0);
+        assertEq(t.maxFeeBps, 800);
+        assertEq(t.maxCouponBps, 800);
+
+        string[7] memory tickers = ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "TSLA"];
+        _checkBasket(1, "Big-Tech Five", tickers, 5);
+        _checkBasket(2, "Mag 7", tickers, 7);
+    }
+
+    /// @dev Basket `id` holds the first `n` of `tickers` at equal weights; the last one takes the rounding remainder.
+    function _checkBasket(uint32 id, string memory name, string[7] memory tickers, uint256 n) internal view {
+        BasketBook.Basket memory b = book.getBasket(id);
+        assertEq(b.name, name);
+        assertTrue(b.enabled);
+        assertEq(b.legs.length, n);
+        assertEq(b.minDownBps, 2500);
+        assertEq(b.bandBps, 100);
+        assertEq(b.maxPrincipal, 750e6);
+        assertEq(b.maxOpen, 1_500e6);
+        uint256 weights;
+        for (uint256 i; i < n; ++i) {
+            assertEq(b.legs[i].weightBps, i == n - 1 ? 10_000 - (10_000 / n) * (n - 1) : 10_000 / n);
+            weights += b.legs[i].weightBps;
+            assertEq(b.legs[i].stockDecimals, 8);
+            assertEq(b.legs[i].feedDecimals, 8);
+            // the token is the ticker's Coinbase token and the feed is the Coinbase feed for the same ticker
+            assertEq(IERC20Symbol(b.legs[i].stock).symbol(), string.concat(tickers[i], "c"));
+            string memory d = IFeedDescription(address(b.legs[i].feed)).description();
+            string memory plain = string.concat("Coinbase ", tickers[i]);
+            bool ok = keccak256(bytes(d)) == keccak256(bytes(plain))
+                || keccak256(bytes(d)) == keccak256(bytes(string.concat(plain, " / USD")));
+            assertTrue(ok, d);
+            assertTrue(AeroMarket(address(b.legs[i].market)).routeOf(b.legs[i].stock).pool != address(0));
         }
+        assertEq(weights, 10_000);
     }
 
     /// @dev Run after the real deploy and before the funder Safe approves any USDC, against the latest block:
     ///      LIVE_BASKET_BOOK=0x... LIVE_OWNER_SAFE=0x... LIVE_FUNDER_SAFE=0x... LIVE_QUOTE_SIGNER=0x... REHEARSAL_BLOCK=0 FORK_TESTS=true
     ///      forge test --match-test test_liveDeploymentMatchesTheScript -vv
-    ///      Checks that nothing was changed between the deploy and the handover: owner, signer, funder, terms, and
-    ///      every basket's stocks, feeds, weights and limits equal a fresh run of the script.
+    ///      (LIVE_TREASURY_SAFE defaults to the funder.) Checks that nothing was changed between the deploy and the
+    ///      handover: owner, signer, funder, treasury, terms, and the basket's stocks, feeds, markets, weights and
+    ///      limits equal a fresh run of the script, and the code is the code this repository builds.
     function test_liveDeploymentMatchesTheScript() public forked {
         address liveAddr = vm.envOr("LIVE_BASKET_BOOK", address(0));
         if (liveAddr == address(0)) return;
         BasketBook live = BasketBook(liveAddr);
         address ownerSafe = vm.envAddress("LIVE_OWNER_SAFE");
+        address liveFunder = vm.envAddress("LIVE_FUNDER_SAFE");
         assertTrue(live.owner() == ownerSafe || live.pendingOwner() == ownerSafe, "owner");
-        assertEq(live.funder(), vm.envAddress("LIVE_FUNDER_SAFE"), "funder");
+        assertEq(live.funder(), liveFunder, "funder");
+        assertEq(live.treasury(), vm.envOr("LIVE_TREASURY_SAFE", liveFunder), "treasury");
         assertEq(live.quoteSigner(), vm.envAddress("LIVE_QUOTE_SIGNER"), "signer");
         assertFalse(live.paused());
+        assertEq(liveAddr.codehash, address(book).codehash, "code");
         assertEq(address(live.usdc()), USDC);
         assertEq(address(live.calendar()), address(book.calendar()));
         assertEq(address(live.sequencerFeed()), address(book.sequencerFeed()));
@@ -112,107 +158,209 @@ contract DeployBasketBookMainnetForkTest is Test {
         assertEq(keccak256(abi.encode(live.terms())), keccak256(abi.encode(book.terms())), "terms");
         assertEq(live.basketCount(), book.basketCount(), "basket count");
         assertEq(live.planCount(), 0);
-        address router = address(AeroMarket(address(book.getBasket(1).legs[0].market)).router());
         for (uint32 id = 1; id <= book.basketCount(); ++id) {
-            BasketBook.Basket memory want = book.getBasket(id);
-            BasketBook.Basket memory got = live.getBasket(id);
-            assertEq(got.name, want.name);
-            assertEq(got.enabled, want.enabled);
-            assertEq(got.minDownBps, want.minDownBps);
-            assertEq(got.bandBps, want.bandBps);
-            assertEq(got.maxFeedAge, want.maxFeedAge);
-            assertEq(got.maxPrincipal, want.maxPrincipal);
-            assertEq(got.maxOpen, want.maxOpen);
-            assertEq(got.legs.length, want.legs.length);
-            for (uint256 i; i < want.legs.length; ++i) {
-                assertEq(got.legs[i].stock, want.legs[i].stock);
-                assertEq(address(got.legs[i].feed), address(want.legs[i].feed));
-                assertEq(got.legs[i].weightBps, want.legs[i].weightBps);
-                // the market is the live AeroMarket or the second one: same code, same router, a route for the stock
-                AeroMarket m = AeroMarket(address(got.legs[i].market));
-                assertEq(address(m).codehash, address(want.legs[i].market).codehash, "market code");
-                assertEq(address(m.router()), router);
-                assertTrue(m.routeOf(got.legs[i].stock).pool != address(0));
-            }
+            assertEq(keccak256(abi.encode(live.getBasket(id))), keccak256(abi.encode(book.getBasket(id))), "basket");
         }
     }
 
-    /// @dev A $1,000 position (the launch maximum) on each basket: every stock fills within 1% of its oracle price.
-    function test_openEveryBasket() public forked {
-        if (book.marketClosed(block.timestamp)) {
-            console2.log("market closed at this block: nothing to rehearse");
-            return;
+    /// @dev The whole life of a plan under the keep rule, on the real tokens: open $1,000, pay the first
+    ///      instalment, miss the second, get stopped. The buyer keeps half of every stock; the rest goes to the
+    ///      funder. Everyone claims and the book is left empty.
+    function test_openPayStop_keepRule() public forked {
+        if (_closed()) return;
+        uint256 treasuryBefore = IERC20(USDC).balanceOf(treasury);
+        uint256 buyerBefore = IERC20(USDC).balanceOf(buyer);
+        uint256 planId = _open();
+        BasketBook.Basket memory b = book.getBasket(1);
+        uint128[] memory units = book.getPlan(planId).units;
+
+        // Day 0: the buyer paid the down payment and the fee; the Safe put in the principal and the coupons.
+        assertEq(buyerBefore - IERC20(USDC).balanceOf(buyer), DOWN + FEE);
+        assertEq(treasuryBefore - IERC20(USDC).balanceOf(treasury), PRINCIPAL + COUPONS);
+        assertEq(IERC20(USDC).allowance(treasury, address(book)), LIMIT - PRINCIPAL - COUPONS);
+        assertEq(IERC20(USDC).balanceOf(address(book)), FEE + COUPONS, "all of the position was spent on stock");
+        assertEq(book.claimable(treasury, USDC), FEE);
+        uint256 value;
+        for (uint256 i; i < 5; ++i) {
+            assertGt(units[i], 0);
+            assertEq(IERC20(b.legs[i].stock).balanceOf(address(book)), units[i]);
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 4, "a quarter is the buyer's at once");
+            (, int256 answer,,,) = b.legs[i].feed.latestRoundData();
+            value += uint256(units[i]) * uint256(answer) / 1e10;
         }
-        for (uint32 id = 1; id <= 4; ++id) {
-            uint256 planId = _open(id, 750e6);
-            BasketBook.Plan memory p = book.getPlan(planId);
-            BasketBook.Basket memory b = book.getBasket(id);
-            uint256 value = book.valueNow(planId);
-            console2.log(b.name, "value of a 1,000 USDC position:", value);
-            assertGe(value, 990e6);
-            assertLe(value, 1010e6);
-            for (uint256 i; i < p.units.length; ++i) {
-                assertGt(p.units[i], 0);
-                assertEq(IERC20(b.legs[i].stock).balanceOf(address(book)) >= p.units[i], true);
-            }
+        console2.log("value of the 1,000 USDC position at the feed prices:", value);
+        assertGe(value, 990e6);
+        assertLe(value, 1010e6);
+
+        // Day 35: the first instalment. The funder gets it with the first coupon; a second quarter is the buyer's.
+        vm.warp(book.nextDue(planId));
+        assertEq(book.nextPayment(planId), 250e6);
+        vm.prank(buyer);
+        book.pay(planId);
+        assertEq(book.claimable(treasury, USDC), FEE + 250e6 + COUPON_1);
+        for (uint256 i; i < 5; ++i) {
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 2);
         }
+
+        // Day 70 passes unpaid. Nobody but the buyer can stop the plan until then; after it, anyone can.
+        uint256 at = book.defaultAt(planId);
+        vm.warp(at);
+        vm.prank(stranger);
+        vm.expectRevert(abi.encodeWithSelector(BasketBook.NotInDefault.selector, planId, at));
+        book.stop(planId);
+        vm.warp(at + 1);
+        vm.prank(stranger);
+        book.stop(planId);
+
+        BasketBook.Plan memory p = book.getPlan(planId);
+        assertEq(uint8(p.status), uint8(BasketBook.Status.Stopped));
+        assertEq(p.balance, 500e6, "what the buyer did not pay, and does not owe");
+        assertEq(book.openPrincipal(1), 0);
+        // The coupon of the period the plan stopped in is paid; the last coupon goes back to the treasury.
+        assertEq(book.claimable(treasury, USDC), FEE + 250e6 + COUPON_1 + COUPON_2 + COUPON_3);
+        assertEq(IERC20(USDC).balanceOf(address(book)), book.claimable(treasury, USDC));
+
+        // Everyone pulls what is theirs: real token transfers.
+        for (uint256 i; i < 5; ++i) {
+            IERC20 stock = IERC20(b.legs[i].stock);
+            uint256 kept = uint256(units[i]) / 2;
+            assertEq(book.claimable(treasury, address(stock)), units[i] - kept);
+            vm.prank(buyer);
+            book.claim(address(stock), buyer);
+            book.claimFor(treasury, address(stock));
+            assertEq(stock.balanceOf(buyer), kept, "the buyer keeps what was paid for");
+            assertEq(stock.balanceOf(treasury), units[i] - kept, "the unpaid units are the funder's");
+            assertEq(stock.balanceOf(address(book)), 0);
+        }
+        book.claimFor(treasury, USDC);
         assertEq(IERC20(USDC).balanceOf(address(book)), 0);
-        assertEq(IERC20(USDC).allowance(funder, address(book)), 10_000e6 - 4 * 750e6);
+        // The Safe is 500 USDC short in cash, holds the unpaid half of the stock, and keeps the fee.
+        assertEq(IERC20(USDC).balanceOf(treasury), treasuryBefore - 500e6 + FEE);
     }
 
-    /// @dev Pay off one plan and walk away from another: the stock leaves the book to the right accounts.
-    function test_payoffAndWalkAway() public forked {
-        if (book.marketClosed(block.timestamp)) return;
-        uint256 a = _open(2, 750e6);
-        uint256 b = _open(3, 750e6);
-        BasketBook.Basket memory mag7 = book.getBasket(2);
-        uint128[] memory units = book.getPlan(a).units;
+    /// @dev Three payments on time: every unit is the buyer's and the funder has the principal and every coupon.
+    function test_payEveryInstalment() public forked {
+        if (_closed()) return;
+        uint256 treasuryBefore = IERC20(USDC).balanceOf(treasury);
+        uint256 planId = _open();
+        BasketBook.Basket memory b = book.getBasket(1);
+        uint128[] memory units = book.getPlan(planId).units;
+        for (uint256 i; i < 3; ++i) {
+            vm.warp(book.nextDue(planId));
+            vm.prank(i == 1 ? stranger : buyer); // anyone may pay for a plan
+            assertEq(book.pay(planId), 250e6);
+        }
+        assertEq(uint8(book.getPlan(planId).status), uint8(BasketBook.Status.Repaid));
+        for (uint256 i; i < 5; ++i) {
+            book.claimFor(buyer, b.legs[i].stock);
+            assertEq(IERC20(b.legs[i].stock).balanceOf(buyer), units[i]);
+            assertEq(IERC20(b.legs[i].stock).balanceOf(address(book)), 0);
+        }
+        book.claimFor(treasury, USDC);
+        assertEq(IERC20(USDC).balanceOf(treasury), treasuryBefore + FEE, "principal and coupons back, plus the fee");
+        assertEq(IERC20(USDC).balanceOf(address(book)), 0);
+    }
+
+    /// @dev The second basket on the real tokens: a $1,000 Mag 7 plan buys all seven stocks through the pools at
+    ///      the live prices. The buyer stops at once and keeps the quarter that the down payment paid for.
+    function test_magSeven_openAndStop() public forked {
+        if (_closed()) return;
+        uint256 treasuryBefore = IERC20(USDC).balanceOf(treasury);
+        vm.warp(vm.getBlockTimestamp() + 1);
+        BasketBook.Quote memory q = _quote();
+        q.basket = 2;
+        q.fee = MAG7_FEE;
+        (q.coupons[0], q.coupons[1], q.coupons[2]) = (MAG7_COUPON_1, MAG7_COUPON_2, MAG7_COUPON_3);
+        bytes memory sig = _sign(q);
+        vm.prank(buyer);
+        uint256 planId = book.openPlan(q, sig, DOWN + MAG7_FEE);
+
+        BasketBook.Basket memory b = book.getBasket(2);
+        uint128[] memory units = book.getPlan(planId).units;
+        assertEq(units.length, 7);
+        assertEq(book.openPrincipal(2), PRINCIPAL);
+        assertEq(book.openPrincipal(1), 0);
+        assertEq(
+            treasuryBefore - IERC20(USDC).balanceOf(treasury), PRINCIPAL + MAG7_COUPON_1 + MAG7_COUPON_2 + MAG7_COUPON_3
+        );
+        uint256 value;
+        for (uint256 i; i < 7; ++i) {
+            assertGt(units[i], 0);
+            assertEq(IERC20(b.legs[i].stock).balanceOf(address(book)), units[i]);
+            (, int256 answer,,,) = b.legs[i].feed.latestRoundData();
+            value += uint256(units[i]) * uint256(answer) / 1e10;
+        }
+        console2.log("value of the 1,000 USDC Mag 7 position at the feed prices:", value);
+        assertGe(value, 990e6);
+        assertLe(value, 1010e6);
 
         vm.prank(buyer);
-        book.payoff(a);
-        for (uint256 i; i < units.length; ++i) {
-            book.claimFor(buyer, mag7.legs[i].stock);
-            assertEq(IERC20(mag7.legs[i].stock).balanceOf(buyer), units[i]);
+        book.stop(planId);
+        for (uint256 i; i < 7; ++i) {
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 4);
+            assertEq(book.claimable(treasury, b.legs[i].stock), units[i] - uint256(units[i]) / 4);
         }
-        book.claimFor(funder, USDC);
-        assertGt(IERC20(USDC).balanceOf(funder), 10_000e6 - 1500e6 + 750e6);
+        assertEq(book.openPrincipal(2), 0);
+    }
 
-        BasketBook.Basket memory ai = book.getBasket(3);
-        uint256 owed = book.owedNow(b);
+    /// @dev Stopping reads no price: the buyer can stop on a Saturday, when the feeds are frozen and no plan can open.
+    function test_stopAtTheWeekend_openRefused() public forked {
+        if (_closed()) return;
+        uint256 planId = _open();
+        vm.warp(1797076800); // Saturday 12 Dec 2026, 12:00 UTC
+        assertTrue(book.marketClosed(block.timestamp));
+
+        BasketBook.Quote memory q = _quote();
+        bytes memory sig = _sign(q);
         vm.prank(buyer);
-        book.settle(b);
-        uint256 funderValue;
-        for (uint256 i; i < ai.legs.length; ++i) {
-            uint256 f = book.claimable(funder, ai.legs[i].stock);
-            assertGt(f, 0);
-            assertGt(book.claimable(buyer, ai.legs[i].stock), 0);
-            (, int256 answer,,,) = ai.legs[i].feed.latestRoundData();
-            funderValue += f * uint256(answer) / 1e10;
-            book.claimFor(funder, ai.legs[i].stock);
+        vm.expectRevert(BasketBook.MarketClosed.selector);
+        book.openPlan(q, sig, type(uint256).max);
+
+        vm.prank(buyer);
+        book.stop(planId);
+        BasketBook.Basket memory b = book.getBasket(1);
+        uint128[] memory units = book.getPlan(planId).units;
+        for (uint256 i; i < 5; ++i) {
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 4);
+            assertEq(book.claimable(treasury, b.legs[i].stock), units[i] - uint256(units[i]) / 4);
         }
-        assertApproxEqAbs(funderValue, owed, 100);
+        // Stopped in the first period: its coupon is paid, the other two go back.
+        assertEq(book.claimable(treasury, USDC), FEE + COUPONS);
+    }
+
+    function _closed() internal view returns (bool closed) {
+        closed = book.marketClosed(block.timestamp);
+        if (closed) console2.log("market closed at this block: nothing to rehearse");
+    }
+
+    function _quote() internal returns (BasketBook.Quote memory q) {
+        q.buyer = buyer;
+        q.basket = 1;
+        q.principal = PRINCIPAL;
+        q.downBps = 2500;
+        q.fee = FEE;
+        q.due = new uint32[](3);
+        (q.due[0], q.due[1], q.due[2]) = (35 days, 70 days, 98 days);
+        q.coupons = new uint128[](3);
+        (q.coupons[0], q.coupons[1], q.coupons[2]) = (COUPON_1, COUPON_2, COUPON_3);
+        q.grace = 0;
+        q.expiry = uint64(vm.getBlockTimestamp() + 120);
+        q.nonce = nonce++;
+    }
+
+    function _sign(BasketBook.Quote memory q) internal view returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_KEY, book.hashQuote(q));
+        return abi.encodePacked(r, s, v);
     }
 
     /// @dev AeroMarket refuses a pool whose price already moved in the same second (PoolBusy), so each open here
     ///      gets its own second. On mainnet a buyer who hits this retries.
-    function _open(uint32 basket, uint128 principal) internal returns (uint256) {
+    function _open() internal returns (uint256) {
         vm.warp(vm.getBlockTimestamp() + 1);
-        BasketBook.Quote memory q = BasketBook.Quote({
-            buyer: buyer,
-            basket: basket,
-            principal: principal,
-            downBps: 2500,
-            ratePpb: 5_506_849, // 6.7% a year
-            feeBps: 0,
-            periods: 6,
-            period: 30 days,
-            grace: 5 days,
-            expiry: uint64(vm.getBlockTimestamp() + 120),
-            nonce: nonce++
-        });
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(SIGNER_KEY, book.hashQuote(q));
+        BasketBook.Quote memory q = _quote();
+        bytes memory sig = _sign(q);
         vm.prank(buyer);
-        return book.openPlan(q, abi.encodePacked(r, s, v), type(uint256).max);
+        return book.openPlan(q, sig, DOWN + FEE);
     }
 }
 

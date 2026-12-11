@@ -28,7 +28,10 @@ export interface Menu {
   /** When the pricing job produced this menu (ISO 8601, UTC). */
   generatedAt: string;
   stocks: MenuStock[];
-  /** Pooled basket plans on BasketBook. Absent when none are offered. */
+  /**
+   * Basket terms for BasketBook version 1. Still parsed and passed through by GET /api/menu, but basket quotes no
+   * longer read them: version 2 prices come from own-pricing.ts.
+   */
   baskets?: MenuBasket[];
 }
 
@@ -134,12 +137,6 @@ export function findTerm(menu: Menu, stock: Address, periods: number, downBps?: 
     .filter((t) => t.periods === periods && (downBps === undefined || t.downBps === downBps))
     .sort((a, b) => a.downBps - b.downBps)[0];
   return s && term ? { stock: s, term } : null;
-}
-
-export function findBasketTerm(menu: Menu, id: number, periods: number, downBps: number): { basket: MenuBasket; term: MenuTerm } | null {
-  const b = menu.baskets?.find((x) => x.id === id);
-  const term = b?.terms.find((t) => t.periods === periods && t.downBps === downBps);
-  return b && term ? { basket: b, term } : null;
 }
 
 /** Fetches and validates the published menu. Throws on any failure. */

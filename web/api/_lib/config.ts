@@ -1,4 +1,5 @@
 import { getAddress, isAddress, isHex, type Address, type Hex } from 'viem';
+import { ownBasketBook } from './own-deployed.js';
 
 /** Thrown when the deployment is missing or has bad settings. Quotes are refused, never signed. */
 export class ConfigError extends Error {}
@@ -10,8 +11,15 @@ export interface Config {
   chainId: typeof BASE_MAINNET | typeof BASE_SEPOLIA;
   rpcUrl: string;
   planBook: Address;
-  /** BasketBook (pooled basket plans). Null when BASKET_BOOK_ADDRESS is unset: basket quotes are refused. */
+  /**
+   * BasketBook version 2 (Lium Own baskets): OWN_BASKET_BOOK_ADDRESS when set, else the address committed in
+   * own-deployed.ts. Null: every basket is priced but not open yet. The old BASKET_BOOK_ADDRESS names the
+   * version-1 contract and is not read.
+   */
   basketBook: Address | null;
+  /** Basket plans: seconds of grace after each instalment date, and the length of one "day" of the schedule. */
+  ownGrace: number;
+  ownDaySeconds: number;
   signerKey: Hex;
   menuUrl: string;
   /** Seconds a signed quote stays valid. */
@@ -79,9 +87,8 @@ export function loadConfig(env: Env = process.env): Config {
 
   const planBook = need(env, 'PLANBOOK_ADDRESS');
   if (!isAddress(planBook)) throw new ConfigError('PLANBOOK_ADDRESS is not an address');
-  // A malformed BASKET_BOOK_ADDRESS turns baskets off; it must not stop stock quotes.
-  const basketRaw = env.BASKET_BOOK_ADDRESS?.trim();
-  const basketBook = basketRaw && isAddress(basketRaw) ? basketRaw : undefined;
+  // A malformed OWN_BASKET_BOOK_ADDRESS leaves baskets not open; it must not stop stock quotes.
+  const basketBook = ownBasketBook(chainId, env.OWN_BASKET_BOOK_ADDRESS);
   const signerKey = need(env, 'QUOTE_SIGNER_KEY');
   if (!isHex(signerKey) || signerKey.length !== 66) throw new ConfigError('QUOTE_SIGNER_KEY must be a 32-byte hex key');
 
@@ -119,11 +126,17 @@ export function loadConfig(env: Env = process.env): Config {
   const grace = int(env, 'PLAN_GRACE_SECONDS', 3 * 86400, 0, 366 * 86400);
   if (grace > period) throw new ConfigError('PLAN_GRACE_SECONDS cannot be longer than PLAN_PERIOD_SECONDS');
 
+  // A shorter "day" lets a test network run a basket plan's 98 days in minutes. Never on Base mainnet.
+  const ownDaySeconds = int(env, 'OWN_DAY_SECONDS', 86400, 1, 86400);
+  if (mainnet && ownDaySeconds !== 86400) throw new ConfigError('OWN_DAY_SECONDS must be 86400 on Base mainnet');
+
   return {
     chainId,
     rpcUrl,
     planBook: getAddress(planBook),
-    basketBook: basketBook ? getAddress(basketBook) : null,
+    basketBook,
+    ownGrace: int(env, 'OWN_GRACE_SECONDS', 0, 0, 366 * 86400),
+    ownDaySeconds,
     signerKey: signerKey as Hex,
     menuUrl,
     quoteTtl: int(env, 'QUOTE_TTL_SECONDS', 120, 30, 600),

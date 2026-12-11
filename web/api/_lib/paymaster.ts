@@ -6,6 +6,8 @@ import { decodeFunctionData, getAddress, isAddress, isHex, parseAbi, slice, toFu
  * a PlanBook action, or USDC.approve with PlanBook as the spender. Anything else is refused before CDP sees it.
  * CDP's own allowlist and per-user limits (set in the CDP dashboard) still apply on top.
  */
+import { ownBasketBook } from './own-deployed.js';
+
 export const PAYMASTER_METHODS = new Set(['pm_getPaymasterStubData', 'pm_getPaymasterData']);
 
 export const USDC: Record<number, Address> = {
@@ -22,12 +24,12 @@ export const PLANBOOK_SPONSORED = [
   'claim(address,address)',
 ].map((sig) => toFunctionSelector(`function ${sig}`));
 
-/** The BasketBook functions a buyer's wallet sends. */
+/** The BasketBook (version 2) functions a buyer's wallet sends. api-tests/paymaster.test.ts checks them against the compiled contract. */
 export const BASKETBOOK_SPONSORED = [
-  'openPlan((address,uint32,uint128,uint16,uint32,uint16,uint16,uint32,uint32,uint64,uint256),bytes,uint256)',
+  'openPlan((address,uint32,uint128,uint16,uint128,uint32[],uint128[],uint32,uint64,uint256),bytes,uint256)',
   'pay(uint256)',
   'payoff(uint256)',
-  'settle(uint256)',
+  'stop(uint256)',
   'claim(address,address)',
 ].map((sig) => toFunctionSelector(`function ${sig}`));
 
@@ -86,6 +88,7 @@ export function paymasterConfig(env: Record<string, string | undefined>): Paymas
   const planBook = env.PLANBOOK_ADDRESS?.trim();
   const usdc = env.USDC_ADDRESS?.trim() || USDC[chainId];
   if (!url || !/^https:\/\//.test(url) || !(chainId in USDC) || !planBook || !isAddress(planBook) || !usdc || !isAddress(usdc)) return null;
-  const basketBook = env.BASKET_BOOK_ADDRESS?.trim();
-  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc), ...(basketBook && isAddress(basketBook) ? { basketBook: getAddress(basketBook) } : {}) } };
+  // BasketBook version 2 only: the old BASKET_BOOK_ADDRESS names the version-1 contract and is not read.
+  const basketBook = ownBasketBook(chainId, env.OWN_BASKET_BOOK_ADDRESS);
+  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc), ...(basketBook ? { basketBook } : {}) } };
 }

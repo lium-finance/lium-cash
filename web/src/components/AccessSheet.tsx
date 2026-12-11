@@ -19,9 +19,10 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
 /**
  * The access checklist (D4, DT2): invite, Coinbase check, acknowledgement. Opens from Pay on the first plan;
  * never shown on Your plans. `onReady` continues to Pay once all three are done. On Base the Coinbase step is
- * left out while the service has that check switched off.
+ * left out while the service has that check switched off. `rule` replaces the sentences about how a plan works
+ * (basket plans end by the keep rule, not by a split at that day's price); the country sentence stays.
  */
-export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onClose }: {
+export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onClose, rule }: {
   wallet: Address;
   access: Access | undefined;
   ack: boolean;
@@ -29,6 +30,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
   onUpdate: (a: Access) => void;
   onReady: () => void;
   onClose: () => void;
+  rule?: string;
 }) {
   const [code, setCode] = useState('');
   const [checking, setChecking] = useState(false);
@@ -99,8 +101,8 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
           <label className="ack">
             <input type="checkbox" checked={ticked || ack} disabled={ack} onChange={(e) => setTicked(e.target.checked)} />
             <span>
-              I pay part today and the rest in payments. If I stop paying, LIUM takes stock worth what I still owe at that day's
-              price, and the rest is mine. I'm not in the United States or the United Kingdom.
+              {rule ?? "I pay part today and the rest in payments. If I stop paying, LIUM takes stock worth what I still owe at that day's price, and the rest is mine."}{' '}
+              I'm not in the United States or the United Kingdom.
             </span>
           </label>
           {!ack && <button className="btn btn-outline btn-sm" style={{ marginTop: 'var(--space-2)' }} disabled={!ticked} onClick={onAck}>I understand</button>}
