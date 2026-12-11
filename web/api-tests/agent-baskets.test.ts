@@ -10,6 +10,7 @@ import { basketBookAbi } from '../api/_lib/basket.js';
 import { agentBasketPlan, basketPaymentsToCome, basketPlansReader, type BasketPlans, type RawBasketPlan } from '../api/_lib/basket-plans.js';
 import { builderDataSuffix, txSuffix } from '../api/_lib/builder-code.js';
 import { calendarFeed } from '../api/_lib/calendar.js';
+import { OWN_BASKET_BOOK } from '../api/_lib/own-deployed.js';
 import { OWN_TOKENS } from '../api/_lib/own-pricing.js';
 import { plansFromEnv, walletPlans, type PlansDeps, type RawPlan, type Usdc } from '../api/_lib/plans.js';
 import { BUYER, NOW, NVDA, PLANBOOK, RATE_12_APR } from './helpers.js';
@@ -236,7 +237,9 @@ describe('the basket plans reader', () => {
 
   it('is built from the settings only where a BasketBook version 2 address is set', () => {
     const env = { PLANBOOK_ADDRESS: PLANBOOK, QUOTE_CHAIN_ID: '8453', QUOTE_RPC_URL: 'https://rpc.invalid' };
-    expect(plansFromEnv(env)?.baskets).toBeUndefined(); // the committed address for Base is not set yet
+    // With no setting, the committed address decides (own-deployed.ts): Base has one, the test network has none.
+    expect(plansFromEnv(env)?.baskets?.book ?? null).toBe(OWN_BASKET_BOOK[8453]);
+    expect(plansFromEnv({ ...env, QUOTE_CHAIN_ID: '84532' })?.baskets).toBeUndefined();
     expect(plansFromEnv({ ...env, OWN_BASKET_BOOK_ADDRESS: 'off' })?.baskets).toBeUndefined();
     expect(plansFromEnv({ ...env, OWN_BASKET_BOOK_ADDRESS: BASKETBOOK })?.baskets?.book).toBe(BASKETBOOK);
   });
