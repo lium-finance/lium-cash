@@ -95,6 +95,15 @@ describe('a quote that passes every check', () => {
     expect(book.calls.snapshot[0]).toEqual([NVDA, BigInt(NOW + 7), BigInt(NOW + 127)]);
   });
 
+  it('signs while the pool is at most 1% below the feed, and the limit can be switched off', async () => {
+    const at = deps();
+    at.book.liveOver = { poolDiscountBps: 100 };
+    granted(await makeQuote(REQUEST, 'SG', at.d));
+    const off = deps({ config: config({ QUOTE_MAX_POOL_DISCOUNT_BPS: '0' }) });
+    off.book.liveOver = { poolDiscountBps: 5000 };
+    granted(await makeQuote(REQUEST, 'SG', off.d));
+  });
+
   it('checks Coinbase Verifications before binding an invite', async () => {
     const { d, verifier, invites } = deps();
     verifier.result = { ok: false, reason: 'no_verified_account' };
@@ -151,6 +160,7 @@ describe('refusals', () => {
     ['stock_full', ({ book }) => { book.liveOver = { capacityLeft: 649_999_999n }; }],
     ['quotes_unavailable', ({ book }) => { book.liveOver = { funderAllowance: 1n }; }],
     ['quotes_unavailable', ({ book }) => { book.liveOver = { funderBalance: 1n }; }],
+    ['price_unavailable', ({ book }) => { book.liveOver = { poolDiscountBps: 101 }; }],
   ];
   it.each(cases.map((c, i) => [i, ...c] as const))('#%i %s', async (_i, code, setup, body, country) => {
     const x = deps();

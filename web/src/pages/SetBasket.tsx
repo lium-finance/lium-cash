@@ -9,9 +9,8 @@ import { AccessSheet } from '../components/AccessSheet';
 import { WalletButton } from '../components/Layout';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
-import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, UNITS_PER_CENT } from '../lib/amount';
+import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT } from '../lib/amount';
 import { useBasket, yearlyRate } from '../lib/baskets';
-import { fundedRoom } from '../lib/plans';
 import { dateTime, duration, usd, usdCents } from '../lib/format';
 import { useMarket, useMenu } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
@@ -46,14 +45,14 @@ export function SetBasket() {
   const downs = useMemo(() => (basket?.terms ?? []).filter((t) => t.periods === periods).sort((a, b) => a.downBps - b.downBps), [basket, periods]);
   const term = downs.find((t) => t.downBps === downPick) ?? downs[0];
 
-  const [amountText, setAmountText] = useState('1000');
-  const cents = parseCents(amountText);
-  // The most a plan can have funded right now: the room under the basket's cap, or what LIUM can fund, if that is less.
-  const room = fundedRoom(live.room, live.funded);
+  const [typed, setAmountText] = useState<string | null>(null);
   const limits = amountLimits({
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
-    maxPrincipal: live.config?.maxPrincipal, room,
+    maxPrincipal: live.config?.maxPrincipal, room: live.room, funded: live.funded,
   });
+  // Until the buyer types, the field holds an amount a plan can start with.
+  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const cents = parseCents(amountText);
   const amountError = checkAmount(cents, limits)?.replace(/stock/g, 'basket') ?? null;
 
   const principal = cents !== null && term ? (cents * UNITS_PER_CENT * BigInt(10_000 - term.downBps)) / 10_000n : 0n;

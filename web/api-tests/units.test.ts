@@ -1,3 +1,4 @@
+import { discountBps } from '../api/_lib/chain.js';
 import { readFileSync } from 'node:fs';
 import { encodeAbiParameters, keccak256, toBytes, zeroHash } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
@@ -223,5 +224,16 @@ describe('invites', () => {
   it('throws on store errors', async () => {
     const store = upstashInvites('https://redis.example', 'tok', (async () => new Response('{"error":"WRONGPASS"}')) as any);
     await expect(store.admit(BUYER, 'LIUM-ABCD')).rejects.toThrow('WRONGPASS');
+  });
+});
+
+describe('pool price against the feed', () => {
+  // Read on Base, 11 Dec 2026: AAPLc pool tick -12272 (USDC is token0, 8 and 6 decimals), feed 341.473.
+  const aapl = { tick: -12272, usdcIsToken0: true, stockDecimals: 8, usdcDecimals: 6, answer: 34_147_300_000n, feedDecimals: 8 };
+  it('measures how far the pool sits below the feed', () => {
+    expect(discountBps(aapl)).toBe(10);
+    expect(discountBps({ ...aapl, tick: aapl.tick + 200 })).toBeGreaterThan(190); // a higher tick is a cheaper stock here
+    expect(discountBps({ ...aapl, tick: aapl.tick - 200 })).toBe(0); // dearer than the feed: no discount
+    expect(discountBps({ ...aapl, tick: -aapl.tick, usdcIsToken0: false })).toBe(10);
   });
 });

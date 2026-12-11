@@ -16,6 +16,8 @@ export interface Config {
   menuUrl: string;
   /** Seconds a signed quote stays valid. */
   quoteTtl: number;
+  /** Refuse to sign while the pool's price is more than this far below the feed's, in basis points. 0 turns the check off. */
+  maxPoolDiscountBps: number;
   /** Oldest menu (seconds since `generatedAt`) that may still be quoted. */
   menuMaxAge: number;
   /** Seconds between due dates, and grace after each, written into every quote. */
@@ -125,6 +127,8 @@ export function loadConfig(env: Env = process.env): Config {
     signerKey: signerKey as Hex,
     menuUrl,
     quoteTtl: int(env, 'QUOTE_TTL_SECONDS', 120, 30, 600),
+    // Only Base mainnet trades through pools the check can read; test networks use a test market.
+    maxPoolDiscountBps: int(env, 'QUOTE_MAX_POOL_DISCOUNT_BPS', chainId === 8453 ? 100 : 0, 0, 10_000),
     menuMaxAge: int(env, 'MENU_MAX_AGE_SECONDS', 48 * 3600, 3600, 7 * 86400),
     period,
     grace,

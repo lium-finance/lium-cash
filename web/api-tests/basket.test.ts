@@ -52,6 +52,7 @@ class FakeBasketBook implements BasketReader {
       instalment: instalmentFor(a.principal, BigInt(a.ratePpb), BigInt(a.periods)),
       funderAllowance: 10_000_000_000n,
       funderBalance: 10_000_000_000n,
+      poolDiscountBps: 0,
       ...this.liveOver,
     };
   }
@@ -268,6 +269,7 @@ describe('basket quote refusals', () => {
     ['stock_full', ({ book }) => { book.liveOver = { capacityLeft: 749_999_999n }; }],
     ['quotes_unavailable', ({ book }) => { book.liveOver = { funderAllowance: 1n }; }],
     ['quotes_unavailable', ({ book }) => { book.liveOver = { funderBalance: 1n }; }],
+    ['price_unavailable', ({ book }) => { book.liveOver = { poolDiscountBps: 101 }; }],
   ];
   it.each(cases.map((c, i) => [i, ...c] as const))('#%i %s', async (_i, code, setup, body, country) => {
     const x = basketDeps();

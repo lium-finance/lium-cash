@@ -128,6 +128,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
 | `MIN_POSITION_USD`, `MAX_POSITION_USD` | `50`, `1000` | Launch limits |
 | `QUOTE_TTL_SECONDS` | `120` | 30 to 600 |
+| `QUOTE_MAX_POOL_DISCOUNT_BPS` | `100` on Base mainnet, `0` elsewhere | Refuse to sign while a stock's pool price is more than this far below its Chainlink price (100 = 1%). `0` turns the check off |
 | `MENU_MAX_AGE_SECONDS` | `172800` | 48 hours |
 | `PLAN_PERIOD_SECONDS`, `PLAN_GRACE_SECONDS` | `2592000`, `259200` | Must fit PlanBook's envelope |
 | `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | | Email reminders: the confirmation code is sent from here. Without both, the email channel stays hidden. Sensitive |

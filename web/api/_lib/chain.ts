@@ -1,4 +1,4 @@
-import { BaseError, ContractFunctionRevertedError, erc20Abi, type Address, type PublicClient } from 'viem';
+import { BaseError, ContractFunctionRevertedError, erc20Abi, parseAbi, type Address, type PublicClient } from 'viem';
 import { planBookAbi } from './abi.js';
 
 export interface StockConfig {
@@ -42,6 +42,49 @@ export interface LiveFigures {
   instalment: bigint;
   funderAllowance: bigint;
   funderBalance: bigint;
+  /** How far the pool's price sits below the feed's, in basis points; the largest across a basket's stocks. 0 when not below. */
+  poolDiscountBps: number;
+}
+
+const poolAbi = parseAbi([
+  'struct Route { address pool; int24 tickSpacing; bool usdcIsToken0; }',
+  'function routeOf(address stock) view returns (Route)',
+  'function slot0() view returns (uint160, int24 tick, uint16, uint16, uint16, bool)',
+  'function latestRoundData() view returns (uint80, int256 answer, uint256, uint256, uint80)',
+]);
+
+export interface PricedStock { stock: Address; feed: Address; market: Address; stockDecimals: number; feedDecimals: number }
+
+/** The pool's spot price as a discount to the feed's, in basis points (0 when the pool is not cheaper). */
+export function discountBps(o: { tick: number; usdcIsToken0: boolean; stockDecimals: number; usdcDecimals: number; answer: bigint; feedDecimals: number }): number {
+  // A Slipstream tick is log base 1.0001 of token1 per token0, in raw units.
+  const usdcPerUnit = 1.0001 ** (o.usdcIsToken0 ? -o.tick : o.tick);
+  const pool = usdcPerUnit * 10 ** (o.stockDecimals - o.usdcDecimals);
+  const feed = Number(o.answer) / 10 ** o.feedDecimals;
+  return Math.max(0, Math.round((1 - pool / feed) * 10_000));
+}
+
+/**
+ * The largest pool-below-feed discount across `stocks`. A buyer who opens while the pool is cheaper than the feed and
+ * walks away at once leaves LIUM selling below what it funded, so the quote service refuses past a limit.
+ */
+export async function poolDiscountBps(client: PublicClient, stocks: readonly PricedStock[], usdcDecimals: number): Promise<number> {
+  const first = await client.multicall({
+    allowFailure: false,
+    contracts: stocks.flatMap((s) => [
+      { address: s.market, abi: poolAbi, functionName: 'routeOf', args: [s.stock] } as const,
+      { address: s.feed, abi: poolAbi, functionName: 'latestRoundData' } as const,
+    ]),
+  });
+  const routes = stocks.map((_, i) => first[2 * i] as { pool: Address; usdcIsToken0: boolean });
+  const slots = await client.multicall({
+    allowFailure: false,
+    contracts: routes.map((r) => ({ address: r.pool, abi: poolAbi, functionName: 'slot0' } as const)),
+  });
+  return Math.max(...stocks.map((s, i) => discountBps({
+    tick: slots[i][1], usdcIsToken0: routes[i].usdcIsToken0, stockDecimals: s.stockDecimals, usdcDecimals,
+    answer: (first[2 * i + 1] as readonly [bigint, bigint, bigint, bigint, bigint])[1], feedDecimals: s.feedDecimals,
+  })));
 }
 
 /** Raised when PlanBook cannot price the stock right now (stale or bad feed, sequencer down, market closed). */
@@ -49,7 +92,7 @@ export class PriceUnavailable extends Error {}
 
 export interface BookReader {
   snapshot(stock: Address, now: bigint, expiry: bigint): Promise<BookSnapshot>;
-  live(args: { snap: BookSnapshot; stock: Address; principal: bigint; downBps: number; feeBps: number; ratePpb: number; periods: number }): Promise<LiveFigures>;
+  live(args: { snap: BookSnapshot; stock: Address; principal: bigint; downBps: number; feeBps: number; ratePpb: number; periods: number; poolCheck: boolean }): Promise<LiveFigures>;
 }
 
 const PRICE_ERRORS = new Set(['StalePrice', 'BadPrice', 'SequencerDown', 'MarketClosed']);
@@ -89,7 +132,7 @@ export function planBookReader(client: PublicClient, book: Address): BookReader 
       };
     },
 
-    async live({ snap, stock, principal, downBps, feeBps, ratePpb, periods }) {
+    async live({ snap, stock, principal, downBps, feeBps, ratePpb, periods, poolCheck }) {
       // allowFailure: true keeps each call's own revert reason (capacityLeft reverts while the price is not live).
       const results = await client.multicall({
         allowFailure: true,
@@ -106,7 +149,12 @@ export function planBookReader(client: PublicClient, book: Address): BookReader 
         if (r.status === 'failure') throw priceErrorOr(r.error);
       }
       const [capacityLeft, down, fee, instalment, funderAllowance, funderBalance] = results.map((r) => r.result as bigint);
-      return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance };
+      let discount = 0;
+      if (poolCheck) {
+        const sc = await client.readContract({ ...c, functionName: 'stockConfig', args: [stock] });
+        discount = await poolDiscountBps(client, [{ stock, feed: sc.feed, market: sc.market, stockDecimals: sc.stockDecimals, feedDecimals: sc.feedDecimals }], snap.usdcDecimals);
+      }
+      return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance, poolDiscountBps: discount };
     },
   };
 }
