@@ -271,10 +271,10 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
   }
   const textOf = (r: unknown) => ((r as { content: { text: string }[] }).content[0].text);
 
-  it('offers three read-only tools', async () => {
+  it('offers four read-only tools', async () => {
     const client = await connect(deps([plan()]));
     const { tools } = await client.listTools();
-    expect(tools.map((t) => t.name)).toEqual(['list_plans', 'get_plan', 'prepare_payment']);
+    expect(tools.map((t) => t.name)).toEqual(['list_plans', 'get_plan', 'prepare_payment', 'what_if']);
     for (const t of tools) expect(t.annotations?.readOnlyHint).toBe(true);
     expect(client.getInstructions()).toMatch(/never taken automatically/);
   });
@@ -300,6 +300,25 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
     const missing = await client.callTool({ name: 'prepare_payment', arguments: { plan_id: '99', payer: PAYER } });
     expect(missing.isError).toBe(true);
     expect(textOf(missing)).toBe('There is no plan 99 on Base.');
+  });
+
+  it('answers what_if under the keep rule without reading the chain', async () => {
+    const d = deps([]);
+    d.reader.plansOf = async () => { throw new Error('what_if must not read the chain'); };
+    d.reader.plan = async () => { throw new Error('what_if must not read the chain'); };
+    const client = await connect(d);
+    // The design record's case: Big-Tech Five, $1,000, down 21.5%, the buyer stops with only the down payment paid.
+    const args = { basket: 'big-tech-five', amount_usd: 1000, price_change_pct: -21.5, payments_made: 0 };
+    const r = JSON.parse(textOf(await client.callTool({ name: 'what_if', arguments: args })));
+    expect(r).toMatchObject({ rule: 'keep', basket: { name: 'Big-Tech Five' }, positionUsd: 1000 });
+    expect(r.ifStopped.customer).toMatchObject({ paidInUsd: 299, tokensKeptUsd: 196.25, netUsd: -102.75 });
+    expect(r.ifStopped.funder.netUsd).toBe(-133.54);
+    expect(r.ifStopped.lium.netUsd).toBe(21.29);
+    const bad = await client.callTool({ name: 'what_if', arguments: { ...args, basket: 'mag-7' } });
+    expect(bad.isError).toBe(true);
+    expect(textOf(bad)).toMatch(/calm-four, nvda-barbell, big-tech-five/);
+    const late = await client.callTool({ name: 'what_if', arguments: { ...args, payments_made: 4 } });
+    expect(late.isError).toBe(true);
   });
 
   it('turns a failed chain read into a refusal, not a crash', async () => {

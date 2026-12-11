@@ -3,11 +3,14 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { getAddress, isAddress } from 'viem';
 import { z } from 'zod';
 import { json } from './deps.js';
+import { OWN_BASKETS, OWN_SETTINGS } from './own-pricing.js';
+import { whatIf } from './own-whatif.js';
 import { agentPlan, BRAND, preparePayment, walletPlans, type PlansDeps } from './plans.js';
 
 /**
  * The agent connector at POST /api/mcp (Model Context Protocol, stateless, JSON answers). Three read-only tools
  * over api/_lib/plans.ts. prepare_payment builds unsigned transactions; nothing here signs, sends or holds funds.
+ * what_if (api/_lib/own-whatif.ts) is arithmetic on the basket price list: it reads no chain and no price.
  */
 
 const reply = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body, null, 1) }] });
@@ -15,6 +18,11 @@ const refuse = (message: string) => ({ isError: true, content: [{ type: 'text' a
 const planNumber = (s: string) => (/^\d{1,20}$/.test(s.trim()) ? BigInt(s.trim()) : null);
 const BAD_WALLET = 'That is not a wallet address. Send the full address, starting with 0x.';
 const BAD_PLAN = 'That is not a plan number. Send the number from the plan page link, for example "12".';
+const BASKET_KEYS = OWN_BASKETS.map((b) => b.key).join(', ');
+const INSTALMENTS = OWN_SETTINGS.dueDays.length;
+const BAD_WHAT_IF =
+  `Send a basket (${BASKET_KEYS}), an amount in dollars above 0, a price change in percent (-100 or more), ` +
+  `and the instalments already paid (a whole number from 0 to ${INSTALMENTS}).`;
 
 export function agentServer(deps: PlansDeps, origin: string, now: () => number): McpServer {
   const where = deps.chainId === 8453 ? 'Base' : 'Base Sepolia (test network)';
@@ -24,7 +32,8 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number):
       instructions:
         `${BRAND} plans on ${where}. A person buys a stock token with a plan: part is paid at the start and the rest in scheduled payments. ` +
         "These tools read a wallet's plans and prepare a payment. Payments are never taken automatically, and nothing here signs or sends a transaction: " +
-        "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything.",
+        "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything. " +
+        'what_if works out, for a basket plan, what the customer, the funder and LIUM each end with after a price move. It gives figures, not advice.',
     },
   );
 
@@ -88,6 +97,28 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number):
         const prepared = await preparePayment(id, getAddress(payer), deps, origin);
         return prepared ? reply(prepared) : refuse(`There is no plan ${id} on ${where}.`);
       });
+    },
+  );
+
+  server.registerTool(
+    'what_if',
+    {
+      title: 'What happens if',
+      description:
+        `What each side of a ${BRAND} basket plan ends with, in dollars, after the basket's price has moved: the customer, the funder and LIUM, ` +
+        'if the customer stops now and if they pay to the end. Keep rule: a customer who stops keeps the tokens already paid for and owes nothing more. ' +
+        'This is arithmetic on the published prices. It reads no live price and no wallet, and it moves no money. The answer is figures, not advice.',
+      inputSchema: {
+        basket: z.string().describe(`The basket: one of ${BASKET_KEYS}`),
+        amount_usd: z.number().describe('The size of the position in dollars, for example 1000'),
+        price_change_pct: z.number().describe("How far the basket's price has moved since the plan opened, in percent. -20 is a fall of 20%."),
+        payments_made: z.number().describe(`Instalments paid before stopping, 0 to ${INSTALMENTS}. 0 means only the down payment was paid.`),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    ({ basket, amount_usd, price_change_pct, payments_made }) => {
+      const answer = whatIf({ basket: basket.trim().toLowerCase(), amountUsd: amount_usd, priceChangePct: price_change_pct, paymentsMade: payments_made });
+      return answer ? reply(answer) : refuse(BAD_WHAT_IF);
     },
   );
 
