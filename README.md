@@ -21,6 +21,7 @@ The customer does not pay for the right to stop. LIUM's treasury pays the funder
 | Calm Four | BRK.B, KO, MCD, AAPL | $33 | $17.67, $11.78, $4.71 | Priced, not open yet: KO, MCD and BRK.B have no Chainlink feed |
 | NVDA Barbell | NVDA, BRK.B, KO, MCD, AAPL | $41 | $22.63, $15.09, $6.03 | Priced, not open yet (same reason) |
 | Big-Tech Five | AAPL, MSFT, GOOGL, AMZN, META | $49 | $27.71, $18.48, $7.39 | Can open |
+| Mag 7 | AAPL, MSFT, GOOGL, AMZN, META, NVDA, TSLA | $53 | $30.59, $20.39, $8.16 | Can open |
 
 The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib/own-pricing.ts). The quote service signs its numbers and the app shows them.
 
@@ -37,7 +38,7 @@ The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib
 | Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, invite), prices the plan, signs the quote |
 | Web app | [`web/src/`](web/src) | Baskets, set-up, plan, pay, stop |
 | Keeper | [`keeper/`](keeper) | Stops plans past their date, sends reminders, pushes out what people are owed |
-| Deploy | [`script/DeployBasketBookMainnet.s.sol`](script/DeployBasketBookMainnet.s.sol) | Deploys the contract with Big-Tech Five and hands it to the admin Safe |
+| Deploy | [`script/DeployBasketBookMainnet.s.sol`](script/DeployBasketBookMainnet.s.sol) | Deploys the contract with Big-Tech Five and Mag 7 and hands it to the admin Safe |
 
 ```bash
 forge test                                                   # contracts: unit, fuzz and signature tests
@@ -46,7 +47,9 @@ cd web && npm test                                           # quote service, pr
 cd keeper && python -m pytest                                # keeper
 ```
 
-Settings the new contract needs once it is deployed: `OWN_BASKET_BOOK_ADDRESS` (quote service and keeper) and `VITE_OWN_BASKET_BOOK` (app). While they are unset, every basket shows as priced but not open yet.
+The contract's address is committed in [`web/api/_lib/own-deployed.ts`](web/api/_lib/own-deployed.ts) (quote service, gas sponsor and app) and in `books` in [`keeper/baskets.json`](keeper/baskets.json) (keeper); a test keeps the two and the deploy record equal. The settings `OWN_BASKET_BOOK_ADDRESS` and `VITE_OWN_BASKET_BOOK` override it, and a value that is not an address switches baskets off. On a chain with no address, every basket shows as priced but not open yet.
+
+The contract is new and not audited. Its launch limits are small on purpose: 750 USDC of funding per plan, 1,500 USDC of open funding per basket, and a fixed USDC allowance from the treasury Safe.
 
 ## Earlier builds in this repository
 
