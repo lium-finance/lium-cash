@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { formatAbiParameters, type Abi, type AbiError, type AbiFunction, type AbiParameter } from 'abitype';
 import { concat, encodeAbiParameters, getAddress, hashTypedData, keccak256, recoverTypedDataAddress, toBytes, type Address } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import basketQuoteHandler from '../api/basket-quote.js';
+import basketQuoteHandler from '../api/quote.js';
 import menuHandler from '../api/menu.js';
 import {
   basketBookAbi, basketQuoteDomain, basketQuoteTypes, basketSigner, makeBasketQuote,
@@ -297,7 +297,7 @@ describe('BASKET_BOOK_ADDRESS', () => {
   it('is optional: unset leaves basket quotes off and the rest of the settings as they were', () => {
     expect(config().basketBook).toBeNull();
     expect(config({ BASKET_BOOK_ADDRESS: BASKETBOOK.toLowerCase() }).basketBook).toBe(BASKETBOOK);
-    expect(() => config({ BASKET_BOOK_ADDRESS: '0x12' })).toThrow();
+    expect(config({ BASKET_BOOK_ADDRESS: '0x12' }).basketBook).toBeNull(); // malformed: baskets off, stock quotes unaffected
     const { basketBook: _a, ...withIt } = config({ BASKET_BOOK_ADDRESS: BASKETBOOK });
     const { basketBook: _b, ...without } = config();
     expect(withIt).toEqual(without);
@@ -310,9 +310,9 @@ describe('handlers', () => {
     vi.unstubAllGlobals();
   });
   const post = (body: string) =>
-    new Request('https://lium.cash/api/basket-quote', { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-vercel-ip-country': 'SG' } });
+    new Request('https://lium.cash/api/quote', { method: 'POST', body, headers: { 'content-type': 'application/json', 'x-vercel-ip-country': 'SG' } });
 
-  it('POST /api/basket-quote refuses with quotes_unavailable while BASKET_BOOK_ADDRESS is unset', async () => {
+  it('POST /api/quote refuses with quotes_unavailable while BASKET_BOOK_ADDRESS is unset', async () => {
     for (const [k, v] of Object.entries(ENV)) vi.stubEnv(k, v);
     vi.stubEnv('BASKET_BOOK_ADDRESS', '');
     const fetchSpy = vi.fn();
@@ -323,8 +323,8 @@ describe('handlers', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('POST /api/basket-quote answers 405 to GET, 400 to bad JSON and 413 to a large body', async () => {
-    expect((await basketQuoteHandler.fetch(new Request('https://lium.cash/api/basket-quote'))).status).toBe(405);
+  it('POST /api/quote answers 405 to GET, 400 to bad JSON and 413 to a large body', async () => {
+    expect((await basketQuoteHandler.fetch(new Request('https://lium.cash/api/quote'))).status).toBe(405);
     expect((await basketQuoteHandler.fetch(post('{nope'))).status).toBe(400);
     expect((await basketQuoteHandler.fetch(post('x'.repeat(3000)))).status).toBe(413);
   });

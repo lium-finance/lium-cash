@@ -77,8 +77,9 @@ export function loadConfig(env: Env = process.env): Config {
 
   const planBook = need(env, 'PLANBOOK_ADDRESS');
   if (!isAddress(planBook)) throw new ConfigError('PLANBOOK_ADDRESS is not an address');
-  const basketBook = env.BASKET_BOOK_ADDRESS?.trim();
-  if (basketBook && !isAddress(basketBook)) throw new ConfigError('BASKET_BOOK_ADDRESS is not an address');
+  // A malformed BASKET_BOOK_ADDRESS turns baskets off; it must not stop stock quotes.
+  const basketRaw = env.BASKET_BOOK_ADDRESS?.trim();
+  const basketBook = basketRaw && isAddress(basketRaw) ? basketRaw : undefined;
   const signerKey = need(env, 'QUOTE_SIGNER_KEY');
   if (!isHex(signerKey) || signerKey.length !== 66) throw new ConfigError('QUOTE_SIGNER_KEY must be a 32-byte hex key');
 

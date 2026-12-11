@@ -75,7 +75,7 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
 - **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.
-- **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another.
+- **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another. Basket quotes share `api/quote.ts` for this reason.
 - **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
 
 ## Refusals
@@ -122,7 +122,7 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 | `PLANBOOK_ADDRESS` | `0x…` | After the T8 deploy |
 | `QUOTE_SIGNER_KEY` | `0x…` | 32-byte key whose address is `PlanBook.quoteSigner()`. Sensitive; KMS later |
 | `MENU_URL` | `https://…/menu.json` | Where T5 publishes the menu (Vercel Blob) |
-| `BASKET_BOOK_ADDRESS` | `0x…` | Optional. BasketBook, for `POST /api/basket-quote` (pooled basket plans). Unset: that endpoint refuses and nothing else changes. Its `quoteSigner()` must be the same key as `QUOTE_SIGNER_KEY`. The app shows baskets only when `VITE_BASKET_BOOK` is also set at build time |
+| `BASKET_BOOK_ADDRESS` | `0x…` | Optional. BasketBook, for basket quotes: `POST /api/quote` with a `basket` id (pooled basket plans). Unset or malformed: basket quotes are refused and nothing else changes. The gas sponsor and bundler proxies then also accept BasketBook calls. Its `quoteSigner()` must be the same key as `QUOTE_SIGNER_KEY`. The app shows baskets only when `VITE_BASKET_BOOK` is also set at build time |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
 | `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on for mainnet, where invites are forced on. Both can be off on Base Sepolia |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |

@@ -31,6 +31,7 @@ export const basketBookAbi = parseAbi([
   'function hashQuote(Quote q) view returns (bytes32)',
   'function MAX_DOWN_BPS() view returns (uint256)',
 ]);
+const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256 answer, uint256, uint256 updatedAt, uint80)']);
 
 /** EIP-712 type of a BasketBook quote. Must match BasketBook.QUOTE_TYPEHASH. */
 export const basketQuoteTypes = {
@@ -141,6 +142,18 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
         if (r.status === 'failure') throw priceErrorOr(r.error);
       }
       const [capacityLeft, down, fee, instalment, funderAllowance, funderBalance] = results.map((r) => r.result as bigint);
+      // BasketBook.capacityLeft reads no price, so check every stock's feed the way openPlan will (_answer).
+      const b = await client.readContract({ ...c, functionName: 'getBasket', args: [basket] });
+      const feeds = await client.multicall({
+        allowFailure: true,
+        contracts: b.legs.map((l) => ({ address: l.feed, abi: feedAbi, functionName: 'latestRoundData' as const })),
+      });
+      const nowSec = BigInt(Math.floor(Date.now() / 1000));
+      for (const f of feeds) {
+        if (f.status === 'failure') throw new PriceUnavailable('feed');
+        const [, answer, , updatedAt] = f.result;
+        if (answer <= 0n || updatedAt > nowSec + 60n || nowSec - updatedAt > BigInt(b.maxFeedAge)) throw new PriceUnavailable('StalePrice');
+      }
       return { capacityLeft, down, fee, instalment, funderAllowance, funderBalance };
     },
   };

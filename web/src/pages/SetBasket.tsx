@@ -101,7 +101,7 @@ export function SetBasket() {
 
   async function getQuote(): Promise<QuoteResponse | null> {
     setStep({ kind: 'busy', text: 'Getting your price…' });
-    const res = await fetch('/api/basket-quote', {
+    const res = await fetch('/api/quote', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ buyer: address, basket: basket!.id, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods, downBps: term!.downBps }),

@@ -8,14 +8,14 @@ import { basketBookClientAbi, erc20Abi, STATUS } from '../lib/abi';
 import { basketSplit, legValue, useBasket, useBasketPlans } from '../lib/baskets';
 import { dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
-import { isFinalPayment, leftToPay, nextPayment, paidIn, payoffAmount } from '../lib/plans';
+import { leftToPay, nextPayment, paidIn, payoffAmount } from '../lib/plans';
 import { StockLogo, stockName } from '../lib/stocks';
 import { isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 import { Schedule } from './PlanPage';
 import { Progress } from './Plans';
 
 type Busy = { text: string } | null;
-type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim'; claimToo?: boolean };
+type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'settle' | 'claim' };
 
 /** One basket plan: what is held of each stock, what it is worth now, and pay / pay off / walk away (as PlanPage). */
 export function BasketPlanPage() {
@@ -81,8 +81,7 @@ export function BasketPlanPage() {
     }
     if (a.fn === 'claim') calls.push(...claimable.map((c) => claim(c.leg.stock)));
     else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p!.id] });
-    // Smart wallets collect every stock in the same confirmation when it is certainly owed (claim reverts at zero).
-    if (tx.batches && a.claimToo) calls.push(...legs.map((l) => claim(l.stock)));
+    // A payment never carries the claims: one stock paused for transfers would undo the payment with them.
     try {
       await tx.send(calls, (text) => setBusy({ text }), { sponsor });
       setSheet(false);
@@ -161,8 +160,8 @@ export function BasketPlanPage() {
           </p>
           {mine ? (
             <>
-              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay', claimToo: isFinalPayment(p) })}>Pay {usd(due)} now</button>
-              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff', claimToo: true })}>
+              <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: due, fn: 'pay' })}>Pay {usd(due)} now</button>
+              <button className="btn btn-outline" disabled={!!busy} onClick={() => run({ label: 'pay off', amount: off, fn: 'payoff' })}>
                 Pay off
                 <small>{usd(off)} today</small>
               </button>
@@ -205,7 +204,7 @@ export function BasketPlanPage() {
             <p>You get part of every stock, worth about <strong className="fig">{usd(split.worth)}</strong> together: {legs.map((l, i) => `${units(split.toYou[i], l.stockDecimals)} ${symbolOf(l.stock)}`).join(', ')}. You get stock, not USDC. LIUM takes the rest for the {usd(off)} still owed.</p>
           )}
           <p>The split uses the prices when your walk-away goes through. This can't be undone.</p>
-          <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle', claimToo: split.worth * 20n > split.value })}>Walk away now</button>
+          <button className="btn btn-danger" disabled={!!busy} onClick={() => run({ label: 'walk away', amount: null, fn: 'settle' })}>Walk away now</button>
           <button className="btn btn-outline" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
         </Sheet>
       )}
