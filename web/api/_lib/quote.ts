@@ -60,7 +60,7 @@ const MESSAGES: Record<string, [number, string]> = {
   amount_out_of_range: [400, 'Choose an amount within the limits shown.'],
   country_blocked: [451, `${BRAND} is not available in your country.`],
   country_unknown: [451, 'We could not confirm where you are connecting from.'],
-  not_offered: [404, 'That stock or plan length is not offered right now.'],
+  not_offered: [404, 'That stock, plan length or down payment is not offered right now.'],
   prices_unavailable: [503, 'Prices are updating. Try again in a few minutes.'],
   not_verified: [403, 'Your wallet needs a Coinbase Verified Account to start a plan.'],
   country_not_verified: [403, 'Your wallet needs a Coinbase Verified Country to start a plan.'],
@@ -87,10 +87,12 @@ export interface QuoteRequest {
   stock: Address;
   amountCents: bigint;
   periods: number;
+  /** The down payment chosen from the menu; absent means the lowest one offered for the plan length. */
+  downBps?: number;
   invite?: string;
 }
 
-/** Parses the POST body: { buyer, stock, amountUsd: "1000" | "250.50", periods: 3 | 6, invite? }. */
+/** Parses the POST body: { buyer, stock, amountUsd: "1000" | "250.50", periods: 3 | 6, downBps?: 2500, invite? }. */
 export function parseRequest(raw: unknown): QuoteRequest | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -98,6 +100,7 @@ export function parseRequest(raw: unknown): QuoteRequest | null {
   if (typeof r.stock !== 'string' || !isAddress(r.stock)) return null;
   if (typeof r.amountUsd !== 'string' || !/^\d{1,7}(\.\d{1,2})?$/.test(r.amountUsd)) return null;
   if (typeof r.periods !== 'number' || !Number.isInteger(r.periods) || r.periods < 1 || r.periods > 24) return null;
+  if (r.downBps !== undefined && (typeof r.downBps !== 'number' || !Number.isInteger(r.downBps) || r.downBps < 1 || r.downBps > 9000)) return null;
   if (r.invite !== undefined && r.invite !== null && typeof r.invite !== 'string') return null;
   const [whole, frac = ''] = r.amountUsd.split('.');
   return {
@@ -105,6 +108,7 @@ export function parseRequest(raw: unknown): QuoteRequest | null {
     stock: getAddress(r.stock),
     amountCents: BigInt(whole) * 100n + BigInt(frac.padEnd(2, '0')),
     periods: r.periods,
+    downBps: r.downBps as number | undefined,
     invite: typeof r.invite === 'string' ? r.invite : undefined,
   };
 }
@@ -156,7 +160,7 @@ export async function makeQuote(raw: unknown, ipCountry: string | undefined, d: 
     log('menu_rejected', { chainId: menu.chainId, age });
     return refuse('prices_unavailable');
   }
-  const found = findTerm(menu, req.stock, req.periods);
+  const found = findTerm(menu, req.stock, req.periods, req.downBps);
   if (!found) return refuse('not_offered');
   const { term } = found;
 

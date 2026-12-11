@@ -4,20 +4,26 @@ from __future__ import annotations
 import datetime as dt
 import json
 import logging
+import math
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable
 
 import jsonschema
 
+from .baskets import DOWNS, QUOTE_STEP, quote
 from .chains import ChainError, FetchError, Vols, chain_date, fetch_nasdaq, parse_nasdaq, vols_from_chain
-from .model import APR_CAP, Model, Pick, pick, rate_ppb
+from .model import APR_CAP, EXIT_COST, RATE_SCALE, Model, Pick, rate_ppb, sigmas
 
 log = logging.getLogger(__name__)
 
 # A copy of docs/lium-cash/menu.schema.json, so the keeper deploys on its own (tests check the two are identical).
 SCHEMA_PATH = Path(__file__).with_name("menu.schema.json")
 TERMS = (3, 6)
+# The lowest rate the live PlanBook signs (`terms().minRatePpb`, 6.08% a year). A quote below it is raised to the
+# next 0.1% above it (6.1%), or the quote service would refuse the term.
+MIN_RATE_PPB = 5_000_000
+MIN_APR = math.ceil(MIN_RATE_PPB * 365 / 30 / RATE_SCALE / QUOTE_STEP) * QUOTE_STEP
 # Stop a run after this many fetches fail in a row: the source is down or blocking us, and the keeper loop must not
 # spend minutes waiting on it.
 MAX_FETCH_FAILURES_IN_A_ROW = 3
@@ -47,17 +53,35 @@ def ticker(symbol: str) -> str:
     return symbol[:-1] if symbol.endswith("c") else symbol
 
 
+def price_stock(model: Model, vols: Vols, apr_cap: float = APR_CAP) -> list[Pick]:
+    """The stock's terms under the 11 Dec 2026 rule, the same as baskets: quote = break-even + 1.5%, rounded up to
+    0.1% and never below MIN_APR, for each plan length and each down payment in DOWNS. A term above the cap is
+    left out. Ordered by plan length, then down payment."""
+    sig = sigmas(vols.iv_1m, vols.iv_3m, vols.iv_6m)
+    picks = []
+    for n in TERMS:
+        for d in DOWNS:
+            f = model.fair(sig, n, d, EXIT_COST)
+            q = quote(f)
+            if q is None or q > apr_cap + 1e-9:
+                continue
+            q = max(q, MIN_APR)
+            _, pw, el = model.run(sig, q, n, d, EXIT_COST)
+            picks.append(Pick(periods=n, down=d, quote=round(q, 4), fair=f, p_walk=round(float(pw), 4), exp_loss_pct_loan=round(float(el) * 100, 2)))
+    return picks
+
+
 def build_menu(
     chain_id: int,
     stocks: dict[str, str],
     vols_for: Callable[[str], Vols],
     model: Model,
     now: dt.datetime,
-    apr: float = APR_CAP,
+    apr_cap: float = APR_CAP,
     fee_bps: int = 0,
     tickers: dict[str, str] | None = None,
 ) -> MenuRun:
-    """Prices every stock. A stock whose vols cannot be read, or with no plan length under the cap, is left out.
+    """Prices every stock. A stock whose vols cannot be read, or with no term under the cap, is left out.
     After MAX_FETCH_FAILURES_IN_A_ROW fetch failures the rest are not tried."""
     results: list[StockResult] = []
     entries = []
@@ -81,17 +105,14 @@ def build_menu(
             r.error = str(e)
             log.warning("pricing: %s left out: %s", symbol, e)
             continue
-        for n in TERMS:
-            p = pick(model, r.vols.iv_1m, r.vols.iv_3m, r.vols.iv_6m, n, apr_cap=apr)
-            if p:
-                r.picks.append(p)
+        r.picks = price_stock(model, r.vols, apr_cap)
         if not r.picks:
-            r.error = "no plan length fits under the APR cap"
+            r.error = "no term fits under the APR cap"
             continue
         entries.append({
             "symbol": symbol,
             "address": address,
-            "terms": [{"periods": p.periods, "downBps": round(p.down * 10_000), "ratePpb": rate_ppb(apr), "feeBps": fee_bps} for p in r.picks],
+            "terms": [{"periods": p.periods, "downBps": round(p.down * 10_000), "ratePpb": rate_ppb(p.quote), "feeBps": fee_bps} for p in r.picks],
         })
     if not entries:
         return MenuRun(menu=None, results=results)
@@ -112,9 +133,9 @@ def validate(menu: dict) -> None:
     if len(addresses) != len(set(addresses)):
         raise jsonschema.ValidationError("a stock is listed twice")
     for s in menu["stocks"]:
-        periods = [t["periods"] for t in s["terms"]]
-        if len(periods) != len(set(periods)):
-            raise jsonschema.ValidationError(f"{s['symbol']} lists a plan length twice")
+        pairs = [(t["periods"], t["downBps"]) for t in s["terms"]]
+        if len(pairs) != len(set(pairs)):
+            raise jsonschema.ValidationError(f"{s['symbol']} lists a plan length and down payment twice")
     ids = [b["id"] for b in menu.get("baskets", [])]
     if len(ids) != len(set(ids)):
         raise jsonschema.ValidationError("a basket is listed twice")
@@ -158,7 +179,7 @@ def summary(run: MenuRun) -> str:
             lines.append(f"{r.symbol}: left out ({r.error})")
             continue
         v = r.vols
-        terms = ", ".join(f"Pay in {p.periods} at {round(p.down * 100)}% down (break-even {p.fair * 100:.1f}%)" for p in r.picks)
+        terms = ", ".join(f"Pay in {p.periods} at {round(p.down * 100)}% down {p.quote * 100:.1f}% (break-even {p.fair * 100:.1f}%)" for p in r.picks)
         lines.append(f"{r.symbol}: vols {v.iv_1m:.2f}/{v.iv_3m:.2f}/{v.iv_6m:.2f}; {terms}")
     return "\n".join(lines)
 

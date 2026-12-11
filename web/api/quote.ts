@@ -4,7 +4,8 @@ import { json, productionBasketDeps, productionDeps } from './_lib/deps.js';
 import { makeQuote, refuse } from './_lib/quote.js';
 
 /**
- * POST /api/quote  { buyer, stock, amountUsd, periods, invite? }
+ * POST /api/quote  { buyer, stock, amountUsd, periods, downBps?, invite? }  downBps picks one of the menu's down
+ *   payments for that plan length; without it the lowest one is quoted.
  * POST /api/quote  { buyer, basket, amountUsd, periods, downBps, invite? }  a pooled basket plan (BasketBook); the
  *   answer carries basketBook in place of planBook. Refused with quotes_unavailable while BASKET_BOOK_ADDRESS is unset.
  *   One function serves both because the Vercel Hobby plan allows 12.
