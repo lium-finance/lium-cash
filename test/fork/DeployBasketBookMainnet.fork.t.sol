@@ -92,7 +92,7 @@ contract DeployBasketBookMainnetForkTest is Test {
     }
 
     /// @dev Run after the real deploy and before the funder Safe approves any USDC, against the latest block:
-    ///      LIVE_BASKET_BOOK=0x... OWNER_SAFE=0x... FUNDER_SAFE=0x... QUOTE_SIGNER=0x... REHEARSAL_BLOCK=0 FORK_TESTS=true
+    ///      LIVE_BASKET_BOOK=0x... LIVE_OWNER_SAFE=0x... LIVE_FUNDER_SAFE=0x... LIVE_QUOTE_SIGNER=0x... REHEARSAL_BLOCK=0 FORK_TESTS=true
     ///      forge test --match-test test_liveDeploymentMatchesTheScript -vv
     ///      Checks that nothing was changed between the deploy and the handover: owner, signer, funder, terms, and
     ///      every basket's stocks, feeds, weights and limits equal a fresh run of the script.
@@ -100,10 +100,10 @@ contract DeployBasketBookMainnetForkTest is Test {
         address liveAddr = vm.envOr("LIVE_BASKET_BOOK", address(0));
         if (liveAddr == address(0)) return;
         BasketBook live = BasketBook(liveAddr);
-        address ownerSafe = vm.envAddress("OWNER_SAFE");
+        address ownerSafe = vm.envAddress("LIVE_OWNER_SAFE");
         assertTrue(live.owner() == ownerSafe || live.pendingOwner() == ownerSafe, "owner");
-        assertEq(live.funder(), vm.envAddress("FUNDER_SAFE"), "funder");
-        assertEq(live.quoteSigner(), vm.envAddress("QUOTE_SIGNER"), "signer");
+        assertEq(live.funder(), vm.envAddress("LIVE_FUNDER_SAFE"), "funder");
+        assertEq(live.quoteSigner(), vm.envAddress("LIVE_QUOTE_SIGNER"), "signer");
         assertFalse(live.paused());
         assertEq(address(live.usdc()), USDC);
         assertEq(address(live.calendar()), address(book.calendar()));

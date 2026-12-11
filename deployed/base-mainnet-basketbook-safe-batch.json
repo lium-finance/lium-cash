@@ -1,0 +1,33 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1796958000000,
+  "meta": {
+    "name": "BasketBook: accept ownership, approve 10,000 USDC",
+    "description": "1. BasketBook.acceptOwnership(). 2. USDC.approve(BasketBook, 10,000 USDC). Safe 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a.",
+    "createdFromSafeAddress": "0x56055da65DB89Af96F996232Ab81e2b6611d9b4a"
+  },
+  "transactions": [
+    {
+      "to": "0xAA9861012eB02b5936AF987507D9FF3a236861DA",
+      "value": "0",
+      "data": null,
+      "contractMethod": { "inputs": [], "name": "acceptOwnership", "payable": false },
+      "contractInputsValues": {}
+    },
+    {
+      "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          { "internalType": "address", "name": "spender", "type": "address" },
+          { "internalType": "uint256", "name": "amount", "type": "uint256" }
+        ],
+        "name": "approve",
+        "payable": false
+      },
+      "contractInputsValues": { "spender": "0xAA9861012eB02b5936AF987507D9FF3a236861DA", "amount": "10000000000" }
+    }
+  ]
+}
