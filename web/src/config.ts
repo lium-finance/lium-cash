@@ -1,4 +1,4 @@
-import type { Address, Chain } from 'viem';
+import { getAddress, isAddress, type Address, type Chain } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 
 /** Which deployment this build talks to. Set VITE_NETWORK per Vercel environment; previews use Base Sepolia. */
@@ -9,13 +9,15 @@ export interface Network {
   label: string;
   chain: Chain;
   planBook: Address | null;
+  /** BasketBook (pooled basket plans), from VITE_BASKET_BOOK. Null: the app shows no baskets. */
+  basketBook: Address | null;
   usdc: Address;
   explorer: string;
   /** Test network: plans run on a demo clock (hour-long periods). */
   testnet: boolean;
 }
 
-const NETWORKS: Record<NetworkName, Network> = {
+const NETWORKS: Record<NetworkName, Omit<Network, 'basketBook'>> = {
   'base-sepolia': {
     name: 'base-sepolia',
     label: 'Base Sepolia',
@@ -36,7 +38,11 @@ const NETWORKS: Record<NetworkName, Network> = {
   },
 };
 
-export const network: Network = NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'];
+const BASKET_BOOK = ((import.meta.env.VITE_BASKET_BOOK as string | undefined) ?? '').trim();
+export const network: Network = {
+  ...NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'],
+  basketBook: isAddress(BASKET_BOOK) ? getAddress(BASKET_BOOK) : null,
+};
 export const DOCS_URL = 'https://nfh-1.gitbook.io/nfh-docs/own';
 /**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is

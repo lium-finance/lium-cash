@@ -1,9 +1,13 @@
 import { geolocation } from '@vercel/functions';
-import { json, productionDeps } from './_lib/deps.js';
+import { makeBasketQuote } from './_lib/basket.js';
+import { json, productionBasketDeps, productionDeps } from './_lib/deps.js';
 import { makeQuote, refuse } from './_lib/quote.js';
 
 /**
  * POST /api/quote  { buyer, stock, amountUsd, periods, invite? }
+ * POST /api/quote  { buyer, basket, amountUsd, periods, downBps, invite? }  a pooled basket plan (BasketBook); the
+ *   answer carries basketBook in place of planBook. Refused with quotes_unavailable while BASKET_BOOK_ADDRESS is unset.
+ *   One function serves both because the Vercel Hobby plan allows 12.
  * 200: { quote, signature, maxPay, expiresAt, summary, chainId, planBook }, valid for QUOTE_TTL_SECONDS.
  * Refusals: { error, message } with the status from api/_lib/quote.ts. Every failure refuses; nothing is signed
  * unless every check passed.
@@ -19,6 +23,19 @@ export default {
     } catch {
       const r = refuse('bad_request');
       return json({ error: r.error, message: r.message }, r.status);
+    }
+
+    if (typeof body === 'object' && body !== null && 'basket' in body) {
+      try {
+        const basketDeps = productionBasketDeps();
+        const result = basketDeps ? await makeBasketQuote(body, geolocation(request).country, basketDeps) : refuse('quotes_unavailable');
+        if (!result.ok) return json({ error: result.error, message: result.message }, result.status);
+        return json(result.body);
+      } catch (e) {
+        console.error(JSON.stringify({ service: 'basket-quote', event: 'unexpected', error: String(e) }));
+        const r = refuse('quotes_unavailable');
+        return json({ error: r.error, message: r.message }, r.status);
+      }
     }
 
     let deps;

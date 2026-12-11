@@ -110,7 +110,7 @@ export function parseRequest(raw: unknown): QuoteRequest | null {
 }
 
 /** Why the menu's terms cannot be signed under the contract's envelope, or null when they can. */
-function outsideEnvelope(t: MenuTerm, snap: BookSnapshot, cfg: Config): string | null {
+export function outsideEnvelope(t: MenuTerm, snap: BookSnapshot, cfg: Config): string | null {
   const e = snap.terms;
   if (t.periods < e.minPeriods || t.periods > e.maxPeriods) return 'periods';
   if (cfg.period < e.minPeriod || cfg.period > e.maxPeriod) return 'period';

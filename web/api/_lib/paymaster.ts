@@ -22,13 +22,22 @@ export const PLANBOOK_SPONSORED = [
   'claim(address,address)',
 ].map((sig) => toFunctionSelector(`function ${sig}`));
 
+/** The BasketBook functions a buyer's wallet sends. */
+export const BASKETBOOK_SPONSORED = [
+  'openPlan((address,uint32,uint128,uint16,uint32,uint16,uint16,uint32,uint32,uint64,uint256),bytes,uint256)',
+  'pay(uint256)',
+  'payoff(uint256)',
+  'settle(uint256)',
+  'claim(address,address)',
+].map((sig) => toFunctionSelector(`function ${sig}`));
+
 const accountAbi = parseAbi([
   'function executeBatch((address target, uint256 value, bytes data)[] calls)',
   'function execute(address target, uint256 value, bytes data)',
 ]);
 const approveAbi = parseAbi(['function approve(address spender, uint256 amount)']);
 
-export interface Allowed { planBook: Address; usdc: Address }
+export interface Allowed { planBook: Address; usdc: Address; basketBook?: Address }
 
 /** Null when every call in the user operation is one LIUM Own sponsors; otherwise the reason it is refused. */
 export function checkCallData(callData: unknown, allowed: Allowed): string | null {
@@ -42,7 +51,8 @@ export function checkCallData(callData: unknown, allowed: Allowed): string | nul
   } catch {
     return 'not a smart wallet execute call';
   }
-  if (calls.length === 0 || calls.length > 4) return 'unexpected number of calls';
+  // Up to 16: collecting a basket's stocks is one claim per stock.
+  if (calls.length === 0 || calls.length > 16) return 'unexpected number of calls';
   for (const c of calls) {
     if (c.value !== 0n) return 'calls must not send ETH';
     const target = getAddress(c.target);
@@ -50,10 +60,13 @@ export function checkCallData(callData: unknown, allowed: Allowed): string | nul
     const selector = slice(c.data, 0, 4);
     if (target === allowed.planBook) {
       if (!PLANBOOK_SPONSORED.includes(selector)) return 'PlanBook function not sponsored';
+    } else if (allowed.basketBook && target === allowed.basketBook) {
+      if (!BASKETBOOK_SPONSORED.includes(selector)) return 'BasketBook function not sponsored';
     } else if (target === allowed.usdc) {
       try {
         const a = decodeFunctionData({ abi: approveAbi, data: c.data });
-        if (getAddress(a.args[0]) !== allowed.planBook) return 'USDC approval must be for PlanBook';
+        const spender = getAddress(a.args[0]);
+        if (spender !== allowed.planBook && spender !== allowed.basketBook) return 'USDC approval must be for PlanBook';
       } catch {
         return 'only USDC.approve is sponsored';
       }
@@ -73,5 +86,6 @@ export function paymasterConfig(env: Record<string, string | undefined>): Paymas
   const planBook = env.PLANBOOK_ADDRESS?.trim();
   const usdc = env.USDC_ADDRESS?.trim() || USDC[chainId];
   if (!url || !/^https:\/\//.test(url) || !(chainId in USDC) || !planBook || !isAddress(planBook) || !usdc || !isAddress(usdc)) return null;
-  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc) } };
+  const basketBook = env.BASKET_BOOK_ADDRESS?.trim();
+  return { url, chainId, allowed: { planBook: getAddress(planBook), usdc: getAddress(usdc), ...(basketBook && isAddress(basketBook) ? { basketBook: getAddress(basketBook) } : {}) } };
 }

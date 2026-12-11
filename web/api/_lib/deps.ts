@@ -1,5 +1,6 @@
 import { createPublicClient, http, type PublicClient } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
+import { basketBookReader, basketSigner, type BasketQuoteDeps } from './basket.js';
 import { planBookReader } from './chain.js';
 import { BASE_MAINNET, ConfigError, loadConfig } from './config.js';
 import { upstashInvites } from './invites.js';
@@ -26,6 +27,22 @@ export function productionDeps(env: Record<string, string | undefined> = process
     now,
     randomNonce,
     log: (event, detail) => console.log(JSON.stringify({ service: 'quote', event, ...detail })),
+  };
+}
+
+/** The same dependencies for basket quotes, or null when BASKET_BOOK_ADDRESS is not set. */
+export function productionBasketDeps(env: Record<string, string | undefined> = process.env): BasketQuoteDeps | null {
+  const d = productionDeps(env);
+  const { config } = d;
+  if (!config.basketBook) return null;
+  const chain = config.chainId === BASE_MAINNET ? base : baseSepolia;
+  const client = createPublicClient({ chain, transport: http(config.rpcUrl, { timeout: 8000 }) }) as PublicClient;
+  return {
+    ...d,
+    basketBook: config.basketBook,
+    book: basketBookReader(client, config.basketBook),
+    signer: basketSigner(config.signerKey, config.chainId, config.basketBook),
+    log: (event, detail) => console.log(JSON.stringify({ service: 'basket-quote', event, ...detail })),
   };
 }
 

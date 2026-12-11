@@ -95,6 +95,18 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 - MSTR is at 50%.
 - The quote service's parser accepted the menu.
 
+### Baskets (11 Dec 2026)
+
+Pooled basket plans (`src/BasketBook.sol`) are priced in the same run and published in the same file, under an optional `baskets` key. The stock entries are unchanged, and a quote service that does not know the key ignores it.
+
+- **Model:** `keeper/lium_keeper/pricing/baskets.py`, ported from `own/research/2026-11-30-baskets/basket.py`. It is the stock model with correlated stocks: the buyer walks away when what is owed is more than the whole basket is worth.
+- **Rule:** quote = break-even + 1.5%, rounded up to 0.1%, for 3 and 6 payments at 25, 30, 40 and 50% down. The rate falls as the down payment rises. A term above the 12% cap is left out.
+- **Inputs:** that day's option prices (the stocks already priced are reused, the others are fetched) and the correlation matrix in `keeper/baskets.json` (daily returns over the eleven tickers' common history, made by `own/research/2026-12-11-baskets/corr.py`). The matrix is fixed until someone regenerates it.
+- **Left out:** a basket with any stock whose option prices cannot be read is left out whole. No stand-in volatility is used.
+- **Baskets listed:** `keeper/baskets.json`, per chain id. Ids and stock order must match BasketBook (a test checks them against the deploy script).
+- **Dry run of 10 Dec 2026:** all four baskets priced: 6.1% to 8.2% a year at 25% down, 5.9% at 40% down or more.
+- **Not built:** the keeper loop does not yet settle, sweep or send reminders for BasketBook plans. The first basket plan can pass its grace period 33 days after it opens.
+
 **Publishing:** `menu.json` goes to Vercel Blob at `lium-cash/menu-<chainId>.json`. It is public, overwritten in place and cached for 60 seconds. That URL is the quote service's `MENU_URL`.
 
 **Guards:** a stock is left out of the menu if its chain is more than 4 days old, or if the strike nearest its target is more than 5 points of moneyness away. The first rule means a stale chain never gets a fresh menu date. The expiries and strikes used are logged with every run.

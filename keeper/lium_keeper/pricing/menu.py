@@ -115,6 +115,13 @@ def validate(menu: dict) -> None:
         periods = [t["periods"] for t in s["terms"]]
         if len(periods) != len(set(periods)):
             raise jsonschema.ValidationError(f"{s['symbol']} lists a plan length twice")
+    ids = [b["id"] for b in menu.get("baskets", [])]
+    if len(ids) != len(set(ids)):
+        raise jsonschema.ValidationError("a basket is listed twice")
+    for b in menu.get("baskets", []):
+        pairs = [(t["periods"], t["downBps"]) for t in b["terms"]]
+        if len(pairs) != len(set(pairs)):
+            raise jsonschema.ValidationError(f"basket {b['name']} lists a plan length and down payment twice")
 
 
 def nasdaq_vols(as_of: dt.date, funding: float) -> Callable[[str], Vols]:

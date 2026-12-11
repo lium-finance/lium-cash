@@ -6,7 +6,9 @@ import { feedAbi, planBookClientAbi } from './abi';
 
 export interface MenuTerm { periods: number; downBps: number; ratePpb: number; feeBps: number }
 export interface MenuStock { symbol: string; address: Address; terms: MenuTerm[] }
-export interface MenuResult { stocks: MenuStock[]; generatedAt: string; stale: boolean }
+export interface MenuBasket { id: number; name: string; stocks: { symbol: string; address: Address }[]; terms: MenuTerm[] }
+/** `baskets` is empty unless this build has a BasketBook (VITE_BASKET_BOOK) and the menu lists baskets. */
+export interface MenuResult { stocks: MenuStock[]; baskets: MenuBasket[]; generatedAt: string; stale: boolean }
 
 const MENU_URL = (import.meta.env.VITE_MENU_URL as string | undefined) ?? '/api/menu';
 const MENU_MAX_AGE = 48 * 3600;
@@ -21,7 +23,7 @@ export function useMenu() {
       const body = await res.json();
       const menu = body.menu ?? body;
       const age = Date.now() / 1000 - Date.parse(menu.generatedAt) / 1000;
-      return { stocks: menu.stocks, generatedAt: menu.generatedAt, stale: body.stale ?? age > MENU_MAX_AGE };
+      return { stocks: menu.stocks, baskets: network.basketBook ? menu.baskets ?? [] : [], generatedAt: menu.generatedAt, stale: body.stale ?? age > MENU_MAX_AGE };
     },
     refetchInterval: 60_000,
   });

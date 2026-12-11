@@ -5,6 +5,7 @@ import { STATUS } from '../lib/abi';
 import { MoveToday } from '../components/Price';
 import { RemindersRow } from '../components/Reminders';
 import { network } from '../config';
+import { useBasketPlanIds, useBasketPlans, type BasketPlanView } from '../lib/baskets';
 import { dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
 import { isActive, leftToPay, nextPayment, useFeedPrice, usePlanIds, usePlans, type PlanView } from '../lib/plans';
@@ -70,10 +71,36 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
   );
 }
 
+/** A basket plan: every stock of the basket in one plan. */
+function BasketPlanCard({ p, name, now }: { p: BasketPlanView; name: string; now: number }) {
+  const active = p.status === STATUS.Active;
+  const inGrace = active && Number(p.nextDue) < now;
+  return (
+    <Link to={`/plans/basket/${p.id}`} className="card plan-card" style={{ display: 'block', textDecoration: 'none' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+        <span className="disc" style={{ width: 40, height: 40 }} aria-hidden="true">{p.units.length || ''}</span>
+        <div className="row-main">
+          <span className="row-name">{name}</span>
+          <span className="row-sub">{active ? `${p.units.length} stocks · Pay in ${p.periods}` : p.status === STATUS.Repaid ? 'Paid off' : 'Ended'}</span>
+        </div>
+        {active && (
+          <div className="row-end">
+            <span className="fig">{usd(leftToPay(p))} left</span>
+            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{!inGrace ? `next ${nextShort(p.nextDue)}` : Number(p.defaultAt) > now ? `late: ${timeLeft(Number(p.defaultAt) - now)}` : 'grace ended'}</span>
+          </div>
+        )}
+      </div>
+      {p.status !== STATUS.Settled && <Progress p={p} />}
+    </Link>
+  );
+}
+
 export function Plans() {
   const { isConnected, address } = useAccount();
   const ids = usePlanIds();
   const { plans, isLoading, isError, refetch } = usePlans(ids.data ?? []);
+  const basketIds = useBasketPlanIds();
+  const basketPlans = useBasketPlans(basketIds.data ?? []).plans;
   const menu = useMenu();
   const prices = usePrices();
   const now = Math.floor(Date.now() / 1000);
@@ -112,7 +139,7 @@ export function Plans() {
       )}
       <div className="section plans-grid">
         {(ids.isLoading || isLoading) && [0, 1].map((i) => <div key={i} className="card skeleton" style={{ height: 112 }} aria-hidden="true" />)}
-        {!ids.isLoading && sorted.length === 0 && (
+        {!ids.isLoading && sorted.length === 0 && basketPlans.length === 0 && (
           <div className="card stack">
             <p className="title">No plans yet</p>
             <p className="muted">Pick a stock to start your first plan.</p>
@@ -124,6 +151,9 @@ export function Plans() {
           const symbol = symbolFor(p.stock, menu.data?.stocks);
           return <PlanCard key={String(p.id)} p={p} symbol={symbol} now={now} series={seriesFor(prices.data, symbol)} />;
         })}
+        {[...basketPlans].sort((a, b) => (b.status === STATUS.Active ? 1 : 0) - (a.status === STATUS.Active ? 1 : 0) || Number(a.nextDue - b.nextDue)).map((p) => (
+          <BasketPlanCard key={`b${p.id}`} p={p} name={menu.data?.baskets.find((b) => b.id === p.basket)?.name ?? 'Basket'} now={now} />
+        ))}
       </div>
     </section>
   );

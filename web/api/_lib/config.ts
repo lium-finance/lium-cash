@@ -10,6 +10,8 @@ export interface Config {
   chainId: typeof BASE_MAINNET | typeof BASE_SEPOLIA;
   rpcUrl: string;
   planBook: Address;
+  /** BasketBook (pooled basket plans). Null when BASKET_BOOK_ADDRESS is unset: basket quotes are refused. */
+  basketBook: Address | null;
   signerKey: Hex;
   menuUrl: string;
   /** Seconds a signed quote stays valid. */
@@ -75,6 +77,9 @@ export function loadConfig(env: Env = process.env): Config {
 
   const planBook = need(env, 'PLANBOOK_ADDRESS');
   if (!isAddress(planBook)) throw new ConfigError('PLANBOOK_ADDRESS is not an address');
+  // A malformed BASKET_BOOK_ADDRESS turns baskets off; it must not stop stock quotes.
+  const basketRaw = env.BASKET_BOOK_ADDRESS?.trim();
+  const basketBook = basketRaw && isAddress(basketRaw) ? basketRaw : undefined;
   const signerKey = need(env, 'QUOTE_SIGNER_KEY');
   if (!isHex(signerKey) || signerKey.length !== 66) throw new ConfigError('QUOTE_SIGNER_KEY must be a 32-byte hex key');
 
@@ -116,6 +121,7 @@ export function loadConfig(env: Env = process.env): Config {
     chainId,
     rpcUrl,
     planBook: getAddress(planBook),
+    basketBook: basketBook ? getAddress(basketBook) : null,
     signerKey: signerKey as Hex,
     menuUrl,
     quoteTtl: int(env, 'QUOTE_TTL_SECONDS', 120, 30, 600),
