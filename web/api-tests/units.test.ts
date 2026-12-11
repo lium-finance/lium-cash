@@ -70,6 +70,8 @@ describe('menu', () => {
   it.each([
     ['version', { ...example, version: 2 }],
     ['date', { ...example, generatedAt: 'yesterday' }],
+    ['loose date', { ...example, generatedAt: 'December 1, 2026' }],
+    ['local date', { ...example, generatedAt: '2026-12-01T00:00:00' }],
     ['empty', { ...example, stocks: [] }],
     ['duplicate stock', { ...example, stocks: [example.stocks[0], example.stocks[0]] }],
     ['duplicate term', { ...example, stocks: [{ ...example.stocks[0], terms: [example.stocks[0].terms[0], example.stocks[0].terms[0]] }] }],

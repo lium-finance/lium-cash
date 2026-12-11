@@ -11,6 +11,7 @@ import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, UNITS_PER_CENT } from '../lib/amount';
 import { useBasket, yearlyRate } from '../lib/baskets';
+import { fundedRoom } from '../lib/plans';
 import { dateTime, duration, usd, usdCents } from '../lib/format';
 import { useMarket, useMenu } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
@@ -48,7 +49,7 @@ export function SetBasket() {
   const [amountText, setAmountText] = useState('1000');
   const cents = parseCents(amountText);
   // The most a plan can have funded right now: the room under the basket's cap, or what LIUM can fund, if that is less.
-  const room = live.room !== undefined && live.funded !== undefined && live.funded < live.room ? live.funded : live.room;
+  const room = fundedRoom(live.room, live.funded);
   const limits = amountLimits({
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
     maxPrincipal: live.config?.maxPrincipal, room,

@@ -53,7 +53,8 @@ export function parseMenu(raw: unknown): Menu {
   const m = raw as Record<string, unknown>;
   if (m.version !== 1) throw new MenuError('unknown menu version');
   if (!isInt(m.chainId, 1, 2 ** 32)) throw new MenuError('bad chainId');
-  if (typeof m.generatedAt !== 'string' || Number.isNaN(Date.parse(m.generatedAt))) {
+  // The keeper writes UTC ISO seconds; anything looser parses differently per runtime.
+  if (typeof m.generatedAt !== 'string' || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(m.generatedAt) || Number.isNaN(Date.parse(m.generatedAt))) {
     throw new MenuError('bad generatedAt');
   }
   if (!Array.isArray(m.stocks) || m.stocks.length === 0) throw new MenuError('no stocks');

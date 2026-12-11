@@ -36,7 +36,6 @@ export const basketBookClientAbi = parseAbi([
   'function nextDue(uint256 planId) view returns (uint256)',
   'function defaultAt(uint256 planId) view returns (uint256)',
   'function getBasket(uint32 id) view returns (Basket)',
-  'function funder() view returns (address)',
   'function capacityLeft(uint32 basket) view returns (uint256)',
   'function marketClosed(uint256 t) view returns (bool)',
   'function registryPaused(uint32 basket) view returns (bool)',
@@ -49,6 +48,9 @@ export const basketBookClientAbi = parseAbi([
   'function settle(uint256 planId)',
   'function claim(address token, address to) returns (uint256 amount)',
 ]);
+
+/** PlanBook and BasketBook both name the wallet that funds new plans. */
+export const funderAbi = parseAbi(['function funder() view returns (address)']);
 
 export const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)']);
 

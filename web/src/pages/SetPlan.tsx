@@ -12,7 +12,8 @@ import { useMarket, useMenu, useStocks } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { PriceChart } from '../components/Price';
-import { feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
+import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
+import { fundedRoom, useFunded } from '../lib/plans';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { AccessSheet } from '../components/AccessSheet';
 import { WalletButton } from '../components/Layout';
@@ -21,7 +22,7 @@ import { useQueryClient } from '@tanstack/react-query';
 const PERIOD = network.testnet ? 3600 : 30 * 86400;
 const GRACE = network.testnet ? 600 : 3 * 86400;
 
-type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string };
+type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string; retry?: boolean };
 
 interface QuoteResponse {
   quote: { buyer: Address; stock: Address; principal: string; downBps: number; ratePpb: number; feeBps: number; periods: number; period: number; grace: number; expiry: string; nonce: string };
@@ -52,9 +53,10 @@ export function SetPlan() {
     address: network.planBook!, abi: planBookClientAbi, functionName: 'capacityLeft', args: stock ? [stock.address] : undefined,
     query: { enabled: !!stock && !!network.planBook, refetchInterval: 60_000 },
   });
+  const funded = useFunded(network.planBook);
   const limits = amountLimits({
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
-    maxPrincipal: live?.config?.maxPrincipal, room: room.data as bigint | undefined,
+    maxPrincipal: live?.config?.maxPrincipal, room: fundedRoom(room.data as bigint | undefined, funded),
   });
   const amountError = checkAmount(cents, limits);
 
@@ -161,17 +163,27 @@ export function SetPlan() {
         if (((await allowance.refetch()).data ?? 0n) < maxPay) await tx.send([approveCall(maxPay)], (t) => busy(`Allow USDC. ${t}`));
         await tx.send([openCall(r)], (t) => busy(needsAllowance ? `Step 2 of 2: start plan. ${t}` : t));
       }
-      busy('Plan started. Opening it…');
-      const ids = (await client.readContract({ address: network.planBook!, abi: planBookClientAbi, functionName: 'planIdsOf', args: [address] })) as readonly bigint[];
-      navigate(`/plans/${ids[ids.length - 1]}`);
     } catch (e) {
       if (e instanceof SponsorUnavailable) {
         setStep({ kind: 'idle' });
         setFeeAsk(true);
         return;
       }
-      setStep({ kind: 'error', text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.' : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment.' });
+      // Try again is offered only when nothing can still land: the market refused before anything was sent, or the
+      // network confirmed the failure. After a timeout the first transaction may yet go through.
+      setStep({
+        kind: 'error', retry: !isRejection(e) && (isPoolBusy(e) || e instanceof TxReverted),
+        text: isRejection(e) ? 'You cancelled in your wallet. Nothing was paid.'
+          : isPoolBusy(e) ? 'The market was busy for a moment, so the plan did not start. No USDC was paid. Try again: it usually works the second time.'
+            : e instanceof TxReverted ? 'The plan did not start. No USDC was paid. Try again.'
+              : 'Something went wrong before the plan started. Nothing was paid unless your wallet shows a confirmed payment. Check Your plans before trying again.',
+      });
+      return;
     }
+    // The plan is open. Failing to find its number must not look like a failed payment.
+    busy('Plan started. Opening it…');
+    const ids = await client.readContract({ address: network.planBook!, abi: planBookClientAbi, functionName: 'planIdsOf', args: [address] }).then((r) => r as readonly bigint[], () => null);
+    navigate(ids?.length ? `/plans/${ids[ids.length - 1]}` : '/plans');
   }
 
   const now = Math.floor(Date.now() / 1000);
@@ -283,7 +295,10 @@ export function SetPlan() {
             onUpdate={(a) => queryClient.setQueryData(['access', address.toLowerCase()], a)}
             onReady={() => { setAccessOpen(false); start(); }} onClose={() => setAccessOpen(false)} />
         )}
-        <div aria-live="polite">{step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}</div>
+        <div aria-live="polite">
+          {step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}
+          {step.kind === 'error' && step.retry && <button className="btn btn-outline btn-sm" style={{ marginTop: 'var(--space-3)' }} disabled={!!disabledReason} onClick={() => start()}>Try again</button>}
+        </div>
       </section>
     </div>
   );

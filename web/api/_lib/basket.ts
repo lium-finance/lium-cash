@@ -268,10 +268,12 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
     }
   }
 
-  const expiry = BigInt(nowSec + cfg.quoteTtl);
+  // Read the clock again: the checks above can take seconds, and the quote's lifetime starts when it is signed.
+  const signSec = d.now();
+  const expiry = BigInt(signSec + cfg.quoteTtl);
   let snap: BookSnapshot;
   try {
-    snap = await d.book.snapshot(req.basket, BigInt(nowSec), expiry);
+    snap = await d.book.snapshot(req.basket, BigInt(signSec), expiry);
   } catch (e) {
     log('chain_error', { step: 'snapshot', error: String(e) });
     return no('quotes_unavailable');

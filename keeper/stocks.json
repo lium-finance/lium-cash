@@ -1,5 +1,5 @@
 {
-  "note": "Stock tokens the pricing job prices, per chain id: symbol -> token address, or an object with address, ticker (exchange ticker when it is not the symbol minus 'c') and, on test networks only, testFeed + mainnetFeed (the keeper copies the mainnet Chainlink price into the test feed it owns). Base mainnet from docs-site/facts.json; Base Sepolia from deployed/base-sepolia-planbook.json.",
+  "note": "Stock tokens the pricing job prices, per chain id: symbol -> token address, or an object with address, ticker (exchange ticker when it is not the symbol minus 'c') and, on test networks only, testFeed + mainnetFeed (the keeper copies the mainnet Chainlink price into the test feed it owns). Base mainnet from deployed/base-mainnet-planbook.json; Base Sepolia from deployed/base-sepolia-planbook.json.",
   "8453": {
     "AAPLc": "0xb200000000000000000000C2e324d24d7eEcd1fb",
     "MSFTc": "0xB200000000000000000000Ab99cFa739E253872B",

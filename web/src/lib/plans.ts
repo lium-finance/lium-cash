@@ -2,7 +2,7 @@ import type { Address } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
 import { paymentSchedule } from '../../api/_lib/schedule';
-import { feedAbi, planBookClientAbi, STATUS } from './abi';
+import { erc20Abi, feedAbi, funderAbi, planBookClientAbi, STATUS } from './abi';
 
 export interface PlanView {
   id: bigint;
@@ -69,6 +69,29 @@ export function walkAwaySplit(p: Pick<PlanView, 'units' | 'stockDecimals' | 'fee
   const toYou = p.units - toLium;
   const worth = (toYou * px * 1_000_000n) / 10n ** BigInt(p.stockDecimals + p.feedDecimals);
   return { toLium, toYou, worth, underwater: toYou === 0n };
+}
+
+/**
+ * What LIUM can fund in one new plan on `book` right now, in USDC units: the book takes the funded part of every plan
+ * from the funder's wallet, so it is the USDC there, up to what the funder lets the book take. Undefined until read.
+ */
+export function useFunded(book: Address | null): bigint | undefined {
+  const funder = useReadContract({ address: book ?? undefined, abi: funderAbi, functionName: 'funder', query: { enabled: !!book } });
+  const funds = useReadContracts({
+    contracts: [
+      { address: network.usdc, abi: erc20Abi, functionName: 'balanceOf', args: [funder.data!] },
+      { address: network.usdc, abi: erc20Abi, functionName: 'allowance', args: [funder.data!, book!] },
+    ],
+    query: { enabled: !!funder.data && !!book, refetchInterval: 60_000 },
+  });
+  const [held, allowed] = [funds.data?.[0], funds.data?.[1]];
+  if (held?.status !== 'success' || allowed?.status !== 'success') return undefined;
+  return held.result < allowed.result ? held.result : allowed.result;
+}
+
+/** The smaller of the room under a cap and what LIUM can fund; either may still be loading. */
+export function fundedRoom(room: bigint | undefined, funded: bigint | undefined): bigint | undefined {
+  return room !== undefined && funded !== undefined && funded < room ? funded : room ?? funded;
 }
 
 export function usePlanIds() {

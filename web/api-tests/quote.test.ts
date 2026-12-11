@@ -84,6 +84,17 @@ describe('a quote that passes every check', () => {
     expect(book.calls.snapshot[0]).toEqual([NVDA, BigInt(NOW), BigInt(NOW + 120)]);
   });
 
+  it('starts the quote’s two minutes after the checks, not before', async () => {
+    const { d, book } = deps();
+    let t = NOW;
+    d.now = () => t;
+    const admit = d.invites!.admit.bind(d.invites);
+    d.invites!.admit = async (...a) => { t = NOW + 7; return admit(...a); };
+    const b = granted(await makeQuote(REQUEST, 'SG', d));
+    expect(b.quote.expiry).toBe(String(NOW + 127));
+    expect(book.calls.snapshot[0]).toEqual([NVDA, BigInt(NOW + 7), BigInt(NOW + 127)]);
+  });
+
   it('checks Coinbase Verifications before binding an invite', async () => {
     const { d, verifier, invites } = deps();
     verifier.result = { ok: false, reason: 'no_verified_account' };
