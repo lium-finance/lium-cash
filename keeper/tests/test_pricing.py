@@ -6,7 +6,7 @@ import jsonschema
 import pytest
 
 from lium_keeper.pricing.chains import ChainError, FetchError, chain_date, parse_nasdaq, vols_from_chain
-from lium_keeper.pricing.menu import SCHEMA_PATH, build_menu, validate
+from lium_keeper.pricing.menu import MIN_APR, MIN_RATE_PPB, SCHEMA_PATH, build_menu, price_stock, validate
 from lium_keeper.pricing.model import Model, pick, rate_ppb, sigmas
 from lium_keeper.pricing.chains import Vols
 
@@ -139,10 +139,28 @@ def test_builds_a_valid_menu_and_leaves_out_failures(contract):
     m = run.menu
     assert m["version"] == 1 and m["chainId"] == 8453 and m["generatedAt"] == "2026-12-01T15:00:00Z"
     assert [s["symbol"] for s in m["stocks"]] == ["NVDAc", "AAPLc"]
-    nvda = m["stocks"][0]["terms"]
-    assert nvda == [{"periods": 3, "downBps": 4000, "ratePpb": 9_863_014, "feeBps": 0}, {"periods": 6, "downBps": 3500, "ratePpb": 9_863_014, "feeBps": 0}]
+    nvda, aapl = (s["terms"] for s in m["stocks"])
+    # NVIDIA is too volatile for the low down payments; Apple gets all eight terms.
+    assert [(t["periods"], t["downBps"]) for t in nvda] == [(3, 4000), (3, 5000), (6, 4000), (6, 5000)]
+    assert [(t["periods"], t["downBps"]) for t in aapl] == [(n, d) for n in (3, 6) for d in (2500, 3000, 4000, 5000)]
+    for terms in (nvda, aapl):
+        assert all(MIN_RATE_PPB <= t["ratePpb"] <= 9_863_014 and t["feeBps"] == 0 for t in terms)
+        for n in (3, 6):  # more down never costs more
+            rates = [t["ratePpb"] for t in terms if t["periods"] == n]
+            assert rates == sorted(rates, reverse=True)
     assert [r.symbol for r in run.failed] == ["XYZc"]
     validate(m)
+
+
+def test_stock_rule_is_break_even_plus_margin_above_the_contract_floor(contract):
+    assert MIN_APR == pytest.approx(0.061) and rate_ppb(MIN_APR) >= MIN_RATE_PPB > rate_ppb(MIN_APR - 0.001)
+    picks = {(p.periods, round(p.down * 100)): p for p in price_stock(contract, _vols("NVDA"))}
+    p = picks[(6, 40)]
+    assert p.quote == pytest.approx(basket_quote(p.fair)) and p.quote - p.fair >= 0.015
+    floor = price_stock(contract, _vols("AAPL"))[-1]  # 6 payments, 50% down: break-even + 1.5% is under PlanBook's lowest rate
+    assert (floor.periods, floor.down) == (6, 0.5) and floor.fair + 0.015 < MIN_APR and floor.quote == pytest.approx(MIN_APR)
+    assert (3, 25) not in picks  # above the 12% cap: left out, never capped
+    assert price_stock(contract, _vols("NVDA"), apr_cap=0.05) == []
 
 
 def test_tickers_map_test_tokens_to_real_tickers(contract):
@@ -175,6 +193,10 @@ def test_validate_rejects_duplicates_and_bad_terms():
         validate({**good, "stocks": [{**good["stocks"][0], "terms": [{"periods": 3, "downBps": 9500, "ratePpb": 1, "feeBps": 0}]}]})
     with pytest.raises(jsonschema.ValidationError):
         validate({**good, "extra": 1})
+    two = {"periods": 3, "downBps": 5000, "ratePpb": 5013699, "feeBps": 0}
+    validate({**good, "stocks": [{**good["stocks"][0], "terms": good["stocks"][0]["terms"] + [two]}]})  # one length, two down payments
+    with pytest.raises(jsonschema.ValidationError):
+        validate({**good, "stocks": [{**good["stocks"][0], "terms": [two, two]}]})
 
 
 # ---------------------------------------------------------------------------------------------- baskets

@@ -18,6 +18,7 @@ export interface MenuTerm {
 export interface MenuStock {
   symbol: string;
   address: Address;
+  /** One per plan length and down payment (menus before 11 Dec 2026: one per plan length). */
   terms: MenuTerm[];
 }
 
@@ -31,7 +32,7 @@ export interface Menu {
   baskets?: MenuBasket[];
 }
 
-/** One basket: a single plan buys every stock in it. Unlike a stock, a plan length is offered at several down payments. */
+/** One basket: a single plan buys every stock in it. Like a stock, a plan length is offered at several down payments. */
 export interface MenuBasket {
   /** The basket's id in BasketBook. */
   id: number;
@@ -65,14 +66,15 @@ export function parseMenu(raw: unknown): Menu {
     if (seen.has(address)) throw new MenuError(`${x.symbol} listed twice`);
     seen.add(address);
     if (!Array.isArray(x.terms) || x.terms.length === 0) throw new MenuError(`no terms for ${x.symbol}`);
-    const periodsSeen = new Set<number>();
+    const pairs = new Set<string>();
     const terms = x.terms.map((t): MenuTerm => {
-      const y = t as Record<string, unknown>;
+      const y = (t ?? {}) as Record<string, unknown>;
       if (!isInt(y.periods, 1, 24) || !isInt(y.downBps, 1, 9000) || !isInt(y.ratePpb, 0, 100_000_000) || !isInt(y.feeBps, 0, 1000)) {
         throw new MenuError(`bad terms for ${x.symbol}`);
       }
-      if (periodsSeen.has(y.periods)) throw new MenuError(`${x.symbol} lists ${y.periods} payments twice`);
-      periodsSeen.add(y.periods);
+      const pair = `${y.periods}/${y.downBps}`;
+      if (pairs.has(pair)) throw new MenuError(`${x.symbol} lists ${pair} twice`);
+      pairs.add(pair);
       return { periods: y.periods, downBps: y.downBps, ratePpb: y.ratePpb, feeBps: y.feeBps };
     });
     return { symbol: x.symbol, address, terms };
@@ -124,9 +126,12 @@ export function menuAge(menu: Menu, nowSec: number): number {
   return nowSec - Math.floor(Date.parse(menu.generatedAt) / 1000);
 }
 
-export function findTerm(menu: Menu, stock: Address, periods: number): { stock: MenuStock; term: MenuTerm } | null {
+/** The stock's term for a plan length and down payment. Without `downBps`: the lowest down payment for that length. */
+export function findTerm(menu: Menu, stock: Address, periods: number, downBps?: number): { stock: MenuStock; term: MenuTerm } | null {
   const s = menu.stocks.find((x) => x.address === stock);
-  const term = s?.terms.find((t) => t.periods === periods);
+  const term = s?.terms
+    .filter((t) => t.periods === periods && (downBps === undefined || t.downBps === downBps))
+    .sort((a, b) => a.downBps - b.downBps)[0];
   return s && term ? { stock: s, term } : null;
 }
 

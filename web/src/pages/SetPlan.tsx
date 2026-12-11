@@ -7,7 +7,8 @@ import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '.
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
 import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, UNITS_PER_CENT } from '../lib/amount';
 import { dateTime, duration, price, usd, usdCents } from '../lib/format';
-import { useMarket, useMenu, useStocks, type MenuTerm } from '../lib/hooks';
+import { yearlyRate } from '../lib/baskets';
+import { useMarket, useMenu, useStocks } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { PriceChart } from '../components/Price';
@@ -38,9 +39,13 @@ export function SetPlan() {
   const prices = usePrices();
   const closed = market.data?.[0]?.status === 'success' ? (market.data[0].result as boolean) : false;
 
-  const terms = useMemo(() => [...(stock?.terms ?? [])].sort((a, b) => a.periods - b.periods), [stock]);
-  const [periods, setPeriods] = useState<number | null>(null);
-  const term: MenuTerm | undefined = terms.find((t) => t.periods === periods) ?? terms[terms.length - 1];
+  // A plan length comes at one or more down payments; the rate falls as the down payment rises (as SetBasket).
+  const lengths = useMemo(() => [...new Set((stock?.terms ?? []).map((t) => t.periods))].sort((a, b) => a - b), [stock]);
+  const [periodsPick, setPeriods] = useState<number | null>(null);
+  const [downPick, setDown] = useState<number | null>(null);
+  const periods = periodsPick !== null && lengths.includes(periodsPick) ? periodsPick : lengths[lengths.length - 1];
+  const downs = useMemo(() => (stock?.terms ?? []).filter((t) => t.periods === periods).sort((a, b) => a.downBps - b.downBps), [stock, periods]);
+  const term = downs.find((t) => t.downBps === downPick) ?? downs[0];
   const [amountText, setAmountText] = useState('1000');
   const cents = parseCents(amountText);
   const room = useReadContract({
@@ -104,7 +109,7 @@ export function SetPlan() {
     const res = await fetch('/api/quote', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ buyer: address, stock: stock!.address, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods }),
+      body: JSON.stringify({ buyer: address, stock: stock!.address, amountUsd: amountText.replace(/[$,\s]/g, ''), periods: term!.periods, downBps: term!.downBps }),
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
@@ -206,17 +211,29 @@ export function SetPlan() {
         <fieldset style={{ border: 0, padding: 0, margin: 'var(--space-8) 0 0' }}>
           <legend className="label">Pay in</legend>
           <div className="segmented" style={{ marginTop: 'var(--space-3)' }}>
-            {terms.map((t) => (
-              <span key={t.periods} style={{ display: 'contents' }}>
-                <input type="radio" id={`p${t.periods}`} name="periods" checked={term.periods === t.periods} onChange={() => setPeriods(t.periods)} />
-                <label htmlFor={`p${t.periods}`}>
-                  Pay in {t.periods}
-                  <small>{t.downBps / 100}% now</small>
+            {lengths.map((n) => (
+              <span key={n} style={{ display: 'contents' }}>
+                <input type="radio" id={`p${n}`} name="periods" checked={periods === n} onChange={() => setPeriods(n)} />
+                <label htmlFor={`p${n}`}>
+                  Pay in {n}
+                  <small>{network.testnet ? 'hourly' : 'monthly'} payments</small>
                 </label>
               </span>
             ))}
           </div>
         </fieldset>
+
+        <div className="section">
+          <h2 className="label" id="down-h">Pay now</h2>
+          <div className="chips" role="group" aria-labelledby="down-h" style={{ marginTop: 'var(--space-3)' }}>
+            {downs.map((t) => (
+              <button key={t.downBps} className="chip" aria-pressed={term.downBps === t.downBps} onClick={() => setDown(t.downBps)}>
+                {t.downBps / 100}%{network.testnet ? '' : ` · ${yearlyRate(t.ratePpb)}% a year`}
+              </button>
+            ))}
+          </div>
+          {downs.length > 1 && <p className="field-help">Paying more now lowers the interest rate on the rest.</p>}
+        </div>
       </section>
 
       <section className="card section" aria-labelledby="deal-h" aria-busy={reads.isLoading}>
@@ -231,7 +248,7 @@ export function SetPlan() {
           ))}
           {schedule && (
             <div className="kv">
-              <dt>{network.testnet ? 'Interest (test clock)' : `Interest, ${Math.round((term.ratePpb * 365) / 30 / 1e7)}% APR`}</dt>
+              <dt>{network.testnet ? 'Interest (test clock)' : `Interest, ${yearlyRate(term.ratePpb)}% APR`}</dt>
               <dd>{usd(schedule.interest)}</dd>
             </div>
           )}
