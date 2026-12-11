@@ -1,3 +1,5 @@
+import type { Address } from 'viem';
+import { basketPaymentsToCome, type RawBasketPlan } from './basket-plans.js';
 import { BRAND, cents, paymentsToCome, utc, type PlansDeps, type RawPlan, type Usdc } from './plans.js';
 
 /**
@@ -27,7 +29,30 @@ function fold(line: string): string {
   return out.join('\r\n ');
 }
 
-export function calendarFeed(plans: RawPlan[], usdc: Usdc, deps: Pick<PlansDeps, 'chainId' | 'planBook'>, origin: string, now: number): string {
+/** Basket plans, where BasketBook version 2 is set: their payments go in the same feed. */
+export interface BasketDates {
+  book: Address;
+  usdc: Usdc;
+  plans: RawBasketPlan[];
+}
+
+export function calendarFeed(plans: RawPlan[], usdc: Usdc, deps: Pick<PlansDeps, 'chainId' | 'planBook'>, origin: string, now: number, baskets?: BasketDates): string {
+  // Every payment still to come, stock plans first. The UID is named after the contract, not the product, so a
+  // rename never duplicates events in a subscribed calendar.
+  const events = [
+    ...plans.flatMap((p) =>
+      paymentsToCome(p).map((c) => ({
+        ...c, uid: `plan-${p.id}-${c.number}@${deps.planBook.toLowerCase()}`, url: `${origin}/plans/${p.id}`, name: `${p.symbol} plan`, periods: p.periods,
+        amount: `$${cents(c.amount, usdc.decimals)}`, late: "the plan can be ended and the stock split at that day's price.",
+      })),
+    ),
+    ...(baskets?.plans ?? []).flatMap((p) =>
+      basketPaymentsToCome(p).map((c) => ({
+        ...c, uid: `basket-${p.id}-${c.number}@${baskets!.book.toLowerCase()}`, url: `${origin}/plans/basket/${p.id}`, name: `${p.basketName} basket plan`, periods: p.periods,
+        amount: `$${cents(c.amount, baskets!.usdc.decimals)}`, late: 'the plan can be stopped: you keep the tokens already paid for, and the unpaid tokens go to the funder.',
+      })),
+    ),
+  ];
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
@@ -38,33 +63,28 @@ export function calendarFeed(plans: RawPlan[], usdc: Usdc, deps: Pick<PlansDeps,
     'REFRESH-INTERVAL;VALUE=DURATION:PT6H',
     'X-PUBLISHED-TTL:PT6H',
   ];
-  for (const p of plans) {
-    for (const c of paymentsToCome(p)) {
-      const amount = `$${cents(c.amount, usdc.decimals)}`;
-      const url = `${origin}/plans/${p.id}`;
-      lines.push(
-        'BEGIN:VEVENT',
-        // Named after the contract, not the product, so a rename never duplicates events in a subscribed calendar.
-        `UID:plan-${p.id}-${c.number}@${deps.planBook.toLowerCase()}.${deps.chainId}`,
-        `DTSTAMP:${stamp(now)}`,
-        `DTSTART:${stamp(c.due)}`,
-        `DTEND:${stamp(c.due + 1800n)}`,
-        `SUMMARY:${text(`${BRAND}: ${amount} due for your ${p.symbol} plan (payment ${c.number} of ${p.periods})`)}`,
-        `DESCRIPTION:${text(`Pay at ${url}\nIf it is still unpaid after ${utc(c.lastDay)}, the plan can be ended and the stock split at that day's price.`)}`,
-        `URL:${url}`,
-        'BEGIN:VALARM',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${text(`${BRAND}: ${amount} for your ${p.symbol} plan is due in 3 days`)}`,
-        'TRIGGER:-P3D',
-        'END:VALARM',
-        'BEGIN:VALARM',
-        'ACTION:DISPLAY',
-        `DESCRIPTION:${text(`${BRAND}: ${amount} for your ${p.symbol} plan is due tomorrow`)}`,
-        'TRIGGER:-P1D',
-        'END:VALARM',
-        'END:VEVENT',
-      );
-    }
+  for (const e of events) {
+    lines.push(
+      'BEGIN:VEVENT',
+      `UID:${e.uid}.${deps.chainId}`,
+      `DTSTAMP:${stamp(now)}`,
+      `DTSTART:${stamp(e.due)}`,
+      `DTEND:${stamp(e.due + 1800n)}`,
+      `SUMMARY:${text(`${BRAND}: ${e.amount} due for your ${e.name} (payment ${e.number} of ${e.periods})`)}`,
+      `DESCRIPTION:${text(`Pay at ${e.url}\nIf it is still unpaid after ${utc(e.lastDay)}, ${e.late}`)}`,
+      `URL:${e.url}`,
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${text(`${BRAND}: ${e.amount} for your ${e.name} is due in 3 days`)}`,
+      'TRIGGER:-P3D',
+      'END:VALARM',
+      'BEGIN:VALARM',
+      'ACTION:DISPLAY',
+      `DESCRIPTION:${text(`${BRAND}: ${e.amount} for your ${e.name} is due tomorrow`)}`,
+      'TRIGGER:-P1D',
+      'END:VALARM',
+      'END:VEVENT',
+    );
   }
   lines.push('END:VCALENDAR');
   return lines.map(fold).join('\r\n') + '\r\n';

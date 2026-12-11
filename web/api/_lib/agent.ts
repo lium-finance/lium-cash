@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
 import { getAddress, isAddress } from 'viem';
 import { z } from 'zod';
+import { agentBasketPlan, prepareBasketPayment } from './basket-plans.js';
 import { json } from './deps.js';
 import { ownBasketBook } from './own-deployed.js';
 import { OWN_BASKETS, OWN_SETTINGS } from './own-pricing.js';
@@ -13,6 +14,7 @@ import { agentPlan, BRAND, preparePayment, walletPlans, type PlansDeps } from '.
  * over api/_lib/plans.ts. prepare_payment builds unsigned transactions; nothing here signs, sends or holds funds.
  * what_if (api/_lib/own-whatif.ts) is arithmetic on the basket price list: it reads no chain and no price. It states
  * BasketBook version 2's terms (the keep rule, the fee, the coupons), so it is offered only where that contract is set.
+ * There too, the three plan tools also cover basket plans: each plan has a kind, "stock" (PlanBook) or "basket".
  */
 
 const reply = (body: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(body, null, 1) }] });
@@ -22,11 +24,15 @@ const BAD_WALLET = 'That is not a wallet address. Send the full address, startin
 const BAD_PLAN = 'That is not a plan number. Send the number from the plan page link, for example "12".';
 const BASKET_KEYS = OWN_BASKETS.map((b) => b.key).join(', ');
 const INSTALMENTS = OWN_SETTINGS.dueDays.length;
+const KIND = z.enum(['stock', 'basket']).optional().describe('"stock" (the default) or "basket": the two kinds of plan are numbered apart');
 const BAD_WHAT_IF =
   `Send a basket (${BASKET_KEYS}), an amount in dollars above 0, a price change in percent (-100 or more), ` +
   `and the instalments already paid (a whole number from 0 to ${INSTALMENTS}).`;
 
-export function agentServer(deps: PlansDeps, origin: string, now: () => number, baskets = false): McpServer {
+export function agentServer(all: PlansDeps, origin: string, now: () => number, baskets = false): McpServer {
+  // Basket plans only where BasketBook version 2 is set; otherwise the plan tools are exactly the stock-only ones.
+  const deps: PlansDeps = baskets ? all : { ...all, baskets: undefined };
+  const bb = deps.baskets;
   const where = deps.chainId === 8453 ? 'Base' : 'Base Sepolia (test network)';
   const server = new McpServer(
     { name: 'lium-own', version: '1.0.0' },
@@ -35,6 +41,7 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number, 
         `${BRAND} plans on ${where}. A person buys a stock token with a plan: part is paid at the start and the rest in scheduled payments. ` +
         "These tools read a wallet's plans and prepare a payment. Payments are never taken automatically, and nothing here signs or sends a transaction: " +
         "prepare_payment returns unsigned transactions for the paying wallet. Always get the person's approval before sending anything." +
+        (bb ? ' A plan is a stock plan or a basket plan (several stocks in one plan). The two kinds are numbered apart: pass kind "basket" with a basket plan\'s number.' : '') +
         (baskets ? ' what_if works out, for a basket plan, what the customer, the funder and LIUM each end with after a price move. It gives figures, not advice.' : ''),
     },
   );
@@ -53,7 +60,7 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number, 
     'list_plans',
     {
       title: "List a wallet's plans",
-      description: `Every ${BRAND} plan a wallet owns: the stock, payments made, the next payment's amount and due date, the last day to pay it, and the plan page link.`,
+      description: `Every ${BRAND} plan a wallet owns: ${bb ? 'its kind ("stock" or "basket"), the stock or the basket' : 'the stock'}, payments made, the next payment's amount and due date, the last day to pay it, and the plan page link.`,
       inputSchema: { wallet: z.string().describe('The wallet address that owns the plans, starting with 0x') },
       annotations: { readOnlyHint: true },
     },
@@ -65,14 +72,21 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number, 
     {
       title: 'Get one plan',
       description: `One ${BRAND} plan by its number: status, payments made, every payment still to come with its due date, and the plan page link.`,
-      inputSchema: { plan_id: z.string().describe('The plan number as text, for example "12"') },
+      inputSchema: { plan_id: z.string().describe('The plan number as text, for example "12"'), ...(bb ? { kind: KIND } : {}) },
       annotations: { readOnlyHint: true },
     },
-    ({ plan_id }) => {
+    ({ plan_id, kind }: { plan_id: string; kind?: 'stock' | 'basket' }) => {
       const id = planNumber(plan_id);
       if (id === null) return refuse(BAD_PLAN);
+      if (bb && kind === 'basket') {
+        return read('get_plan', async () => {
+          const { usdc, plan } = await bb.reader.plan(id);
+          return plan ? reply(agentBasketPlan(plan, usdc, { ...deps, baskets: bb }, origin)) : refuse(`There is no basket plan ${id} on ${where}.`);
+        });
+      }
       return read('get_plan', async () => {
         const { usdc, plan } = await deps.reader.plan(id);
+        if (plan && bb) return reply({ kind: 'stock', ...agentPlan(plan, usdc, deps, origin) });
         return plan ? reply(agentPlan(plan, usdc, deps, origin)) : refuse(`There is no plan ${id} on ${where}.`);
       });
     },
@@ -88,13 +102,21 @@ export function agentServer(deps: PlansDeps, origin: string, now: () => number, 
       inputSchema: {
         plan_id: z.string().describe('The plan number as text, for example "12"'),
         payer: z.string().describe('The wallet that will pay and holds the USDC, starting with 0x. It does not have to be the plan owner.'),
+        ...(bb ? { kind: KIND } : {}),
       },
       annotations: { readOnlyHint: true },
     },
-    ({ plan_id, payer }) => {
+    ({ plan_id, payer, kind }: { plan_id: string; payer: string; kind?: 'stock' | 'basket' }) => {
       const id = planNumber(plan_id);
       if (id === null) return refuse(BAD_PLAN);
       if (!isAddress(payer)) return refuse(BAD_WALLET);
+      if (bb && kind === 'basket') {
+        return read('prepare_payment', async () => {
+          const prepared = await prepareBasketPayment(id, getAddress(payer), { ...deps, baskets: bb }, origin);
+          if (prepared === null) return refuse(`There is no basket plan ${id} on ${where}.`);
+          return typeof prepared === 'string' ? refuse(prepared) : reply(prepared);
+        });
+      }
       return read('prepare_payment', async () => {
         const prepared = await preparePayment(id, getAddress(payer), deps, origin);
         return prepared ? reply(prepared) : refuse(`There is no plan ${id} on ${where}.`);

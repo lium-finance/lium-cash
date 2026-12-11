@@ -16,6 +16,7 @@ import { BUYER, NOW, NVDA, PLANBOOK, RATE_12_APR } from './helpers.js';
 
 const USDC: Usdc = { address: getAddress('0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'), decimals: 6 };
 const PAYER: Address = getAddress('0x3333333333333333333333333333333333333333');
+const PB = { address: PLANBOOK, name: 'PlanBook' };
 const ORIGIN = 'https://lium.cash';
 const DAY = 86400;
 const compiled: Abi = JSON.parse(readFileSync(new URL('../../out/PlanBook.sol/PlanBook.json', import.meta.url), 'utf8')).abi;
@@ -101,7 +102,7 @@ describe('plans for an agent', () => {
 
 describe('payment transactions', () => {
   it('approve exactly the payment, then call PlanBook.pay, as the compiled contract defines it', () => {
-    const { steps, transactions } = paymentTxs(deps([]), USDC, 12n, 112_070_000n);
+    const { steps, transactions } = paymentTxs(deps([]), PB, USDC, 12n, 112_070_000n);
     const [approve, pay] = transactions;
     // The plain shape wallets and wallet services take: exactly these four fields.
     expect(approve).toEqual({ to: USDC.address, data: approve.data, value: '0', chainId: 8453 });
@@ -122,8 +123,8 @@ describe('payment transactions', () => {
     for (const bad of [undefined, '', 'not a code', 'bc_']) expect(builderDataSuffix(bad)).toBeUndefined();
 
     const dataSuffix = txSuffix(builderDataSuffix(code))!;
-    const plain = paymentTxs(deps([]), USDC, 12n, 112_070_000n).transactions;
-    const coded = paymentTxs({ ...deps([]), dataSuffix }, USDC, 12n, 112_070_000n).transactions;
+    const plain = paymentTxs(deps([]), PB, USDC, 12n, 112_070_000n).transactions;
+    const coded = paymentTxs({ ...deps([]), dataSuffix }, PB, USDC, 12n, 112_070_000n).transactions;
     coded.forEach((t, i) => {
       expect(t.data).toBe(concat([plain[i].data, dataSuffix]));
       expect(Attribution.fromData(t.data)?.codes).toEqual([code]);
@@ -139,7 +140,7 @@ describe('payment transactions', () => {
 
   it('leave the approval out only when the allowance already covers the payment', () => {
     const order = (allowance?: bigint) => {
-      const { steps, transactions } = paymentTxs(deps([]), USDC, 12n, 100n, allowance);
+      const { steps, transactions } = paymentTxs(deps([]), PB, USDC, 12n, 100n, allowance);
       expect(steps).toHaveLength(transactions.length);
       return transactions.map((t) => (t.to === PLANBOOK ? 'pay' : 'approve'));
     };

@@ -1,7 +1,9 @@
 import { concatHex, createPublicClient, encodeFunctionData, erc20Abi, getAddress, http, isAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
 import { planBookAbi } from './abi.js';
+import { agentBasketPlan, basketPlansReader, type BasketPlans } from './basket-plans.js';
 import { builderDataSuffix, txSuffix } from './builder-code.js';
+import { ownBasketBook } from './own-deployed.js';
 import { paymentSchedule } from './schedule.js';
 
 /**
@@ -54,6 +56,8 @@ export interface PlansDeps {
   reader: PlansReader;
   /** LIUM's Builder Code as a data suffix (builder-code.ts). Set: it ends the data of every prepared transaction. */
   dataSuffix?: Hex;
+  /** Basket plans (basket-plans.ts): only where a BasketBook version 2 address is set. */
+  baskets?: BasketPlans;
 }
 
 /** A raw transaction in the plain shape wallets and wallet services take: exactly these four fields. */
@@ -98,8 +102,9 @@ export interface AgentPlan {
   paymentsToCome?: Payment[];
 }
 
-const network = (chainId: number) => (chainId === 8453 ? 'Base' : 'Base Sepolia (test network)');
+export const network = (chainId: number) => (chainId === 8453 ? 'Base' : 'Base Sepolia (test network)');
 const iso = (sec: bigint) => new Date(Number(sec) * 1000).toISOString();
+const planBookOf = (deps: Pick<PlansDeps, 'planBook'>) => ({ address: deps.planBook, name: 'PlanBook' });
 
 /** USDC units to the nearest cent, half up, as the app shows amounts: "112.07". */
 export function cents(units: bigint, decimals: number): string {
@@ -117,29 +122,30 @@ export function utc(sec: bigint | number): string {
 }
 
 /**
- * The transactions that pay one payment: a USDC approval for exactly that amount, then PlanBook.pay. Pass the
- * paying wallet's allowance to leave the approval out when it already covers the amount.
+ * The transactions that pay one payment: a USDC approval to the book for exactly that amount, then the book's pay
+ * (PlanBook or BasketBook: both define pay(uint256)). Pass the paying wallet's allowance to leave the approval out
+ * when it already covers the amount.
  */
-export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'planBook' | 'dataSuffix'>, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): PaymentSteps {
+export function paymentTxs(deps: Pick<PlansDeps, 'chainId' | 'dataSuffix'>, book: { address: Address; name: string }, usdc: Usdc, planId: bigint, amount: bigint, allowance?: bigint): PaymentSteps {
   const usd = `$${cents(amount, usdc.decimals)} USDC`;
   // Both contracts ignore bytes after their arguments, so the Builder Code rides at the end of the data.
   const coded = (data: Hex): Hex => (deps.dataSuffix ? concatHex([data, deps.dataSuffix]) : data);
   const approve: UnsignedTx = {
     to: usdc.address,
-    data: coded(encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [deps.planBook, amount] })),
+    data: coded(encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [book.address, amount] })),
     value: '0',
     chainId: deps.chainId,
   };
   const pay: UnsignedTx = {
-    to: deps.planBook,
+    to: book.address,
     data: coded(encodeFunctionData({ abi: planBookAbi, functionName: 'pay', args: [planId] })),
     value: '0',
     chainId: deps.chainId,
   };
   const approveStep =
     allowance === undefined
-      ? `Approve: let PlanBook take ${usd} from the paying wallet. Skip this when the wallet's USDC allowance for PlanBook already covers it.`
-      : `Approve: let PlanBook take ${usd} from the paying wallet.`;
+      ? `Approve: let ${book.name} take ${usd} from the paying wallet. Skip this when the wallet's USDC allowance for ${book.name} already covers it.`
+      : `Approve: let ${book.name} take ${usd} from the paying wallet.`;
   const payStep = `Pay: the next payment of plan ${planId}, ${usd}. Each send pays exactly one payment.`;
   return allowance !== undefined && allowance >= amount
     ? { steps: [payStep], transactions: [pay] }
@@ -178,7 +184,7 @@ export function agentPlan(p: RawPlan, usdc: Usdc, deps: Pick<PlansDeps, 'chainId
     lastDayToPay: iso(c.lastDay),
   }));
   if (coming.length > 0) {
-    plan.nextPayment = { ...coming[0], pay: paymentTxs(deps, usdc, p.id, BigInt(coming[0].amountUnits)) };
+    plan.nextPayment = { ...coming[0], pay: paymentTxs(deps, planBookOf(deps), usdc, p.id, BigInt(coming[0].amountUnits)) };
     plan.paymentsToCome = coming;
   }
   return plan;
@@ -186,22 +192,35 @@ export function agentPlan(p: RawPlan, usdc: Usdc, deps: Pick<PlansDeps, 'chainId
 
 /** The body of GET /api/agent/plans, also what the connector's list_plans returns. */
 export async function walletPlans(wallet: Address, deps: PlansDeps, origin: string, now: number) {
-  const { usdc, plans, notListed } = await deps.reader.plansOf(wallet);
+  const { baskets } = deps;
+  const [{ usdc, plans: stock, notListed: stockNotListed }, basket] = await Promise.all([deps.reader.plansOf(wallet), baskets?.reader.plansOf(wallet)]);
+  const notListed = stockNotListed + (basket?.notListed ?? 0);
+  // Where basket plans are offered, each plan says which book holds it: the two books number their plans apart.
+  const plans = baskets
+    ? [...stock.map((p) => ({ kind: 'stock' as const, ...agentPlan(p, usdc, deps, origin) })), ...basket!.plans.map((p) => agentBasketPlan(p, basket!.usdc, { ...deps, baskets }, origin))]
+    : stock.map((p) => agentPlan(p, usdc, deps, origin));
   return {
     service: BRAND,
     network: { name: network(deps.chainId), chainId: deps.chainId },
     planBook: deps.planBook,
+    ...(baskets ? { basketBook: baskets.book } : {}),
     usdc: usdc.address,
     wallet,
     asOf: new Date(now * 1000).toISOString(),
-    plans: plans.map((p) => agentPlan(p, usdc, deps, origin)),
+    plans,
     ...(notListed > 0 ? { olderPlansNotListed: notListed } : {}),
     notes: [
-      ...(notListed > 0 ? [`Only this wallet's newest ${MAX_PLANS} plans are listed. ${notListed} older ${notListed === 1 ? 'plan is' : 'plans are'} left out and may still be open: read one by its number.`] : []),
+      ...(notListed > 0 ? [`Only this wallet's newest ${MAX_PLANS} ${baskets ? 'plans of each kind' : 'plans'} are listed. ${notListed} older ${notListed === 1 ? 'plan is' : 'plans are'} left out and may still be open: read one by its number.`] : []),
       'Payments are never taken automatically. Each open plan lists, under nextPayment.pay, the unsigned transactions that pay its next payment (to, data, value, chainId) in the order to send them; the paying wallet signs and sends them. ' + BRAND + ' never signs or sends anything.',
       "Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send the pay transaction twice.",
       "Get the person's approval before sending anything, and read the plan again afterwards.",
       'A payment still unpaid after lastDayToPay means the plan can be ended and the stock split at that day\'s price.',
+      ...(baskets
+        ? [
+            'Stock plans and basket plans are numbered apart, so the same number can mean two plans: pass kind ("stock" or "basket") with the number.',
+            'A basket plan still unpaid after lastDayToPay can be stopped. The owner keeps the tokens already paid for; the unpaid tokens go to the funder.',
+          ]
+        : []),
     ],
     more: { calendar: `${origin}/api/agent/calendar?wallet=${wallet}`, connector: `${origin}/api/mcp`, guide: `${origin}/llms.txt` },
   };
@@ -220,7 +239,7 @@ export async function preparePayment(planId: bigint, payer: Address, deps: Plans
   const amount = BigInt(plan.nextPayment.amountUnits);
   const { allowance, balance } = await deps.reader.payer(usdc.address, payer);
   const next = plan.nextPayment;
-  const pay = paymentTxs(deps, usdc, planId, amount, allowance);
+  const pay = paymentTxs(deps, planBookOf(deps), usdc, planId, amount, allowance);
   return {
     summary:
       `Payment ${next.number} of ${plan.paymentsTotal} for the ${plan.stock.symbol} plan ${plan.id} (owner ${plan.owner}): ` +
@@ -319,11 +338,13 @@ export function plansFromEnv(env: Record<string, string | undefined> = process.e
   if (!isAddress(planBook)) return null;
   const mainnet = env.QUOTE_CHAIN_ID?.trim() === '8453';
   const client = createPublicClient({ chain: mainnet ? base : baseSepolia, transport: http(env.QUOTE_RPC_URL?.trim() || undefined, { timeout: 8000 }) }) as PublicClient;
-  return {
+  const deps: PlansDeps = {
     chainId: mainnet ? 8453 : 84532,
     planBook: getAddress(planBook),
     reader: plansReader(client, getAddress(planBook)),
     // The site's own Builder Code: the app reads the same setting when it is built.
     dataSuffix: txSuffix(builderDataSuffix(env.VITE_BUILDER_CODE)),
   };
+  const basketBook = ownBasketBook(deps.chainId, env.OWN_BASKET_BOOK_ADDRESS);
+  return basketBook ? { ...deps, baskets: { book: basketBook, reader: basketPlansReader(client, basketBook) } } : deps;
 }

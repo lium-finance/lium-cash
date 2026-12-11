@@ -16,8 +16,9 @@ export default {
     const deps = plansFromEnv();
     if (!deps) return json({ error: 'unavailable', message: 'The calendar is unavailable right now.' }, 503);
     try {
-      const { usdc, plans } = await deps.reader.plansOf(getAddress(wallet));
-      return new Response(calendarFeed(plans, usdc, deps, url.origin, Math.floor(Date.now() / 1000)), {
+      const [{ usdc, plans }, baskets] = await Promise.all([deps.reader.plansOf(getAddress(wallet)), deps.baskets?.reader.plansOf(getAddress(wallet))]);
+      const basketDates = baskets && deps.baskets ? { book: deps.baskets.book, usdc: baskets.usdc, plans: baskets.plans } : undefined;
+      return new Response(calendarFeed(plans, usdc, deps, url.origin, Math.floor(Date.now() / 1000), basketDates), {
         headers: {
           'content-type': 'text/calendar; charset=utf-8',
           'content-disposition': 'inline; filename="lium-own-payments.ics"',

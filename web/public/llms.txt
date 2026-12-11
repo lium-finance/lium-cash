@@ -26,6 +26,11 @@ POST /api/mcp
 
 Streamable HTTP, no sign-in. Tools: `list_plans` (wallet), `get_plan` (plan_id), `prepare_payment` (plan_id, payer).
 
+Where basket plans are offered (one plan, several stocks), every plan from `list_plans` has a `kind`: "stock" or
+"basket". The two kinds are numbered apart, so pass `kind` "basket" to `get_plan` and `prepare_payment` for a basket
+plan; left out, it means "stock". A basket plan pays BasketBook, not PlanBook. No interest is charged on a basket
+plan. A customer who stops keeps the tokens already paid for; the unpaid tokens go to the funder.
+
 ## Paying
 
 - `nextPayment.pay` and `prepare_payment` give `transactions`, the unsigned transactions in the order to send them (a USDC approval, then the payment), and `steps`, one line of plain words for each. Each transaction is a plain object with exactly `to`, `data`, `value` (a decimal string, always "0") and `chainId`, the shape wallets and wallet services take as a raw transaction.
@@ -37,4 +42,4 @@ Streamable HTTP, no sign-in. Tools: `list_plans` (wallet), `get_plan` (plan_id),
 
 ## For people
 
-The plan page is at /plans/<plan number>.
+The plan page is at /plans/<plan number>, and a basket plan's at /plans/basket/<plan number>.
