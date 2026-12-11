@@ -34,6 +34,11 @@ export function dateTime(sec: bigint | number): string {
   return `${day}, ${time} UTC`;
 }
 
+/** Unix seconds -> "27 Dec 2026" (UTC). */
+export function date(sec: bigint | number): string {
+  return new Date(Number(sec) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+}
+
 /** Seconds -> "30 days" / "1 hour" / "10 minutes". */
 export function duration(sec: number): string {
   if (sec % 86400 === 0) return `${sec / 86400} day${sec === 86400 ? '' : 's'}`;

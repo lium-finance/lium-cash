@@ -1,12 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useAccount } from 'wagmi';
 import { WalletButton } from '../components/Layout';
-import { STATUS } from '../lib/abi';
+import { BASKET_STATUS, STATUS } from '../lib/abi';
 import { MoveToday } from '../components/Price';
 import { RemindersRow } from '../components/Reminders';
 import { network } from '../config';
-import { useBasketPlanIds, useBasketPlans, type BasketPlanView } from '../lib/baskets';
-import { dateTime, timeLeft, units, usd } from '../lib/format';
+import { basketName, planPercent, tickerFor, useBasketConfigs, useBasketPlanIds, useBasketPlans, type BasketConfig, type BasketPlanView } from '../lib/baskets';
+import { date, dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
 import { isActive, leftToPay, nextPayment, useFeedPrice, usePlanIds, usePlans, type PlanView } from '../lib/plans';
 import { feedDollars, liveFor, planMoveToday, seriesFor, sessionWord, usePrices, type Series } from '../lib/prices';
@@ -71,26 +71,46 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
   );
 }
 
-/** A basket plan: every stock of the basket in one plan. */
-function BasketPlanCard({ p, name, now }: { p: BasketPlanView; name: string; now: number }) {
-  const active = p.status === STATUS.Active;
-  const inGrace = active && Number(p.nextDue) < now;
+/** A basket plan (Lium Own): what is left to pay, what is owned and the next payment. Its numbers come from BasketBook. */
+function BasketPlanCard({ p, config, now }: { p: BasketPlanView; config?: BasketConfig; now: number }) {
+  const active = p.status === BASKET_STATUS.Active;
+  const repaid = p.status === BASKET_STATUS.Repaid;
+  const late = active && Number(p.nextDue) < now;
+  const percent = planPercent(p);
+  const tickers = (config?.legs ?? []).flatMap((l) => tickerFor(l.stock, network.chain.id) ?? []);
+  const done = repaid ? p.periods + 1 : p.paid + 1; // the down payment, then each payment made
   return (
     <Link to={`/plans/basket/${p.id}`} className="card plan-card" style={{ display: 'block', textDecoration: 'none' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
-        <span className="disc" style={{ width: 40, height: 40 }} aria-hidden="true">{p.units.length || ''}</span>
+        <span className="disc disc-count" aria-hidden="true">{p.units.length || ''}</span>
         <div className="row-main">
-          <span className="row-name">{name}</span>
-          <span className="row-sub">{active ? `${p.units.length} stocks · Pay in ${p.periods}` : p.status === STATUS.Repaid ? 'Paid off' : 'Ended'}</span>
+          <span className="row-name">{basketName(config)}</span>
+          <span className="row-sub fig">{active ? `you own ${percent}%` : repaid ? 'every token is yours' : `you kept ${percent}%`}</span>
+          {tickers.length > 0 && (
+            <span className="logo-strip" aria-hidden="true">{tickers.map((t) => <StockLogo key={t} symbol={t} size={20} />)}</span>
+          )}
         </div>
-        {active && (
+        {active ? (
           <div className="row-end">
-            <span className="fig">{usd(leftToPay(p))} left</span>
-            <span className={`row-sub ${inGrace ? 'danger-text' : ''}`}>{!inGrace ? `next ${nextShort(p.nextDue)}` : Number(p.defaultAt) > now ? `late: ${timeLeft(Number(p.defaultAt) - now)}` : 'grace ended'}</span>
+            <span className="fig">{usd(p.balance)} left</span>
+            <span className="row-sub">of {usd(p.principal + p.down)}</span>
           </div>
+        ) : (
+          <span className="pill pill-lg">{repaid ? 'Paid in full' : 'Stopped'}</span>
         )}
       </div>
-      {p.status !== STATUS.Settled && <Progress p={p} />}
+      {p.status !== BASKET_STATUS.Stopped && (
+        <div className="progress" aria-hidden="true" style={{ marginTop: 'var(--space-4)' }}>
+          {Array.from({ length: p.periods + 1 }, (_, i) => <span key={i} data-done={i < done} />)}
+        </div>
+      )}
+      {active && (
+        <p className={`row-sub ${late ? 'danger-text' : ''}`} style={{ margin: 'var(--space-3) 0 0' }}>
+          {!late ? `${p.paid === 0 ? 'Down payment paid' : `${p.paid} of ${p.periods} payments made`} · next ${usd(p.nextPayment)} on ${date(p.nextDue)}`
+            : Number(p.defaultAt) > now ? `Payment late · pay ${usd(p.nextPayment)} by ${dateTime(p.defaultAt)}`
+              : `Payment late · ${usd(p.nextPayment)} is due now`}
+        </p>
+      )}
     </Link>
   );
 }
@@ -101,6 +121,7 @@ export function Plans() {
   const { plans, isLoading, isError, refetch } = usePlans(ids.data ?? []);
   const basketIds = useBasketPlanIds();
   const basketPlans = useBasketPlans(basketIds.data ?? []).plans;
+  const basketConfigs = useBasketConfigs([...new Set(basketPlans.map((p) => p.basket))]).configs;
   const menu = useMenu();
   const prices = usePrices();
   const now = Math.floor(Date.now() / 1000);
@@ -124,14 +145,13 @@ export function Plans() {
   }
 
   const sorted = [...plans].sort((a, b) => (isActive(b) ? 1 : 0) - (isActive(a) ? 1 : 0) || Number(a.nextDue - b.nextDue));
-  const basketName = (p: BasketPlanView) => menu.data?.baskets.find((b) => b.id === p.basket)?.name ?? 'Basket';
   // The banner shows the payment due soonest, whether it is for one stock or for a basket.
   const soon = <T extends { nextDue: bigint }>(ps: T[]) => ps.filter((p) => Number(p.nextDue) - now < 3 * 86400).sort((a, b) => Number(a.nextDue - b.nextDue))[0] as T | undefined;
   const dueStock = soon(sorted.filter(isActive));
-  const dueBasket = soon(basketPlans.filter((p) => p.status === STATUS.Active));
+  const dueBasket = soon(basketPlans.filter((p) => p.status === BASKET_STATUS.Active));
   const due = dueBasket && (!dueStock || dueBasket.nextDue < dueStock.nextDue)
-    ? { plan: dueBasket, name: basketName(dueBasket), to: `/plans/basket/${dueBasket.id}` }
-    : dueStock ? { plan: dueStock, name: stockName(symbolFor(dueStock.stock, menu.data?.stocks)), to: `/plans/${dueStock.id}` } : undefined;
+    ? { amount: dueBasket.nextPayment, at: dueBasket.nextDue, name: basketName(basketConfigs.get(dueBasket.basket)), to: `/plans/basket/${dueBasket.id}` }
+    : dueStock ? { amount: nextPayment(dueStock), at: dueStock.nextDue, name: stockName(symbolFor(dueStock.stock, menu.data?.stocks)), to: `/plans/${dueStock.id}` } : undefined;
 
   return (
     <section className="section">
@@ -139,7 +159,7 @@ export function Plans() {
       {due && (
         <div className="ink-card section" role="status">
           <p className="label" style={{ color: 'var(--on-ink-muted)', margin: 0 }}>Payment due</p>
-          <p className="title" style={{ margin: 'var(--space-2) 0' }}>{usd(nextPayment(due.plan))} for {due.name}, {dateTime(due.plan.nextDue)}</p>
+          <p className="title" style={{ margin: 'var(--space-2) 0' }}>{usd(due.amount)} for {due.name}, {dateTime(due.at)}</p>
           <Link to={due.to} className="btn btn-on-ink" style={{ marginTop: 'var(--space-3)' }}>Pay now</Link>
         </div>
       )}
@@ -148,7 +168,7 @@ export function Plans() {
         {!ids.isLoading && sorted.length === 0 && basketPlans.length === 0 && (
           <div className="card stack">
             <p className="title">No plans yet</p>
-            <p className="muted">Pick a stock to start your first plan.</p>
+            <p className="muted">Pick a stock or a basket to start your first plan.</p>
             <Link to="/" className="btn btn-primary">See the stocks</Link>
           </div>
         )}
@@ -157,8 +177,8 @@ export function Plans() {
           const symbol = symbolFor(p.stock, menu.data?.stocks);
           return <PlanCard key={String(p.id)} p={p} symbol={symbol} now={now} series={seriesFor(prices.data, symbol)} />;
         })}
-        {[...basketPlans].sort((a, b) => (b.status === STATUS.Active ? 1 : 0) - (a.status === STATUS.Active ? 1 : 0) || Number(a.nextDue - b.nextDue)).map((p) => (
-          <BasketPlanCard key={`b${p.id}`} p={p} name={basketName(p)} now={now} />
+        {[...basketPlans].sort((a, b) => (b.status === BASKET_STATUS.Active ? 1 : 0) - (a.status === BASKET_STATUS.Active ? 1 : 0) || Number(a.nextDue - b.nextDue)).map((p) => (
+          <BasketPlanCard key={`b${p.id}`} p={p} config={basketConfigs.get(p.basket)} now={now} />
         ))}
       </div>
     </section>

@@ -1,5 +1,6 @@
-import { getAddress, isAddress, type Address, type Chain } from 'viem';
+import type { Address, Chain } from 'viem';
 import { base, baseSepolia } from 'viem/chains';
+import { ownBasketBook } from '../api/_lib/own-deployed';
 
 /** Which deployment this build talks to. Set VITE_NETWORK per Vercel environment; previews use Base Sepolia. */
 export type NetworkName = 'base-sepolia' | 'base';
@@ -9,7 +10,11 @@ export interface Network {
   label: string;
   chain: Chain;
   planBook: Address | null;
-  /** BasketBook (pooled basket plans), from VITE_BASKET_BOOK. Null: the app shows no baskets. */
+  /**
+   * BasketBook version 2 (Lium Own baskets): the address committed in api/_lib/own-deployed.ts, or
+   * VITE_OWN_BASKET_BOOK when that is set. Null: the app shows no baskets. The old VITE_BASKET_BOOK named the
+   * version-1 contract, whose ABI differs; it is not read.
+   */
   basketBook: Address | null;
   usdc: Address;
   explorer: string;
@@ -38,11 +43,13 @@ const NETWORKS: Record<NetworkName, Omit<Network, 'basketBook'>> = {
   },
 };
 
-const BASKET_BOOK = ((import.meta.env.VITE_BASKET_BOOK as string | undefined) ?? '').trim();
+const NETWORK = NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'];
 export const network: Network = {
-  ...NETWORKS[(import.meta.env.VITE_NETWORK as NetworkName) === 'base' ? 'base' : 'base-sepolia'],
-  basketBook: isAddress(BASKET_BOOK) ? getAddress(BASKET_BOOK) : null,
+  ...NETWORK,
+  basketBook: ownBasketBook(NETWORK.chain.id, import.meta.env.VITE_OWN_BASKET_BOOK as string | undefined),
 };
+/** Base Builder Code ("bc_…"), from VITE_BUILDER_CODE. lib/tx.ts appends it to every transaction; unset: nothing is appended. */
+export const BUILDER_CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
 export const DOCS_URL = 'https://nfh-1.gitbook.io/nfh-docs/own';
 /**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is

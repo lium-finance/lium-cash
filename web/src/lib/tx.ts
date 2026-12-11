@@ -1,14 +1,14 @@
 import { useQuery } from '@tanstack/react-query';
 import { Attribution } from 'ox/erc8021';
-import type { Abi, Address, Hex } from 'viem';
+import { keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
 import { useAccount, useBalance, useCapabilities, useConfig, usePublicClient, type Config } from 'wagmi';
 import { getAccount, sendCalls, switchChain, waitForCallsStatus, writeContract } from 'wagmi/actions';
-import { network } from '../config';
+import { BUILDER_CODE, network } from '../config';
 
 /**
  * Every transaction the app sends goes through this module (D7, DT5):
- * - Builder Code: the ERC-8021 suffix from VITE_BUILDER_CODE goes on every call (Base docs: wagmi does not apply a
- *   config-level dataSuffix to connected wallets, so it is passed per call). Unset: no suffix.
+ * - Builder Code: the ERC-8021 suffix from VITE_BUILDER_CODE (read in config.ts) goes on every call (Base docs: wagmi
+ *   does not apply a config-level dataSuffix to connected wallets, so it is passed per call). Unset: no suffix.
  *   A transaction the app builds itself gets TX_SUFFIX, which keeps the code last when MetaMask re-routes it.
  * - Smart wallets that batch: one confirmation for approve + action, with gas sponsored through /api/paymaster when
  *   the server has CDP_PAYMASTER_URL. If sponsorship fails, the buyer is asked to pay the fee instead.
@@ -18,12 +18,10 @@ import { network } from '../config';
  * - Network: a wallet on another network is asked to switch first, and every send names the app's chain, so the
  *   wallet refuses rather than send the call anywhere else.
  */
-const CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
-
 export function builderSuffix(code: string): Hex | undefined {
   return /^bc_[0-9a-z]+$/i.test(code) ? Attribution.toDataSuffix({ codes: [code] }) : undefined;
 }
-export const DATA_SUFFIX = builderSuffix(CODE);
+export const DATA_SUFFIX = builderSuffix(BUILDER_CODE);
 
 /**
  * The suffix for a transaction the app builds itself. MetaMask can send such a transaction through its own contract
@@ -76,6 +74,24 @@ export function isPoolBusy(e: unknown): boolean {
   const err = e as { message?: string; data?: unknown; cause?: unknown } | undefined;
   if (/PoolBusy|0x7d250782/.test(`${err?.message ?? e} ${typeof err?.data === 'string' ? err.data : ''}`)) return true;
   return err?.cause !== undefined && err.cause !== e && isPoolBusy(err.cause);
+}
+
+/**
+ * The name of the contract's own refusal behind a failed send ("MarketClosed"), or null when it is none of the
+ * errors `abi` lists. Read as isPoolBusy reads: the decoded name, or the error's 4-byte selector when the wallet or
+ * bundler did not decode it, at any depth of `cause` (a TxReverted carries the reason there).
+ */
+export function contractError(e: unknown, abi: Abi): string | null {
+  const known = abi.flatMap((i) => (i.type === 'error' ? [{ name: i.name, selector: keccak256(toHex(`${i.name}(${i.inputs.map((x) => x.type).join(',')})`)).slice(0, 10) }] : []));
+  let err = e as { message?: string; data?: unknown; cause?: unknown } | null | undefined;
+  for (let depth = 0; err !== undefined && err !== null && depth < 8; depth++) {
+    const data = err.data as { errorName?: string } | string | null | undefined;
+    const text = `${err.message ?? err} ${typeof data === 'string' ? data : ''}`;
+    const hit = known.find((k) => (typeof data === 'object' && data?.errorName === k.name) || new RegExp(`\\b${k.name}\\b`).test(text) || text.includes(k.selector));
+    if (hit) return hit.name;
+    err = err.cause as typeof err;
+  }
+  return null;
 }
 
 /** Asks a wallet that sits on another network to switch to the app's. Callers also name the chain on the send itself. */
@@ -133,7 +149,9 @@ export function useSend() {
           forceAtomic: true,
         }));
       } catch (e) {
-        if (sponsorIt && !isRejection(e) && !isPoolBusy(e)) throw new SponsorUnavailable();
+        // The contract's own refusal (the market is closed, the quote ran out) is not a sponsorship failure:
+        // paying the fee would not help, so the page gets the reason.
+        if (sponsorIt && !isRejection(e) && !isPoolBusy(e) && !calls.some((c) => contractError(e, c.abi))) throw new SponsorUnavailable();
         throw e;
       }
       onStep('Waiting for the network…');

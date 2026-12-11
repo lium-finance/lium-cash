@@ -1,10 +1,10 @@
 import { Attribution } from 'ox/erc8021';
-import { concat, encodeFunctionData, numberToHex, pad, parseAbi, type Hex } from 'viem';
+import { concat, encodeErrorResult, encodeFunctionData, numberToHex, pad, parseAbi, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { DATA_SUFFIX, builderSuffix, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, builderSuffix, contractError, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -213,7 +213,55 @@ describe('txSuffix', () => {
     expect(Attribution.fromData(wrappedByMetaMask(TO, data))?.codes).toEqual([code]);
   });
 
-  it('is nothing without a Builder Code', () => expect(txSuffix(undefined)).toBeUndefined());
+  it('is nothing without a Builder Code', () => {
+    expect(txSuffix(undefined)).toBeUndefined();
+    expect(builderSuffix('')).toBeUndefined();
+    expect(builderSuffix('not a code')).toBeUndefined();
+  });
+});
+
+describe('contractError', () => {
+  const abi = parseAbi(['error PayTooHigh()', 'error NotInDefault(uint256 planId, uint256 defaultAt)']);
+  const raw = encodeErrorResult({ abi, errorName: 'NotInDefault', args: [1n, 2n] });
+
+  it("names a contract's refusal from the decoded error, the message or the raw selector, at any depth", () => {
+    expect(contractError({ data: { errorName: 'PayTooHigh' } }, abi)).toBe('PayTooHigh');
+    expect(contractError(new Error('The contract function "openPlan" reverted.\n\nError: PayTooHigh()'), abi)).toBe('PayTooHigh');
+    expect(contractError(Object.assign(new Error('execution reverted'), { cause: { data: raw } }), abi)).toBe('NotInDefault');
+    const replayed = Object.assign(new Error('reverted'), { cause: new Error(`reverted with the following signature:\n${raw.slice(0, 10)}`) });
+    expect(contractError(new TxReverted(replayed), abi)).toBe('NotInDefault');
+  });
+
+  it('is null for a refusal the ABI does not list, a rejection, or nothing', () => {
+    expect(contractError(new Error('PoolBusy(0xabc)'), abi)).toBeNull();
+    expect(contractError(new Error('User rejected the request.'), abi)).toBeNull();
+    expect(contractError(undefined, abi)).toBeNull();
+  });
+});
+
+// The module reads VITE_BUILDER_CODE when it loads, so the setting is taken away and the module loaded again.
+describe('without a Builder Code', () => {
+  it('sends exactly the call, with nothing appended, one by one and batched', async () => {
+    vi.resetModules();
+    vi.stubEnv('VITE_BUILDER_CODE', '');
+    const fresh = await import('./tx');
+    vi.stubEnv('VITE_BUILDER_CODE', 'bc_test1234');
+    expect(fresh.DATA_SUFFIX).toBeUndefined();
+    expect(fresh.TX_SUFFIX).toBeUndefined();
+
+    await connectOn(network.chain.id, 'switches');
+    await fresh.useSend().send([APPROVE], () => {});
+    const [{ data }] = asked('eth_sendTransaction')[0].params as [{ data: Hex }];
+    expect(data).toBe(encodeFunctionData({ abi: APPROVE.abi, functionName: 'approve', args: [ME, 1n] }));
+
+    // With no code to append, a wallet that batches is used as it is, and is handed no dataSuffix.
+    await connectOn(network.chain.id, 'switches', { atomic: { status: 'supported' } });
+    const tx = fresh.useSend();
+    expect(tx.batches).toBe(true);
+    await tx.send([APPROVE, APPROVE], () => {});
+    const [{ capabilities }] = asked('wallet_sendCalls')[0].params as [{ capabilities?: Record<string, unknown> }];
+    expect(capabilities?.dataSuffix).toBeUndefined();
+  });
 });
 
 const wrappedByMetaMask = (to: Hex, data: Hex) =>
