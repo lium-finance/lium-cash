@@ -16,7 +16,7 @@ Not changed: the fee and coupon rules, the keep rule, the quote format and its s
 What the customer sees at a weekend:
 
 - A note on the basket page: the plan starts now, at the price the tokens trade at on Base, and only while each one is within 1% of its last official price.
-- If a stock trades more than 1% above its last official price, the quote service refuses before any wallet step (`price_above_band`). If the price moves after the quote, the page says so and no USDC is paid.
+- If a stock trades more than 1% above its last official price, the quote service refuses before any wallet step (`price_above_band`). If the price moves after the quote, the page says so and no USDC is paid. The service compares pool prices before the pool's fee (0.016% to 0.031% on 12 December 2026), so a stock that close under the limit passes the service and the purchase is still refused. No USDC is paid, and the page handles it as a price that moved.
 - If a stock trades more than 1% below its last official price, the quote service refuses too (`price_unavailable`). This is the service's own limit, `QUOTE_MAX_POOL_DISCOUNT_BPS`, not the contract's.
 - On Monday from 01:00 UTC the 25-hour rule is back. New plans wait until each stock's first new official price of the week. On Monday 30 November and Monday 7 December 2026 all seven feeds had published one by 01:02 UTC.
 
@@ -37,6 +37,8 @@ cast call 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 "planCount()(uint256)" --rp
 ```
 
 Expected: `0`. If it is not 0, stop: the site shows one contract's plans, so open version 2 plans need their own decision first.
+
+Version 2 starts no plan while its market is closed: Saturday, Sunday, and Monday before 01:00 UTC (09:00 Singapore time). Do steps 1 and 2 inside that window and no plan can start on version 2 between this check and step 2. Outside it one can, so step 3 counts again.
 
 ### 1. Deploy (the deployer wallet)
 
@@ -76,7 +78,13 @@ cast call <version 3> "owner()(address)" --rpc-url https://mainnet.base.org
 cast call 0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913 "allowance(address,address)(uint256)" <the Safe> 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 --rpc-url https://mainnet.base.org
 ```
 
-Expected: the Safe, and `0`.
+Expected: the Safe, and `0`. Then count version 2's plans again:
+
+```bash
+cast call 0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235 "planCount()(uint256)" --rpc-url https://mainnet.base.org
+```
+
+Expected: `0`. Every new plan pulls its funding from the Safe, so with the allowance at 0 version 2 can start no more plans and this count is final. If it is not 0, a plan started on version 2 after step 0: stop before step 5. The site and the keeper still point at version 2, so that customer can pay, pay off or stop as before. Step 5 would hide the plan from them.
 
 ### 4. Safe file 2
 
