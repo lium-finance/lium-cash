@@ -249,7 +249,7 @@ export function SetBasket() {
           )}
           <p className="legal" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>
             No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder, and you owe nothing more.
-            {terms ? ` Fees were set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000)}.` : ''} {DISCLOSURE}
+            {terms ? ` Fees were set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000, 'UTC')}.` : ''} {DISCLOSURE}
           </p>
           {view.closedHours && view.state === 'open' && (
             <div className="sunken" style={{ marginBottom: 'var(--space-3)' }}><p>{closedHoursNote(view.bandBps)}</p></div>

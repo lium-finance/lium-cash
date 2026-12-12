@@ -26,17 +26,25 @@ export function price(answer: bigint, decimals = 8): string {
   return usd(answer, decimals);
 }
 
-/** Unix seconds -> "27 Dec 2026, 00:00 UTC". */
-export function dateTime(sec: bigint | number): string {
+/**
+ * Unix seconds -> the reader's own time, then UTC: "17 Jan 2027, 00:15 GMT+8 (16 Jan, 16:15 UTC)". The UTC day is
+ * left out when it is the reader's day too, and a reader whose clock is UTC sees the time once:
+ * "16 Jan 2027, 16:15 UTC". `timeZone` names a zone other than the reader's own (tests).
+ */
+export function dateTime(sec: bigint | number, timeZone?: string): string {
   const d = new Date(Number(sec) * 1000);
-  const day = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
-  return `${day}, ${time} UTC`;
+  const time = (zone?: string) => d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: zone });
+  const here = `${date(sec, timeZone)}, ${time(timeZone)}`;
+  const utc = `${date(sec, 'UTC')}, ${time('UTC')}`;
+  if (here === utc) return `${utc} UTC`;
+  const zone = new Intl.DateTimeFormat('en-GB', { timeZone, timeZoneName: 'short' }).formatToParts(d).find((p) => p.type === 'timeZoneName')?.value ?? 'your time';
+  const utcDay = date(sec, timeZone) === date(sec, 'UTC') ? '' : `${d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}, `;
+  return `${here} ${zone} (${utcDay}${time('UTC')} UTC)`;
 }
 
-/** Unix seconds -> "27 Dec 2026" (UTC). */
-export function date(sec: bigint | number): string {
-  return new Date(Number(sec) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+/** Unix seconds -> "27 Dec 2026": the day on the reader's own calendar. `timeZone` names another zone ('UTC' for a calendar date). */
+export function date(sec: bigint | number, timeZone?: string): string {
+  return new Date(Number(sec) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone });
 }
 
 /** Seconds -> "30 days" / "1 hour" / "10 minutes". */

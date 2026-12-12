@@ -27,7 +27,7 @@ export function Schedule({ p, late }: { p: Pick<PlanView, 'balance' | 'ratePpb' 
       <ol className="sched sched-lined">
         <li className="sched-row" data-state="paid">
           <span className="sched-dot" aria-hidden="true" />
-          <span>Upfront · {network.testnet ? when(Number(p.start)) : new Date(Number(p.start) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })}</span>
+          <span>Upfront · {network.testnet ? when(Number(p.start)) : new Date(Number(p.start) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</span>
           <span>{usd(p.down + p.fee)}</span>
           <span className="sched-note">Paid</span>
         </li>
