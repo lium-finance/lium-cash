@@ -192,10 +192,10 @@ Renamed from LIUM Own on 12 December 2026. The look did not change; only the nam
 **Creative North Star:** Gallery monochrome. The stock you own, its logo and its numbers are the only things on the wall. This serves the memorable thing: "I own the whole stock today, and pay it off over months."
 
 **Product context:**
-- **What it is:** LIUM cash sells baskets of Coinbase's tokenised stocks on Base in four payments. The buyer pays 25% and a one-time fee in USDC on day one, then three payments (days 35, 70 and 98) with no interest. A funder, today LIUM itself, pays the other 75%. The BasketBook contract holds the tokens, and the buyer can send the ones already paid for to their own wallet at any time. A buyer who stops keeps the tokens already paid for and owes nothing more.
+- **What it is:** LIUM cash sells baskets of Coinbase's tokenized stocks on Base in four payments. The buyer pays 25% and a one-time fee in USDC on day one, then three payments (days 35, 70 and 98) with no interest. A funder, today LIUM itself, pays the other 75%. The BasketBook contract holds the tokens, and the buyer can send the ones already paid for to their own wallet at any time. A buyer who stops keeps the tokens already paid for and owes nothing more.
 - **Also sold:** one stock on a plan of its own: 25 to 50% down, then 3 or 6 payments, every 30 days, with interest (from 12% a year). The list puts it under the baskets and says it charges interest.
 - **Who it's for:** crypto-comfortable retail buyers in Asia. No invite is needed since 13 Dec 2026. A Coinbase-verified wallet is asked for only while the service has that check switched on. Not offered in the United States or the United Kingdom.
-- **Peers:** Affirm and Klarna (instalments); Robinhood and Public (stocks).
+- **Peers:** Affirm and Klarna (installments); Robinhood and Public (stocks).
 - **Project type:** a web app, phone first, with a desktop layout.
 
 **Mode per surface:**
@@ -210,7 +210,7 @@ Renamed from LIUM Own on 12 December 2026. The look did not change; only the nam
 - klarna.com and revolut.com blocked the headless browser.
 
 **Copy voice** (from the copy research of 13 Dec 2026: NN/g, GOV.UK, Intuit, Shopify and Monzo writing guides, and 14 product sites read at phone size):
-- **The headline says what is sold and what the buyer gets.** "Buy stock tokens at today's price. Pay in four."
+- **The headline says what is sold and what the buyer gets.** "Lock today's price. Pay in four." The line under it names tokenized stocks, the one-time fee and Base. "Buy now, pay later" is allowed. Loan, credit, lend and borrow are not.
 - **Numbers, not adjectives.** A heading states a fact a buyer can check: "A plan runs 14 weeks.", "$100 of stock tokens costs $104.90." Every figure is computed from the price list, never typed.
 - **The fee is named wherever the price is.** The sub-head says "25% and a one-time fee"; the total and each payment date are on the page before any wallet step.
 - **One name per thing, explained on first use.** "Stock token", "basket", "plan", "payment", "fee", "funder". The funder is introduced as "a funder (today, LIUM itself)".
@@ -438,3 +438,4 @@ Every interactive component has these states:
 | 2026-12-13 | Homepage, list and basket-page copy rewritten again, from research on what a product site should say. Headline: "Buy stock tokens at today's price. Pay in four." The sub-head names the fee. Homepage headings state facts ("A plan runs 14 weeks.", "$100 of stock tokens costs $104.90.", "You can lose money. Here is how."). The rules are in Overview, "Copy voice". Every figure is still computed | The owner asked on 13 Dec 2026 for the copy to be redone. The old headline did not say what is sold, the old sub-head ran to 40 words and left out the fee, and every heading had the same two-fragment shape. The risk rows and the disclosures keep their words |
 | 2026-12-13 | The list says above the single stocks that a single-stock plan charges interest, and from what rate. An open basket's row reads "Fee, paid once". The basket page says "the funder who paid for them", "This basket's fee was last set on" and "Held in the contract" | Customer experience review: the homepage says "no interest" and the list then showed a second product that charges it, without a word; and four phrases a buyer would not know |
 | 2026-12-13 | A shared link shows a picture: `web/public/og.png` (1200x630), the homepage's first screen as it was on 13 Dec 2026. The page title says what is sold. Take the picture again, and update its alt text in `web/index.html`, when the headline or the $100 example changes | Customer experience review: a shared link showed a title and no image |
+| 2026-12-13 | Homepage headline is "Lock today's price. Pay in four." Buyer copy may say "buy now, pay later". Spelling is US: tokenized, installment. The name in prose is "LIUM cash", never "LIUM Cash" | Hackathon copy pass. The wordmark already set "cash" in lower case. The first line under the headline still names what is sold |

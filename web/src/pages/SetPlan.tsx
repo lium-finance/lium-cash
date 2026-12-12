@@ -312,7 +312,7 @@ export function SetPlan() {
             {disabledReason ? <p className="btn-reason">{disabledReason}</p> : <p className="btn-reason">{feeLine(tx, (allowance.data ?? 0n) < (payToday ?? 0n) ? 2 : 1)}</p>}
             {feeAsk && (
               <div className="notice stack" role="alert" style={{ marginTop: 'var(--space-3)' }}>
-                <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has been paid yet.</p>
+                <p style={{ margin: 0 }}>LIUM cash can't cover the network fee right now. You can pay it yourself: about $0.01 in ETH. Nothing has been paid yet.</p>
                 <button className="btn btn-outline btn-sm" onClick={() => start(false)}>Pay the fee and continue</button>
               </div>
             )}

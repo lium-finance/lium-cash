@@ -79,8 +79,8 @@ export function Home() {
         </h1>
         <p className="intro-sub">
           {hasBaskets
-            ? "25% and a one-time fee today, then three payments with no interest. Stop any time and keep what you've paid for. The most you can lose is what you've paid in."
-            : "No liquidation price. The most you can lose is what you've paid in."}
+            ? "A basket: 25% and a one-time fee today, then three payments, no interest. A single-stock plan charges interest. Stop any time and keep what you've paid for. You can lose money. The most you can lose is what you've paid in."
+            : "No liquidation price. You can lose money. The most you can lose is what you've paid in."}
         </p>
         {marketOpen !== undefined && (
           <p className="market" data-open={marketOpen}>
@@ -95,7 +95,7 @@ export function Home() {
       {hasBaskets && <section className="section" aria-labelledby="baskets-h">
         <div className="section-head">
           <h2 id="baskets-h" className="label">Baskets <span className="pill" aria-hidden="true">New</span></h2>
-          <span className="row-sub">25% down, 3 payments, no interest</span>
+          <span className="row-sub">25% down, 3 payments, no interest on a basket</span>
         </div>
         <p className="section-lede">{WHY_BASKETS}</p>
         <ul className="rows rows-2">
