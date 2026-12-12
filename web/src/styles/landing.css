@@ -31,6 +31,7 @@
 .lp-small { font-size: var(--text-legal); line-height: 20px; color: var(--muted); }
 .lp-ink .lp-label, .lp-ink .lp-small { color: var(--on-ink-muted); }
 .lp-lium { font-family: var(--font-lium); font-weight: 700; letter-spacing: -0.02em; }
+.lp-small .lp-lium { line-height: 0; } /* the second font must not make its line taller */
 .lp .fig { font-size: var(--text-body); line-height: 20px; }
 
 /* ---------------------------------------------------------------- controls */
@@ -53,11 +54,13 @@
 
 .lp-plan { border: 0; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
 .lp-plan-head { display: flex; align-items: center; gap: var(--space-3); }
+.lp-plan-head > div { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .lp-plan .disc-count { font-size: 26px; line-height: 28px; }
 .lp-plan-name { font-weight: 600; font-size: var(--text-body-lg); line-height: 22px; }
-.lp-plan-sub { margin-top: 2px; font-family: var(--font-mono); font-weight: 500; font-size: var(--text-legal); line-height: 18px; color: var(--muted); }
+.lp-plan-sub { font-family: var(--font-mono); font-weight: 500; font-size: var(--text-legal); line-height: 18px; color: var(--muted); }
 .lp-plan-pay { display: flex; align-items: flex-end; justify-content: space-between; }
-.lp-plan-fig { margin-top: var(--space-1); font-family: var(--font-display); font-size: 56px; line-height: 56px; }
+.lp-plan-pay > div { display: flex; flex-direction: column; gap: var(--space-1); }
+.lp-plan-fig { font-family: var(--font-display); font-size: 56px; line-height: 56px; }
 .lp-plan-then { font-family: var(--font-mono); font-weight: 500; font-size: var(--text-legal); line-height: 20px; color: var(--graphite); text-align: right; }
 .lp-bar { display: flex; gap: var(--space-1); }
 .lp-bar li { flex: 1; font-family: var(--font-mono); font-weight: 500; font-size: var(--text-label); line-height: 16px; color: var(--muted); }
