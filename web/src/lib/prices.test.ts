@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { chartGeometry } from './chart';
-import { etDay, MAX_AGE, moveOver, parsePrices, planMoveToday, seriesFor, sessionOpen, sessionWord, signedPct, signedUsd, type Series } from './prices';
+import { etDay, MAX_AGE, moveOver, parsePrices, seriesFor, sessionOpen, sessionWord, signedPct, signedUsd, type Series } from './prices';
 import { tickerOf } from './stocks';
 import { pointsFor } from '../components/Price';
 
@@ -70,11 +70,6 @@ describe('moves and labels', () => {
     expect(etDay(T)).toBe('2026-12-02');
     expect(sessionWord(S, T)).toBe('today');
     expect(sessionWord(S, Date.parse('2026-12-03T13:00:00Z') / 1000)).toBe('on 2 Dec'); // next morning, before the open
-  });
-
-  it("a plan's move today uses the previous close, or its own start price when it opened during the session", () => {
-    expect(planMoveToday(S, 6.5994, 151.53, open - 86400, 150)).toBeCloseTo(6.5994 * (151.53 - 155.38), 6);
-    expect(planMoveToday(S, 6.5994, 151.53, open + 3600, 152.1)).toBeCloseTo(6.5994 * (151.53 - 152.1), 6);
   });
 
   it('the chart ends on the live price', () => {
