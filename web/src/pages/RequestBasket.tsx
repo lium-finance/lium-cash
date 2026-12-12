@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { existingBasket, REQUEST_MAX, REQUEST_MIN, REQUEST_TICKERS, type RequestState } from '../../api/_lib/requests';
 import { AmountSlider } from '../components/AmountSlider';
@@ -6,14 +6,17 @@ import { LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS } from '../config';
 import { DISCLOSURE } from '../lib/baskets';
 import { StockLogo, stockName } from '../lib/stocks';
 
-type Step = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; text: string } | { kind: 'sent'; mix: string[]; state: RequestState };
+type Step = { kind: 'idle' } | { kind: 'busy' } | { kind: 'error'; text: ReactNode } | { kind: 'sent'; mix: string[]; state: RequestState };
+
+/** The brand rule: the word LIUM is always set in the LIUM face. */
+function Lium() { return <span className="lium">LIUM</span>; }
 
 const list = (xs: string[]) => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
 /** What the buyer is told once the request is in, by the team's decision on that mix so far. */
-const SENT: Record<RequestState, string> = {
-  pending: 'It is waiting for the LIUM cash team. If they approve it, it appears in the list of baskets.',
-  approved: 'The LIUM cash team has already approved this mix. It appears in the list of baskets when it opens.',
-  declined: 'The LIUM cash team has looked at this mix before and decided not to open it.',
+const SENT: Record<RequestState, ReactNode> = {
+  pending: <>It is waiting for the <Lium /> cash team. If they approve it, it appears in the list of baskets.</>,
+  approved: <>The <Lium /> cash team has already approved this mix. It appears in the list of baskets when it opens.</>,
+  declined: <>The <Lium /> cash team has looked at this mix before and decided not to open it.</>,
 };
 const RANGE = { min: Number(MIN_POSITION_CENTS / 100n), max: Number(MAX_POSITION_CENTS / 100n), step: 50 };
 
@@ -41,7 +44,7 @@ export function RequestBasket() {
       if (!res.ok) return setStep({ kind: 'error', text: `${body.message ?? 'We could not send your request.'} Nothing was sent.` });
       setStep({ kind: 'sent', mix: picked, state: body.state as RequestState });
     } catch {
-      setStep({ kind: 'error', text: 'We could not reach LIUM cash. Nothing was sent. Check your connection and try again.' });
+      setStep({ kind: 'error', text: <>We could not reach <Lium /> cash. Nothing was sent. Check your connection and try again.</> });
     }
   }
 
@@ -65,7 +68,7 @@ export function RequestBasket() {
       <Link to={LIST_PATH} className="back-link">‹ Baskets</Link>
       <h1 id="request-h" className="heading">Build <em>your own basket.</em></h1>
       <p className="intro-sub">
-        Pick the stock tokens you want on one plan. The LIUM cash team reviews every request and decides which baskets to open. Nothing is bought and nothing is paid on this page.
+        Pick the stock tokens you want on one plan. The <Lium /> cash team reviews every request and decides which baskets to open. Nothing is bought and nothing is paid on this page.
       </p>
 
       <div className="field">
@@ -103,7 +106,7 @@ export function RequestBasket() {
         {reason && <p className="btn-reason">{reason}</p>}
       </div>
       <p className="legal">
-        A request is not a plan, and LIUM cash may decide not to open a basket. {DISCLOSURE}
+        A request is not a plan, and <Lium /> cash may decide not to open a basket. {DISCLOSURE}
       </p>
     </section>
   );

@@ -27,6 +27,8 @@ a { color: inherit; }
 .header-inner { height: 56px; max-width: var(--container-max); margin: 0 auto; padding: var(--space-1) var(--space-4) var(--space-4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .brand { position: relative; display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--font-display); font-size: 26px; line-height: 28px; }
 .brand-lium { font-family: var(--font-lium); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
+/* The word LIUM inside a sentence: the LIUM face at the sentence's own size. */
+.lium { font-family: var(--font-lium); font-weight: 700; letter-spacing: -0.02em; }
 .header-links { display: none; gap: var(--space-6); }
 .header-links a { position: relative; text-decoration: none; color: var(--on-ink-muted); font-weight: 500; }
 .header-links a[aria-current='page'] { color: var(--on-ink); }
