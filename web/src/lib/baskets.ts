@@ -9,7 +9,7 @@ import type { MenuTerm } from './hooks';
 import { useFunded } from './plans';
 
 /**
- * Lium Own baskets (BasketBook version 2): 25% down, three fixed payments, no interest, a fee on top of the down
+ * LIUM cash baskets (BasketBook version 2): 25% down, three fixed payments, no interest, a fee on top of the down
  * payment. Keep rule: a buyer who stops keeps the tokens already paid for and owes nothing more.
  * Every price comes from api/_lib/own-pricing; every figure of an open plan comes from the contract.
  */
@@ -200,7 +200,7 @@ export function tickerFor(stock: string, chainId: number): string | null {
 }
 
 /**
- * The Lium Own basket that holds exactly these tokens. Unlike findOnchainBasket it does not ask whether the basket
+ * The LIUM cash basket that holds exactly these tokens. Unlike findOnchainBasket it does not ask whether the basket
  * still takes new plans, so a plan keeps its name after its basket is switched off.
  */
 export function ownBasketOf(stocks: readonly string[], chainId: number): OwnBasket | null {
@@ -326,7 +326,7 @@ export function useBasketConfigs(ids: readonly number[]) {
   return { configs, isLoading: q.isLoading, isError: q.isError };
 }
 
-/** A basket's display name: the Lium Own name for its tokens, else the name BasketBook holds. */
+/** A basket's display name: the LIUM cash name for its tokens, else the name BasketBook holds. */
 export function basketName(config: BasketConfig | undefined): string {
   if (!config) return 'Basket';
   return ownBasketOf(config.legs.map((l) => l.stock), network.chain.id)?.name ?? (config.name || 'Basket');

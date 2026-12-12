@@ -112,7 +112,7 @@ export function Home() {
         </ul>
       </section>
 
-      {/* Lium Own baskets, where BasketBook version 2 is set (the fees and the keep rule are that contract's terms).
+      {/* LIUM cash baskets, where BasketBook version 2 is set (the fees and the keep rule are that contract's terms).
           There every basket is listed with its fee: one that cannot be bought yet says so; it is never hidden. */}
       {network.basketBook && <section className="section" aria-labelledby="baskets-h">
         <div className="section-head">

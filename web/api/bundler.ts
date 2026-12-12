@@ -10,7 +10,7 @@ const rpcError = (id: unknown, code: number, message: string, status = 200) =>
 /**
  * POST /api/bundler: the ERC-4337 bundler for smart accounts the app builds itself (passkey sign-in). Forwards to
  * the CDP endpoint in CDP_PAYMASTER_URL after checking the method, the EntryPoint and that every call is
- * LIUM Own's (see _lib/bundler.ts). Off when sponsorship is not set up.
+ * LIUM cash's (see _lib/bundler.ts). Off when sponsorship is not set up.
  */
 export default {
   async fetch(request: Request): Promise<Response> {

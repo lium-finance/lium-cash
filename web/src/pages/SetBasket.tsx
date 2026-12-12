@@ -280,7 +280,7 @@ export function SetBasket() {
             </div>
             <div className="kv kv-total"><dt>Total you pay</dt><dd>{money(total)}</dd></div>
             <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">BasketBook {short(book)} ↗</a></dd></div>
-            <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM Own pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
+            <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM cash pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
           </dl>
           <div className="sunken stack">
             <p className="label">Your wallet will ask {asks === 1 ? 'once' : 'twice'}</p>

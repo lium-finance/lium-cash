@@ -1,6 +1,6 @@
 # Quote service (T4)
 
-The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2) accepts. It runs as two Vercel Functions in the `web/` project:
+The LIUM cash quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2) accepts. It runs as two Vercel Functions in the `web/` project:
 
 - `GET /api/menu`
 - `POST /api/quote`
@@ -57,7 +57,7 @@ How the amounts are worked out:
 
 ### `POST /api/quote` with a basket
 
-A body with a `basket` field asks for a Lium Own basket plan on BasketBook version 2: one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
+A body with a `basket` field asks for a LIUM cash basket plan on BasketBook version 2: one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
 
 Request:
 
@@ -123,7 +123,7 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 - **List size:** the plans link, `list_plans` and the calendar cover a wallet's newest 50 plans (`MAX_PLANS`). When there are more, the answer carries `olderPlansNotListed` and says so in its first line of advice; `get_plan` reads any plan by number. The calendar cannot say so.
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
-- **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.
+- **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM cash). Calendar event ids carry the contract address, not the name.
 - **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another. Basket quotes share `api/quote.ts` for this reason.
 - **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
 

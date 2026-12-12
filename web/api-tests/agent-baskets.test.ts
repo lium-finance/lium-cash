@@ -192,7 +192,7 @@ describe('the calendar feed with basket plans', () => {
     expect(lines.filter((l) => l === 'BEGIN:VEVENT')).toHaveLength(4 + 3);
     expect(lines).toContain(`UID:basket-12-2@${BASKETBOOK.toLowerCase()}.8453`);
     expect(lines).toContain('URL:https://lium.cash/plans/basket/12');
-    expect(flat).toContain('SUMMARY:LIUM Own: $250.00 due for your Mag 7 basket plan (payment 2 of 4)');
+    expect(flat).toContain('SUMMARY:LIUM cash: $250.00 due for your Mag 7 basket plan (payment 2 of 4)');
     expect(flat).toContain('the plan can be stopped: you keep the tokens already paid for\\, and the unpaid tokens go to the funder.');
     for (const l of lines) expect(Buffer.byteLength(l)).toBeLessThanOrEqual(75);
     expect(calendarFeed([stockPlan], USDC, deps(null), ORIGIN, NOW)).not.toMatch(/basket/i);

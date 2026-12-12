@@ -1,5 +1,5 @@
 /**
- * Lium Own pricing line: the fee a customer pays and the coupons LIUM's treasury pays the funder, for a basket plan.
+ * LIUM cash pricing line: the fee a customer pays and the coupons LIUM's treasury pays the funder, for a basket plan.
  *
  * Source: real-design-model.xlsx, sheets "Pricing line" and "Baskets" (10 Dec 2026), and the decisions of 11 Dec 2026.
  * This file is the only place the rule lives. The quote service signs these numbers and the app shows them, so it

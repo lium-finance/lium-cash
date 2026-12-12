@@ -6,7 +6,7 @@ import { passkeyBridge } from '../lib/passkey';
 
 /**
  * Passkey sign-in (spike). Privy holds the buyer's key in its secure enclave and unlocks it with their passkey; that
- * key owns the buyer's LIUM Own smart account (lib/smartAccount.ts). Rendered beside the app, not around it: only
+ * key owns the buyer's LIUM cash smart account (lib/smartAccount.ts). Rendered beside the app, not around it: only
  * Bridge needs Privy's hooks, and the rest of the app talks to it through the wagmi connector.
  */
 function Bridge() {
@@ -47,7 +47,7 @@ export default function PrivyRoot({ appId }: { appId: string }) {
           // The app shows what is being confirmed; Privy's own prompt would only show a raw hash.
           showWalletUIs: false,
         },
-        appearance: { theme: 'light', accentColor: '#0A0A0A', landingHeader: 'Sign in to LIUM Own', showWalletLoginFirst: false },
+        appearance: { theme: 'light', accentColor: '#0A0A0A', landingHeader: 'Sign in to LIUM cash', showWalletLoginFirst: false },
       }}
     >
       <Bridge />

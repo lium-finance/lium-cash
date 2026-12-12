@@ -1,6 +1,6 @@
 ---
 # gstack: design-md-format=spec
-name: LIUM Own
+name: LIUM cash
 description: Gallery monochrome. White walls, black labels, graphite; the stock you own and its numbers are the art on the wall.
 colors:
   ink: "#0A0A0A"
@@ -183,14 +183,16 @@ components:
     rounded: "{rounded.sheet}"
 ---
 
-# LIUM Own
+# LIUM cash
+
+Renamed from LIUM Own on 12 December 2026. The look did not change; only the name and the wordmark did (see Typography).
 
 ## Overview
 
 **Creative North Star:** Gallery monochrome. The stock you own, its logo and its numbers are the only things on the wall. This serves the memorable thing: "I own the whole stock today, and pay it off over months."
 
 **Product context:**
-- **What it is:** LIUM Own is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
+- **What it is:** LIUM cash is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
 - **Who it's for:** crypto-comfortable retail buyers in Asia, invite-only at launch, Coinbase-verified wallets.
 - **Peers:** Affirm and Klarna (instalments); Robinhood and Public (stocks).
 - **Project type:** a web app, phone first, with a desktop layout.
@@ -198,7 +200,7 @@ components:
 **Mode per surface:**
 - **Persuade:** the pitch, at the top of `/`.
 - **Operate:** the picker, set your plan, the access sheet, your plans, your plan, the walk-away sheet.
-- **Read:** docs.lium.finance/own (the docs site's own pages, kept in the lium-docs repo; not covered here).
+- **Read:** docs.lium.cash (the docs site's own pages; not covered here).
 
 **Reference sites** (headless screenshots, 30 Nov 2026):
 - [affirm.com](https://www.affirm.com): light display face at 80px, white pill buttons, dark gradient grounds.
@@ -258,6 +260,12 @@ All are kept because the owner chose them.
 - **Roles:** every figure in a row or column (prices, instalments, dates, units, totals), tickers, and the small caps labels.
 - **Settings:** tabular numerals, weight 500, labels 600 at 0.08em tracking.
 
+**The wordmark** is the one place a fourth face appears.
+- **"LIUM"** is set in LIUM's own face: Space Grotesk 700, tracking -0.02em, at 20px beside the 26px serif.
+- **"cash"** is always lower case and set in Instrument Serif, as the rest of the product name was.
+- **The star disc** stays the product's mark. LIUM's pixel mark appears only in a "by LIUM" lockup.
+- **In plain text** (titles, prose, alt text) write "LIUM cash". Never "LIUM Cash", "Lium Cash" or "LIUM CASH".
+
 **Scale (px):** 12 / 13 / 15 / 17 / 20 / 28 / 40 / 44 / 56 / 64.
 - **Display:** 64 on desktop, 44 on the phone.
 - **Heading:** 40.
@@ -266,7 +274,7 @@ All are kept because the owner chose them.
 - **Labels:** 12 minimum.
 
 **Loading:**
-- **Instrument Serif** (regular and italic, OFL) and **Geist Mono** (variable 400-600, OFL) come from Google Fonts: `https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400..600&display=swap`.
+- **Instrument Serif** (regular and italic, OFL) and **Geist Mono** (variable 400-600, OFL) come from Google Fonts: `https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@700&display=swap`. **Space Grotesk** 700 (OFL) is loaded in the same request, for the word "LIUM" in the wordmark only.
 - **Inter** is self-hosted from `@fontsource-variable/inter`, because the Google Fonts build drops OpenType features.
 
 All three were verified by web search on 30 Nov 2026 and rendered in the preview.
@@ -392,3 +400,4 @@ Every interactive component has these states:
 | 2026-11-30 | Total you pay always shown at full size | Trust; PLAN §2.3 disclosure rule |
 | 2026-11-30 | Page wash stops at #EDEDED; legal text in graphite | Paper's #E5E5E5 wash failed 4.5:1 for 11-13px grey text (D15) |
 | 2026-11-30 | Inter self-hosted from Fontsource | The Google Fonts build drops OpenType features |
+| 2026-12-12 | Renamed LIUM Own to LIUM cash; "LIUM" in Space Grotesk 700, "cash" lower case in Instrument Serif | Owner's brand rule: the product sits under the LIUM brand, so the word "LIUM" uses LIUM's face and everything else keeps this system |

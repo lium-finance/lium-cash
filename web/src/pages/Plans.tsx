@@ -71,7 +71,7 @@ function PlanCard({ p, symbol, now, series }: { p: PlanView; symbol: string; now
   );
 }
 
-/** A basket plan (Lium Own): what is left to pay, what is owned and the next payment. Its numbers come from BasketBook. */
+/** A basket plan (LIUM cash): what is left to pay, what is owned and the next payment. Its numbers come from BasketBook. */
 function BasketPlanCard({ p, config, now }: { p: BasketPlanView; config?: BasketConfig; now: number }) {
   const active = p.status === BASKET_STATUS.Active;
   const repaid = p.status === BASKET_STATUS.Repaid;

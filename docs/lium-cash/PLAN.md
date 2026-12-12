@@ -1,4 +1,4 @@
-# LIUM Own on Base mainnet: engineering plan
+# LIUM cash on Base mainnet: engineering plan
 
 Draft of 27 Nov 2026. Product: buy now, pay later for Coinbase stock tokens, funded only by LIUM. Buyers see a stock, a price, a plan and dates; never notes, options or any instrument word. Design: Paper file "LIUM Strike web app" (pages "Desktop (buyer only)" and "Mobile (buyer only)"). Research and pricing: `own/research/2026-11-27-lium-funded-bnpl/` and the report https://claude.ai/artifact/QsDj3Wmy4YFpFBmQ2YD9bN.
 

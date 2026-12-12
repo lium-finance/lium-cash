@@ -50,7 +50,7 @@ The keeper:
    - **Basket plans:** the funder's USDC is instalments and coupons, and its stock is the unpaid units of stopped plans. The treasury's USDC (fees, and coupons that came back) is swept from the same $10. Each plan's own funder and treasury are swept, not only the book's current ones. A buyer's units are swept while the plan is still open, because every payment makes units the buyer's at once.
    - A plan that is closed and fully swept is never read again.
 3. **Remind** (design D10). Opt-in Telegram or email, 3 days and 1 day before each due date, once per payment. A reminder is marked as sent in Upstash only after a channel delivers it, so a failed send is retried on the next loop.
-   - **Basket plans** are due on their own dates, not every 30 days: 35, 70 and 98 days after the start for the Lium Own baskets. The plan stores them as seconds after its start; the keeper does not add them up itself but asks the contract (`nextDue`, and `defaultAt` for stops). Instalments are fixed, with no interest, and the last one is what is left. The reminder says what happens if the payment is missed: the plan stops, the buyer keeps what is paid for and owes nothing more.
+   - **Basket plans** are due on their own dates, not every 30 days: 35, 70 and 98 days after the start for the LIUM cash baskets. The plan stores them as seconds after its start; the keeper does not add them up itself but asks the contract (`nextDue`, and `defaultAt` for stops). Instalments are fixed, with no interest, and the last one is what is left. The reminder says what happens if the payment is missed: the plan stops, the buyer keeps what is paid for and owes nothing more.
 4. **Health.** A low keeper gas balance (under `MIN_KEEPER_ETH`) is alerted at most once a day.
 
 **Every day:**
@@ -104,11 +104,11 @@ The model is the 27 Nov menu model, ported from `own/research/2026-11-27-lium-fu
 
 The keeper no longer prices baskets. `menu.json` holds stocks only.
 
-- **Where basket prices come from:** the fee and the coupons of a Lium Own basket plan come from the quote service's fixed pricing line (`web/api/_lib/own-pricing.ts`) and are signed into each quote. The contract keeps them with the plan.
+- **Where basket prices come from:** the fee and the coupons of a LIUM cash basket plan come from the quote service's fixed pricing line (`web/api/_lib/own-pricing.ts`) and are signed into each quote. The contract keeps them with the plan.
 - **Removed:** the basket model (`keeper/lium_keeper/pricing/baskets.py`), its correlation matrix and the `baskets` key of the menu. The menu schema still allows the key; the keeper does not write it.
 - **`keeper/baskets.json`** now holds two things:
   - `books`: the version-2 BasketBook per chain id, used when `OWN_BASKET_BOOK_ADDRESS` is not set. It is empty until version 2 is deployed.
-  - the three Lium Own baskets on Base, equal weights, for reference: Calm Four (BRK.B, KO, MCD, AAPL), NVDA Barbell (NVDA, BRK.B, KO, MCD, AAPL) and Big-Tech Five (AAPL, MSFT, GOOGL, AMZN, META). The keeper does not read this list: it takes each basket's name and stocks from the contract.
+  - the three LIUM cash baskets on Base, equal weights, for reference: Calm Four (BRK.B, KO, MCD, AAPL), NVDA Barbell (NVDA, BRK.B, KO, MCD, AAPL) and Big-Tech Five (AAPL, MSFT, GOOGL, AMZN, META). The keeper does not read this list: it takes each basket's name and stocks from the contract.
 - **Version 2 only.** The keeper's copy of the BasketBook ABI is version 2. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
 - **No book, no basket work.** With no address set and none in the file, the keeper connects to PlanBook alone and says nothing about baskets.
 - **To turn basket work on** after version 2 is deployed: set `OWN_BASKET_BOOK_ADDRESS` on the keeper's Railway service, or add the address to `books` and upload the keeper.
@@ -156,10 +156,10 @@ The opt-in is per wallet, not per network, and the mainnet and test sites share 
 **To turn the channels on for mainnet, run one script.** It reads three values from a keys file that only the owner fills in (`RESEND_API_KEY`, `REMINDER_FROM_EMAIL`, `TELEGRAM_BOT_TOKEN`), and prints names only, never values:
 
 ```bash
-VERCEL_DIR=<folder linked to the mainnet Vercel project> STORE_DIR=<folder linked to the project that has the store> RAILWAY_PROJECT_ID=<id> SITE_URL=https://own.lium.finance SITE_FALLBACK_URL=https://lium-cash.vercel.app web/scripts/reminders-setup.sh <keys file>
+VERCEL_DIR=<folder linked to the mainnet Vercel project> STORE_DIR=<folder linked to the project that has the store> RAILWAY_PROJECT_ID=<id> SITE_URL=https://lium.cash SITE_FALLBACK_URL=https://lium-cash.vercel.app web/scripts/reminders-setup.sh <keys file>
 ```
 
-`SITE_URL` is the address buyers use. The script first checks that the address serves this site: `GET <address>/api/telegram` must answer `{"error":"method_not_allowed"}`, which a parked domain or a missing deployment does not. On 10 Dec 2026 `own.lium.finance` was attached to the Vercel project but its DNS record was pending, so the script then uses `SITE_FALLBACK_URL`, the project's own address, for both the webhook and `APP_URL`, and says so. The fallback gets the same check. With no fallback, or with a fallback that fails it, the script stops before changing anything.
+`SITE_URL` is the address buyers use. The script first checks that the address serves this site: `GET <address>/api/telegram` must answer `{"error":"method_not_allowed"}`, which a parked domain or a missing deployment does not. From 12 Dec 2026 that address is `https://lium.cash`; before the rename it was `own.lium.finance`, which was attached to the Vercel project on 10 Dec 2026 with its DNS record still pending. While the address does not serve the site, the script uses `SITE_FALLBACK_URL`, the project's own address, for both the webhook and `APP_URL`, and says so. The fallback gets the same check. With no fallback, or with a fallback that fails it, the script stops before changing anything.
 
 It asks Telegram for the bot's username, makes a new webhook secret, copies the store's address and token from the project that has them, sets five names on Vercel (Production, sensitive) and six on the keeper's Railway service (without a restart), and registers the webhook at `<SITE_URL>/api/telegram`. Every key reaches the other tools on their standard input, never in their arguments, so none shows in the process list. Nothing changes for buyers until the site is deployed again and the keeper is restarted:
 
@@ -168,9 +168,9 @@ It asks Telegram for the bot's username, makes a new webhook secret, copies the 
 3. Bring the checkout you deploy from up to the merged `main`. Both uploads below send whatever is in that folder.
 4. Upload the keeper (`railway up . --path-as-root` from that checkout's `keeper/`), which also restarts it with the new settings.
 5. Deploy the mainnet site from the folder linked to the mainnet Vercel project.
-6. If step 1 used the fallback address: once `own.lium.finance` answers, run the script again, then repeat steps 4 and 5.
+6. If step 1 used the fallback address: once `lium.cash` answers, run the script again, then repeat steps 4 and 5.
 
-Running the script again is safe: it overwrites the same names and makes a new webhook secret. Run it again once `own.lium.finance` answers, or whenever the site's address changes, because both the webhook and the links in reminders (`APP_URL`) use it. Each run after the first needs the site deployed again straight away and the keeper restarted: Telegram starts sending the new secret at once, the site learns it only on its next deployment, and until then the bot's Start and `/stop` are refused.
+Running the script again is safe: it overwrites the same names and makes a new webhook secret. Run it again once `lium.cash` answers, or whenever the site's address changes, because both the webhook and the links in reminders (`APP_URL`) use it. Each run after the first needs the site deployed again straight away and the keeper restarted: Telegram starts sending the new secret at once, the site learns it only on its next deployment, and until then the bot's Start and `/stop` are refused.
 
 **What the script sets (Vercel env, and the keeper's Railway env for sending):**
 - **Email:** `RESEND_API_KEY` and `REMINDER_FROM_EMAIL` (a sender on a domain verified in Resend).
@@ -203,7 +203,7 @@ A channel without its settings stays hidden in the app.
 | `TELEGRAM_BOT_TOKEN`, `OPS_TELEGRAM_CHAT_ID` | | Telegram for ops, and the bot that sends buyer reminders |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Reminder opt-ins and de-duplication; same store as the invites |
 | `RESEND_API_KEY`, `REMINDER_FROM_EMAIL` | | Email reminders |
-| `APP_URL` | `https://own.lium.finance` on Base, `https://lium-strike.vercel.app` on other networks | Links in reminders: the site buyers use on the keeper's own network. The setup script sets it |
+| `APP_URL` | `https://lium.cash` on Base, `https://lium-strike.vercel.app` on other networks | Links in reminders: the site buyers use on the keeper's own network. The setup script sets it |
 | `STOCKS_FILE` | `keeper/stocks.json` | |
 
 ## Commands

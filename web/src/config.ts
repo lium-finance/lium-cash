@@ -11,7 +11,7 @@ export interface Network {
   chain: Chain;
   planBook: Address | null;
   /**
-   * BasketBook version 2 (Lium Own baskets): the address committed in api/_lib/own-deployed.ts, or
+   * BasketBook version 2 (LIUM cash baskets): the address committed in api/_lib/own-deployed.ts, or
    * VITE_OWN_BASKET_BOOK when that is set. Null: the app shows no baskets. The old VITE_BASKET_BOOK named the
    * version-1 contract, whose ABI differs; it is not read.
    */
@@ -50,7 +50,7 @@ export const network: Network = {
 };
 /** Base Builder Code ("bc_…"), from VITE_BUILDER_CODE. lib/tx.ts appends it to every transaction; unset: nothing is appended. */
 export const BUILDER_CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
-export const DOCS_URL = 'https://nfh-1.gitbook.io/nfh-docs/own';
+export const DOCS_URL = 'https://docs.lium.cash';
 /**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
  * for the privy-spike branch only; before merging, move it to VITE_PRIVY_APP_ID per Vercel environment.

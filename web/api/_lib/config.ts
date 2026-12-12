@@ -12,7 +12,7 @@ export interface Config {
   rpcUrl: string;
   planBook: Address;
   /**
-   * BasketBook version 2 (Lium Own baskets): OWN_BASKET_BOOK_ADDRESS when set, else the address committed in
+   * BasketBook version 2 (LIUM cash baskets): OWN_BASKET_BOOK_ADDRESS when set, else the address committed in
    * own-deployed.ts. Null: every basket is priced but not open yet. The old BASKET_BOOK_ADDRESS names the
    * version-1 contract and is not read.
    */

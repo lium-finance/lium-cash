@@ -6,7 +6,7 @@ import { makeQuote, refuse } from './_lib/quote.js';
 /**
  * POST /api/quote  { buyer, stock, amountUsd, periods, downBps?, invite? }  downBps picks one of the menu's down
  *   payments for that plan length; without it the lowest one is quoted.
- * POST /api/quote  { buyer, basket: "<key>", amountUsd, invite? }  a Lium Own basket plan (BasketBook version 2);
+ * POST /api/quote  { buyer, basket: "<key>", amountUsd, invite? }  a LIUM cash basket plan (BasketBook version 2);
  *   the key is one of OWN_BASKETS (api/_lib/own-pricing.ts) and the answer carries basketBook in place of planBook.
  *   Refused with not_open_yet while OWN_BASKET_BOOK_ADDRESS is unset or the contract does not list the basket.
  *   One function serves both because the Vercel Hobby plan allows 12.

@@ -1,7 +1,7 @@
 import { getAddress, isAddress, type Address } from 'viem';
 
 /**
- * Where Lium Own's basket contract (BasketBook version 2) lives, per chain id. It is filled in after the owner
+ * Where LIUM cash's basket contract (BasketBook version 2) lives, per chain id. It is filled in after the owner
  * deploys the contract and confirms its address; the deploy script records it in
  * deployed/base-mainnet-basketbook-v2.json. Null: every basket shows its price and "Not open yet".
  * The settings OWN_BASKET_BOOK_ADDRESS (quote service) and VITE_OWN_BASKET_BOOK (app) override it.

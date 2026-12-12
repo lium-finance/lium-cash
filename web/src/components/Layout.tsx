@@ -74,7 +74,7 @@ function Mark() {
 }
 
 /**
- * Connect (D7). Test network: the LIUM Own account first (Privy: email or passkey sign-in, gas paid by LIUM Own),
+ * Connect (D7). Test network: the LIUM cash account first (Privy: email or passkey sign-in, gas paid by LIUM cash),
  * then any browser wallet the page can see (EIP-6963 or window.ethereum), Coinbase wallets left out because new
  * Coinbase Smart Wallet accounts cannot send on test networks (base/account-sdk#363). Base: browser wallets only,
  * Coinbase Wallet included, because the wallet itself must hold the Coinbase verifications.
@@ -123,7 +123,7 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
           ))}
           {options.length === 0 && (
             <>
-              <p className="row-sub">No wallet found in this browser. Open LIUM Own inside your wallet app, or in a browser with a wallet extension.</p>
+              <p className="row-sub">No wallet found in this browser. Open LIUM cash inside your wallet app, or in a browser with a wallet extension.</p>
               <button className="btn btn-outline" onClick={() => setOpen(false)}>Close</button>
             </>
           )}
@@ -143,9 +143,9 @@ export function Layout() {
     <div className="shell">
       <header className="header">
         <div className="header-inner">
-          <NavLink to="/" className="brand" aria-label="LIUM Own home">
+          <NavLink to="/" className="brand" aria-label="LIUM cash home">
             <Mark />
-            LIUM Own
+            <span><span className="brand-lium">LIUM</span> cash</span>
           </NavLink>
           <nav className="header-links" aria-label="Main">
             {LINKS.map((l) => (
