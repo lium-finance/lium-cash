@@ -192,8 +192,9 @@ Renamed from LIUM Own on 12 December 2026. The look did not change; only the nam
 **Creative North Star:** Gallery monochrome. The stock you own, its logo and its numbers are the only things on the wall. This serves the memorable thing: "I own the whole stock today, and pay it off over months."
 
 **Product context:**
-- **What it is:** LIUM cash is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
-- **Who it's for:** crypto-comfortable retail buyers in Asia, invite-only at launch, Coinbase-verified wallets.
+- **What it is:** LIUM cash sells baskets of Coinbase's tokenised stocks on Base in four payments. The buyer pays 25% and a one-time fee in USDC on day one, then three payments (days 35, 70 and 98) with no interest. A funder, today LIUM itself, pays the other 75%. The BasketBook contract holds the tokens, and the buyer can send the ones already paid for to their own wallet at any time. A buyer who stops keeps the tokens already paid for and owes nothing more.
+- **Also sold:** one stock on a plan of its own: 25 to 50% down, then 3 or 6 payments, every 30 days, with interest (from 12% a year). The list puts it under the baskets and says it charges interest.
+- **Who it's for:** crypto-comfortable retail buyers in Asia. No invite is needed since 13 Dec 2026. A Coinbase-verified wallet is asked for only while the service has that check switched on. Not offered in the United States or the United Kingdom.
 - **Peers:** Affirm and Klarna (instalments); Robinhood and Public (stocks).
 - **Project type:** a web app, phone first, with a desktop layout.
 
@@ -207,6 +208,16 @@ Renamed from LIUM Own on 12 December 2026. The look did not change; only the nam
 - [robinhood.com](https://robinhood.com): serif display at 72px, a ticker strip with prices, black ground.
 - [public.com](https://public.com): serif display at 48px on white, black buttons.
 - klarna.com and revolut.com blocked the headless browser.
+
+**Copy voice** (from the copy research of 13 Dec 2026: NN/g, GOV.UK, Intuit, Shopify and Monzo writing guides, and 14 product sites read at phone size):
+- **The headline says what is sold and what the buyer gets.** "Buy stock tokens at today's price. Pay in four."
+- **Numbers, not adjectives.** A heading states a fact a buyer can check: "A plan runs 14 weeks.", "$100 of stock tokens costs $104.90." Every figure is computed from the price list, never typed.
+- **The fee is named wherever the price is.** The sub-head says "25% and a one-time fee"; the total and each payment date are on the page before any wallet step.
+- **One name per thing, explained on first use.** "Stock token", "basket", "plan", "payment", "fee", "funder". The funder is introduced as "a funder (today, LIUM itself)".
+- **Short sentences, "you", everyday words.** Split a sentence that passes 25 words. One or two sentences under a heading.
+- **One button, said the same way everywhere:** "Start a plan".
+- **Risk is not played down.** The risk section's heading is "You can lose money. Here is how." No urgency, no promise of profit, no claim of shareholder rights.
+- **No two headings share a shape.** One italic phrase per display heading, and not always two short sentences.
 
 **Key characteristics:**
 - Black and white only. Red appears only when money is at risk.
@@ -249,7 +260,7 @@ All are kept because the owner chose them.
 
 **Instrument Serif** is the display voice.
 - **Roles:** headlines, the single big money figure on a screen (`$1,000`, `6.5994 NVDAc`), and sheet titles.
-- **Italic:** only on the second line of the pitch headline ("Pay in 3 or 6."), in full ink, as the Paper list page (artboard 10) draws it. It was 72% opacity until 12 Dec 2026.
+- **Italic:** one phrase per display heading, in full ink: the second line of the list's headline ("Pay in four."; "Pay in 3 or 6." on the test network), as the Paper list page (artboard 10) draws it, and the closing phrase of each homepage heading, as the homepage artboards draw them. It was 72% opacity until 12 Dec 2026.
 - **Never in columns.** Its digits are not equal-width.
 
 **Inter** is the reading voice.
@@ -287,8 +298,9 @@ All three were verified by web search on 30 Nov 2026 and rendered in the preview
 - **Desktop, 1280px and up:** container `{spacing.container-max}` with 24px padding. Set your plan uses two columns: the stock table, and a sticky checkout at 400px. Your plans uses three plan cards in a row. The list uses two columns of rows.
 
 **Navigation:**
-- **Phone:** a bottom tab bar on every top-level screen (Stocks, Your plans, How it works).
+- **Phone:** a bottom tab bar on every top-level screen (Baskets, Your plans, How it works; the first tab reads "Stocks" on the test network, which has no baskets first).
 - **Desktop:** the same three links in the ink header.
+- **Homepage:** its own header (How it works, Baskets, Your plans, Docs, and "Start a plan"); below 1280px the four links sit behind "Menu".
 
 **Spacing:**
 - Base is 4px. Use the `{spacing.*}` steps only.
@@ -423,3 +435,6 @@ Every interactive component has these states:
 | 2026-12-13 | A basket that cannot take a plan says why at the top of its page, in a `notice`, above "How much to buy"; the switched-off button keeps the short label. On the basket page the small print sits under the button | Same review. A buyer set an amount on Calm Four before learning it was not open; and at 1440x900 the small print pushed the button below the first screen |
 | 2026-12-13 | Desktop, 1280px and up: the list's rows sit in two columns (`rows-2`). The market pill reads "US market closed · baskets open" when a basket still takes plans | Same review. A row was 1,152px wide, with the name far from its figure; the pill said "closed" above rows that said "Open" |
 | 2026-12-13 | Homepage: each basket card is a link to its basket page, with the row chevron. Below 1280px a "Menu" text button in the header opens the four header links in the bottom sheet | Same review. The cards looked like the way in and did nothing; on a phone the four header links were not drawn at all |
+| 2026-12-13 | Homepage, list and basket-page copy rewritten again, from research on what a product site should say. Headline: "Buy stock tokens at today's price. Pay in four." The sub-head names the fee. Homepage headings state facts ("A plan runs 14 weeks.", "$100 of stock tokens costs $104.90.", "You can lose money. Here is how."). The rules are in Overview, "Copy voice". Every figure is still computed | The owner asked on 13 Dec 2026 for the copy to be redone. The old headline did not say what is sold, the old sub-head ran to 40 words and left out the fee, and every heading had the same two-fragment shape. The risk rows and the disclosures keep their words |
+| 2026-12-13 | The list says above the single stocks that a single-stock plan charges interest, and from what rate. An open basket's row reads "Fee, paid once". The basket page says "the funder who paid for them", "This basket's fee was last set on" and "Held in the contract" | Customer experience review: the homepage says "no interest" and the list then showed a second product that charges it, without a word; and four phrases a buyer would not know |
+| 2026-12-13 | A shared link shows a picture: `web/public/og.png` (1200x630), the homepage's first screen as it was on 13 Dec 2026. The page title says what is sold. Take the picture again, and update its alt text in `web/index.html`, when the headline or the $100 example changes | Customer experience review: a shared link showed a title and no image |
