@@ -255,7 +255,7 @@ export function Landing() {
                       <div>
                         <dt className="lp-label">Fee</dt>
                         <dd>${p.feePer1000}</dd>
-                        <dd className="lp-stat-note lp-wide">per $1,000 · paid once, today</dd>
+                        <dd className="lp-stat-note lp-wide">per $1,000, paid once today</dd>
                       </div>
                       <div className="lp-wide">
                         <dt className="lp-label">Today</dt>
@@ -268,7 +268,7 @@ export function Landing() {
                         <dd className="lp-stat-note">on days {list(days)}</dd>
                       </div>
                     </dl>
-                    <p className="lp-stat-note lp-narrow">per $1,000 · paid once, today<br />then {days.length} × {partPct}% on days {days.join(', ')}</p>
+                    <p className="lp-stat-note lp-narrow">per $1,000, paid once today<br />then {days.length} × {partPct}% on days {days.join(', ')}</p>
                     </div>
                   </article>
                 );
