@@ -280,8 +280,8 @@ export function Landing() {
                 <dd><span className="lp-narrow">A plan, in ${SLIDER_STEP} steps.</span><span className="lp-wide">In ${SLIDER_STEP} steps.</span> The app shows today's maximum, which can be lower.</dd>
               </div>
               <div>
-                <dt>Opens on weekdays</dt>
-                <dd><span className="lp-wide">New plans start </span>Monday 01:00 UTC to Saturday 00:00 UTC, except US market holidays.</dd>
+                <dt>Open at weekends</dt>
+                <dd>A plan starts at any hour, while each stock token trades within 1% of its last official price.</dd>
               </div>
               <div>
                 <dt>Pay or stop <span className="lp-wide">at </span>any hour</dt>
