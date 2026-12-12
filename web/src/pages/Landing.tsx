@@ -199,7 +199,7 @@ export function Landing() {
             <div className="lp-head">
               <p className="lp-label">If you stop</p>
               <h2 className="lp-display lp-display-sm">Stop any time. <em>Keep what you paid for.</em></h2>
-              <p className="lp-lead">No debt follows you. You keep every token you have paid for, the unpaid ones go back to the funder, and you owe nothing more. No price is read and nothing is sold.</p>
+              <p className="lp-lead">You keep every token you have paid for, the unpaid ones go back to the funder, and you owe nothing more. No price is read and nothing is sold.</p>
             </div>
             <div>
               <div className="lp-keep" role="table" aria-label="What you keep if you stop">
