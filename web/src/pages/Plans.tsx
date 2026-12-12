@@ -118,7 +118,8 @@ export function Plans() {
   const ids = usePlanIds();
   const { plans, isLoading, isError, refetch } = usePlans(ids.data ?? []);
   const basketIds = useBasketPlanIds();
-  const basketPlans = useBasketPlans(basketIds.data ?? []).plans;
+  const basket = useBasketPlans(basketIds.data ?? []);
+  const basketPlans = basket.plans;
   const basketConfigs = useBasketConfigs([...new Set(basketPlans.map((p) => p.basket))]).configs;
   const menu = useMenu();
   const now = Math.floor(Date.now() / 1000);
@@ -177,8 +178,8 @@ export function Plans() {
         {!ids.isLoading && sorted.length === 0 && basketPlans.length === 0 && (
           <div className="card stack">
             <p className="title">No plans yet</p>
-            <p className="muted">Pick a stock or a basket to start your first plan.</p>
-            <Link to={LIST_PATH} className="btn btn-primary">See the stocks</Link>
+            <p className="muted">Pick {network.basketBook ? 'a basket or a stock' : 'a stock'} to start your first plan.</p>
+            <Link to={LIST_PATH} className="btn btn-primary">See the {network.basketBook ? 'baskets' : 'stocks'}</Link>
           </div>
         )}
         {sorted.map((p) => <PlanCard key={String(p.id)} p={p} symbol={symbolFor(p.stock, menu.data?.stocks)} now={now} />)}
@@ -186,6 +187,10 @@ export function Plans() {
           <BasketPlanCard key={`b${p.id}`} p={p} config={basketConfigs.get(p.basket)} now={now} />
         ))}
       </div>
+      {/* Every plan here has ended: the next step is a new one. */}
+      {![ids, basketIds, basket].some((q) => q.isLoading) && !isLoading && open === 0 && sorted.length + basketPlans.length > 0 && (
+        <div style={{ maxWidth: 320, marginTop: 'var(--space-5)' }}><Link to={LIST_PATH} className="btn btn-primary">Start a new plan</Link></div>
+      )}
       {address && sorted.some(isActive) && <RemindersRow wallet={address} />}
     </section>
   );
