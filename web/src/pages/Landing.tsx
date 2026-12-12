@@ -1,7 +1,9 @@
 import '../styles/landing.css';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ownTerms, priceBasket } from '../../api/_lib/own-pricing';
 import { Mark } from '../components/Layout';
+import { Sheet } from '../components/Sheet';
 import { DOCS_URL, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { SLIDER_STEP } from '../lib/amount';
 import { short, usd, usdCents } from '../lib/format';
@@ -66,8 +68,15 @@ const NOT = [
  * them are fixed copy for Base mainnet: the page is routed only there (config.HOMEPAGE).
  */
 export function Landing() {
+  const [menu, setMenu] = useState(false);
   const t = ownTerms(SHOWN[0].key, EXAMPLE_CENTS);
   if (!t) return null;
+  // The menu closes first: closing gives the focus back to its button, at the top of the page. Then the page moves.
+  const jump = (id: string) => (e: React.MouseEvent) => {
+    e.preventDefault();
+    setMenu(false);
+    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView());
+  };
   const days = t.price.dueDays;
   const downPct = t.price.downBps / 100;
   const partPct = (100 - downPct) / days.length;
@@ -94,6 +103,8 @@ export function Landing() {
               <Link to="/plans" className="lp-wide">Your plans</Link>
               <a href={DOCS_URL} className="lp-wide">Docs</a>
               <Link to={LIST_PATH} className="lp-btn lp-btn-sm">Start a plan</Link>
+              {/* Below 1280px the links above are not drawn: the same four open from here. */}
+              <button type="button" className="lp-menu-btn lp-narrow" aria-haspopup="dialog" onClick={() => setMenu(true)}>Menu</button>
             </nav>
           </div>
           <div className="lp-hero-body">
@@ -239,7 +250,7 @@ export function Landing() {
                 const p = priceBasket(key);
                 if (!p) return null;
                 return (
-                  <article className="lp-card lp-basket" key={key}>
+                  <Link to={`/basket/${key}`} className="lp-card lp-basket" key={key}>
                     <div className="lp-basket-head">
                       <span className="disc disc-count" aria-hidden="true">{p.basket.tickers.length}</span>
                       <div>
@@ -249,6 +260,9 @@ export function Landing() {
                       <span className="logo-strip lp-wide" aria-hidden="true">
                         {p.basket.tickers.map((s) => <StockLogo key={s} symbol={s} size={20} />)}
                       </span>
+                      <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
+                        <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                      </svg>
                     </div>
                     <div className="lp-basket-foot">
                     <dl className="lp-stats">
@@ -270,7 +284,8 @@ export function Landing() {
                     </dl>
                     <p className="lp-stat-note lp-narrow">per $1,000, paid once today<br />then {days.length} × {partPct}% on days {days.join(', ')}</p>
                     </div>
-                  </article>
+                    <span className="sr-only">Set up a {p.basket.name} plan</span>
+                  </Link>
                 );
               })}
             </div>
@@ -371,6 +386,19 @@ export function Landing() {
           </div>
         </div>
       </footer>
+
+      {menu && (
+        <Sheet labelledBy="menu-h" onClose={() => setMenu(false)}>
+          <h2 id="menu-h" className="sr-only">Menu</h2>
+          <nav className="lp-menu" aria-label="Menu">
+            <a href="#how" onClick={jump('how')}>How it works</a>
+            <a href="#baskets" onClick={jump('baskets')}>Baskets</a>
+            <Link to="/plans">Your plans</Link>
+            <a href={DOCS_URL}>Docs</a>
+          </nav>
+          <button type="button" className="btn btn-outline" onClick={() => setMenu(false)}>Close</button>
+        </Sheet>
+      )}
     </div>
   );
 }
