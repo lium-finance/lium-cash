@@ -9,7 +9,7 @@ import type { OwnerSource } from './smartAccount';
 interface State {
   ready: boolean;
   authenticated: boolean;
-  /** The buyer's Privy embedded wallet as a viem account: the owner of their LIUM Own smart account. */
+  /** The buyer's Privy embedded wallet as a viem account: the owner of their LIUM cash smart account. */
   owner: LocalAccount | null;
   login?: () => void;
   logout?: () => Promise<void>;

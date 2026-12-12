@@ -1,4 +1,6 @@
-# Lium Own
+# LIUM cash
+
+On 12 December 2026 LIUM Own was renamed LIUM cash. The contracts, their addresses and the setting names did not change.
 
 Buy a basket of stock tokens on Base with 25% down and pay the rest in three fixed payments. Stop whenever you like and keep what you have paid for.
 
@@ -37,7 +39,7 @@ The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib
 | Part | Where | What it does |
 |---|---|---|
 | Contract | [`src/BasketBook.sol`](src/BasketBook.sol), version 3 | Plans, the keep rule, fee and coupons from a signed quote |
-| Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, invite), prices the plan, signs the quote |
+| Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, an invite code only when switched on), prices the plan, signs the quote |
 | Web app | [`web/src/`](web/src) | Baskets, set-up, plan, pay, stop |
 | Keeper | [`keeper/`](keeper) | Stops plans past their date, sends reminders, pushes out what people are owed |
 | Deploy | [`script/DeployBasketBookMainnet.s.sol`](script/DeployBasketBookMainnet.s.sol) | Deploys the contract with Big-Tech Five and Mag 7 and hands it to the admin Safe |
@@ -55,7 +57,7 @@ The contract is new and not audited. Its launch limits are small on purpose: 750
 
 ## Earlier builds in this repository
 
-The repository was called LIUM Strike, then LIUM Cash. The sections below describe those builds. Their contracts are still live and are not changed by Lium Own basket plans.
+The repository was called LIUM Strike, then LIUM Cash. The sections below describe those builds. Their contracts are still live and are not changed by LIUM cash basket plans.
 
 **StrikeBook (first build).** Buy now, pay later for stock tokens, funded by autocallable-style notes.
 
@@ -65,7 +67,7 @@ The repository was called LIUM Strike, then LIUM Cash. The sections below descri
 
 ## PlanBook (single-stock plans)
 
-[`src/PlanBook.sol`](src/PlanBook.sol) replaces StrikeBook for LIUM Own, where LIUM is the only funder. A buyer opens a plan with a quote signed by LIUM's quote signer (EIP-712); the funder (LIUM's treasury Safe) puts up the principal through its USDC allowance. Offers are gone. The owner sets an envelope every quote must fit (periods, a 30-day period, grace, rate, fee), and each stock has a cap that counts open principal plus the stock the funder already holds. Rates are in parts per billion per period (12% a year over 30 days is 9,863,014). Settlement waits while Coinbase's oracle registry reports a corporate-action pause; settling without a price needs the feed silent for 30 days. Design and decisions: [`docs/lium-cash/PLAN.md`](docs/lium-cash/PLAN.md). Deployed on Base mainnet: [`deployed/base-mainnet-planbook.json`](deployed/base-mainnet-planbook.json).
+[`src/PlanBook.sol`](src/PlanBook.sol) replaces StrikeBook for LIUM cash, where LIUM is the only funder. A buyer opens a plan with a quote signed by LIUM's quote signer (EIP-712); the funder (LIUM's treasury Safe) puts up the principal through its USDC allowance. Offers are gone. The owner sets an envelope every quote must fit (periods, a 30-day period, grace, rate, fee), and each stock has a cap that counts open principal plus the stock the funder already holds. Rates are in parts per billion per period (12% a year over 30 days is 9,863,014). Settlement waits while Coinbase's oracle registry reports a corporate-action pause; settling without a price needs the feed silent for 30 days. Design and decisions: [`docs/lium-cash/PLAN.md`](docs/lium-cash/PLAN.md). Deployed on Base mainnet: [`deployed/base-mainnet-planbook.json`](deployed/base-mainnet-planbook.json).
 
 The sections below describe StrikeBook, the two-sided first build. Its source and deploy scripts are at commit `30cd798` (`src/StrikeBook.sol`, `script/Deploy*.s.sol`); its deployments below are still live. Test venue for Base Sepolia (no stock tokens or equity feeds exist there): [`src/testnet/`](src/testnet).
 

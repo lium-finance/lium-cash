@@ -5,7 +5,7 @@ import { findOnchainBasket, ownBasket, ownTerms, ownTokens } from './own-pricing
 import { refuse, type Granted, type QuoteDeps, type Refusal } from './quote.js';
 
 /**
- * Lium Own basket plans on BasketBook version 2 or 3: one plan buys every stock of a basket, 25% down and the rest in
+ * LIUM cash basket plans on BasketBook version 2 or 3: one plan buys every stock of a basket, 25% down and the rest in
  * fixed instalments, no interest. The buyer pays a fee on top of the down payment; LIUM's treasury pays the funder
  * a coupon for each instalment. Every amount comes from own-pricing.ts; nothing is read from the daily menu.
  * The two versions share the quote type and the signing domain. Version 3 also buys while the market is closed, at

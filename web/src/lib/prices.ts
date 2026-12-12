@@ -117,15 +117,6 @@ export function sessionWord(s: Series, nowSec: number): string {
 export const RANGE_WORDS: Record<Range, string> = { '1D': '', '1W': 'past week', '1M': 'past month', '1Y': 'past year' };
 export const RANGE_BASE: Record<Range, string> = { '1D': 'Previous close', '1W': '1 week ago', '1M': '1 month ago', '1Y': '1 year ago' };
 
-/**
- * A plan's move today in dollars: units × (price − base). The base is the close before the session, or the plan's
- * own start price when the plan opened after that session's open (so a new plan never shows a move from before it).
- */
-export function planMoveToday(s: Series, unitsHeld: number, livePrice: number, planStart: number, startPrice: number): number {
-  const base = planStart > sessionOpen(s.session) ? startPrice : s.prevClose;
-  return unitsHeld * (livePrice - base);
-}
-
 /** −2.48% / +0.31%, with a real minus sign. */
 export function signedPct(pct: number): string {
   const v = Math.abs(pct * 100).toFixed(2);

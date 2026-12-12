@@ -34,12 +34,12 @@ export function RemindersRow({ wallet }: { wallet: Address }) {
   const messages = s.channels.email || s.channels.telegram;
   const by = [s.email && 'email', s.telegram && 'Telegram'].filter(Boolean).join(' and ');
   return (
-    <div className="remind-row section">
+    <div className="remind-row">
       <Bell />
       <p style={{ margin: 0, flex: 1 }}>
         {!messages ? 'See every due date in your calendar or your AI agent.' : s.on ? `Reminders on: ${CADENCE}, by ${by}.` : s.pendingEmail ? 'Check your email for your code.' : `Get a reminder ${CADENCE}.`}
       </p>
-      <button className="btn btn-outline btn-sm" onClick={() => setOpen(true)}>{!messages ? 'Set up' : s.on ? 'Change' : s.pendingEmail ? 'Enter code' : 'Remind me'}</button>
+      <button className="link-btn" onClick={() => setOpen(true)}>{!messages ? 'Set up' : s.on ? 'Change' : s.pendingEmail ? 'Enter code' : 'Remind me'}</button>
       {open && <RemindersSheet wallet={wallet} status={s} onClose={() => setOpen(false)} />}
     </div>
   );

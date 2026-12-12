@@ -87,7 +87,7 @@ describe('plans for an agent', () => {
 
   it('answers with the wallet, the network and buyer words only', async () => {
     const body = await walletPlans(BUYER, deps([plan()]), ORIGIN, NOW);
-    expect(body).toMatchObject({ service: 'LIUM Own', network: { name: 'Base', chainId: 8453 }, planBook: PLANBOOK, wallet: BUYER, asOf: new Date(NOW * 1000).toISOString() });
+    expect(body).toMatchObject({ service: 'LIUM cash', network: { name: 'Base', chainId: 8453 }, planBook: PLANBOOK, wallet: BUYER, asOf: new Date(NOW * 1000).toISOString() });
     expect(body.more).toEqual({ calendar: `https://lium.cash/api/agent/calendar?wallet=${BUYER}`, connector: 'https://lium.cash/api/mcp', guide: 'https://lium.cash/llms.txt' });
     expect(JSON.stringify(body)).not.toMatch(/\b(loan|leverage|option|note|certificate|instalment|down payment)\b/i);
     expect(body).not.toHaveProperty('olderPlansNotListed');
@@ -247,7 +247,7 @@ describe('the calendar feed', () => {
     expect(lines).toContain('DTSTART:20261206T120000Z');
     expect(lines).toContain('DTSTAMP:20261201T120000Z');
     expect(lines).toContain('URL:https://lium.cash/plans/12');
-    expect(feed.replace(/\r\n /g, '')).toContain('SUMMARY:LIUM Own: $112.07 due for your NVDAc plan (payment 3 of 6)');
+    expect(feed.replace(/\r\n /g, '')).toContain('SUMMARY:LIUM cash: $112.07 due for your NVDAc plan (payment 3 of 6)');
     expect(feed.replace(/\r\n /g, '')).toContain("still unpaid after 9 Dec 2026\\, 12:00 UTC\\, the plan can be ended and the stock split at that day's price.");
   });
 

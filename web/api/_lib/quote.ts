@@ -54,7 +54,7 @@ export interface Granted {
   body: Record<string, unknown>;
 }
 
-/** Buyer-facing text for every refusal (LIUM Own copy rules: plain dollars and dates, no instrument words). */
+/** Buyer-facing text for every refusal (LIUM cash copy rules: plain dollars and dates, no instrument words). */
 const MESSAGES: Record<string, [number, string]> = {
   bad_request: [400, 'Something in the request is missing or malformed.'],
   amount_out_of_range: [400, 'Choose an amount within the limits shown.'],

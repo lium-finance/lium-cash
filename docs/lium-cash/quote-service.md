@@ -1,6 +1,6 @@
 # Quote service (T4)
 
-The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2 or 3) accepts. It runs as two Vercel Functions in the `web/` project:
+The LIUM cash quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2 or 3) accepts. It runs as two Vercel Functions in the `web/` project:
 
 - `GET /api/menu`
 - `POST /api/quote`
@@ -57,7 +57,7 @@ How the amounts are worked out:
 
 ### `POST /api/quote` with a basket
 
-A body with a `basket` field asks for a Lium Own basket plan on BasketBook version 2 or 3 (same quote type and signing domain): one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
+A body with a `basket` field asks for a LIUM cash basket plan on BasketBook version 2 or 3 (same quote type and signing domain): one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
 
 Request:
 
@@ -123,8 +123,8 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 - **List size:** the plans link, `list_plans` and the calendar cover a wallet's newest 50 plans (`MAX_PLANS`). When there are more, the answer carries `olderPlansNotListed` and says so in its first line of advice; `get_plan` reads any plan by number. The calendar cannot say so.
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
-- **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM Own). Calendar event ids carry the contract address, not the name.
-- **Function count:** the build now has 11 functions under `api/` plus the middleware, and Vercel built and deployed that set as a preview. The Hobby plan allows 12 functions, so check the limit before adding another. Basket quotes share `api/quote.ts` for this reason.
+- **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM cash). Calendar event ids carry the contract address, not the name.
+- **Function count:** the build has 11 functions under `api/` plus the middleware, and that is the Hobby plan's limit of 12: the middleware counts. On 13 Dec 2026 a twelfth file, `api/requests.ts`, made Vercel refuse the preview deployment (`exceeded_serverless_functions_per_deployment`). So a new route shares a file: basket quotes share `api/quote.ts`, and basket requests share `api/menu.ts`.
 - **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
 
 ## Refusals
@@ -160,7 +160,9 @@ The service fails closed: if it cannot read the menu, the chain, the attestation
 
 **Order of checks:** Coinbase Verifications run before the invite check, so an unverified wallet cannot use up a code.
 
-**Mainnet locks:** on Base mainnet, invites cannot be turned off, and US and GB must stay blocked. The Coinbase Verifications check is on by default there and can be switched off with `REQUIRE_COINBASE_VERIFICATIONS=false`; the invite, the IP country block and the buyer's own statement on the first-plan sheet then remain.
+**Mainnet locks:** on Base mainnet, US and GB must stay blocked. The Coinbase Verifications check is on by default there and can be switched off with `REQUIRE_COINBASE_VERIFICATIONS=false`; the IP country block and the buyer's own statement on the first-plan sheet then remain.
+
+**Invites are off (13 Dec 2026):** no invite is needed to buy. `REQUIRE_INVITE=true` switches the invite check back on, on either network, and then the invite store must be configured. Until 13 Dec 2026 Base mainnet forced invites on.
 
 ### Basket quotes
 
@@ -213,7 +215,8 @@ Nothing is signed unless every check passed.
 | `OWN_GRACE_SECONDS` | `0` | Grace written into every basket quote, in seconds. Default 0. Must fit `BasketBook.terms()` |
 | `OWN_DAY_SECONDS` | `86400` | Length of one "day" of a basket plan's dates. Default 86400. A test network can set less to run the 98 days in minutes. On Base mainnet any other value is refused as a bad setting, which stops stock quotes too |
 | `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | | Invite store; required when invites are on. The Vercel Upstash integration's `KV_REST_API_URL` and `KV_REST_API_TOKEN` work too |
-| `REQUIRE_COINBASE_VERIFICATIONS`, `REQUIRE_INVITE` | `false` | Default on for mainnet, where invites are forced on. Both can be off on Base Sepolia |
+| `REQUIRE_COINBASE_VERIFICATIONS` | `false` | Default on for mainnet, off on Base Sepolia |
+| `REQUIRE_INVITE` | | Default off on both networks. `true` asks every new wallet for an invite code |
 | `BLOCKED_COUNTRIES` | `US,GB` | Must include US and GB on mainnet |
 | `MIN_POSITION_USD`, `MAX_POSITION_USD` | `50`, `1000` | Launch limits |
 | `QUOTE_TTL_SECONDS` | `120` | 30 to 600 |
@@ -225,9 +228,18 @@ Nothing is signed unless every check passed.
 
 The reminder settings are pushed by `web/scripts/reminders-setup.sh`, which also sets the keeper's side and registers the bot's webhook; see `docs/lium-cash/keeper.md`. The reminder opt-ins live in the same store as the invites.
 
+## Basket requests
+
+`POST /api/menu` takes `{ "tickers": ["AAPL", "NVDA", "TSLA"], "amountUsd": 250 }` from the "Build your own basket" page (`/request`): 2 to 7 of the ten stock tokens a basket can hold, each once, and an amount from $50 to $1,000 in $50 steps. It answers `{ ok, mix, state }`, where `state` is `pending` until the team decides. It needs only the store; it reads no chain and signs nothing.
+
+- **400** a mix that cannot be considered. **409** a mix that is already a basket. **429** more than one request a minute from one caller. **503** no store.
+- A caller counts once per mix in 30 days. The caller's address is hashed before it is used as a key; the store never holds it.
+- The page `/request` is blocked in the United States and the United Kingdom with the other new-plan pages (`web/middleware.ts`). The service itself does not read the country.
+- The team reads and decides with `node web/scripts/basket-requests.mjs list | approve <MIX> | decline <MIX>`. Approving records the decision only: opening a basket is still a change to `own-pricing.ts` and a listing in BasketBook.
+
 ## Invites
 
-Issue codes with:
+Invites are off since 13 Dec 2026, so this section applies only when `REQUIRE_INVITE=true`. Issue codes with:
 
 ```bash
 UPSTASH_REDIS_REST_URL=… UPSTASH_REDIS_REST_TOKEN=… node web/scripts/invites.mjs issue 20

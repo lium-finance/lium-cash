@@ -3,14 +3,15 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Address, Hex } from 'viem';
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { paymentSchedule } from '../../api/_lib/schedule';
-import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
+import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
-import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT } from '../lib/amount';
-import { dateTime, duration, price, usd, usdCents } from '../lib/format';
+import { amountError as checkAmount, amountLimits, chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT } from '../lib/amount';
+import { date, dateTime, duration, price, usd } from '../lib/format';
 import { yearlyRate } from '../lib/baskets';
 import { useMarket, useMenu, useStocks } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
+import { AmountSlider } from '../components/AmountSlider';
 import { PriceChart } from '../components/Price';
 import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 import { useFunded } from '../lib/plans';
@@ -47,7 +48,7 @@ export function SetPlan() {
   const periods = periodsPick !== null && lengths.includes(periodsPick) ? periodsPick : lengths[lengths.length - 1];
   const downs = useMemo(() => (stock?.terms ?? []).filter((t) => t.periods === periods).sort((a, b) => a.downBps - b.downBps), [stock, periods]);
   const term = downs.find((t) => t.downBps === downPick) ?? downs[0];
-  const [typed, setAmountText] = useState<string | null>(null);
+  const [picked, setAmountText] = useState<string | null>(null);
   const room = useReadContract({
     address: network.planBook!, abi: planBookClientAbi, functionName: 'capacityLeft', args: stock ? [stock.address] : undefined,
     query: { enabled: !!stock && !!network.planBook, refetchInterval: 60_000 },
@@ -57,8 +58,9 @@ export function SetPlan() {
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
     maxPrincipal: live?.config?.maxPrincipal, room: room.data as bigint | undefined, funded,
   });
-  // Until the buyer types, the field holds an amount a plan can start with.
-  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const range = sliderRange(limits);
+  // Until the buyer picks, the slider sits on an amount a plan can start with.
+  const amountText = pickedOrStart(picked, 1000, AMOUNT_CHIPS, limits);
   const cents = parseCents(amountText);
   const amountError = checkAmount(cents, limits);
 
@@ -92,7 +94,7 @@ export function SetPlan() {
     return (
       <section className="section">
         <p>That stock isn't offered right now.</p>
-        <Link to="/">See the stocks</Link>
+        <Link to={LIST_PATH}>See the stocks</Link>
       </section>
     );
   }
@@ -189,57 +191,67 @@ export function SetPlan() {
   }
 
   const now = Math.floor(Date.now() / 1000);
+  const every = network.testnet ? 'hourly' : 'monthly';
+  const series = seriesFor(prices.data, stock.symbol);
+  const each = feedDollars(live?.price);
+  const about = cents !== null && !amountError && each ? (Number(cents) / 100 / each).toLocaleString('en-US', { maximumSignificantDigits: 3 }) : null;
+  const pays = schedule?.payments ?? [];
+  // Every payment but the last is the same; the last is whatever is left, so it is named when it differs.
+  const lastDiffers = pays.length > 1 && pays[pays.length - 1] !== pays[0];
   return (
-    <div className="section two-col">
-      <section aria-labelledby="stock-h">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)' }}>
+    <div className="two-col" style={{ marginTop: 'var(--space-4)' }}>
+      <section aria-labelledby="stock-h" className="plan-form">
+        <Link to={LIST_PATH} className="back-link">‹ Stocks</Link>
+        <div className="basket-head">
           <StockLogo symbol={stock.symbol} size={56} />
           <div>
             <h1 id="stock-h" className="title">{stockName(stock.symbol)}</h1>
             <p className="row-sub fig" style={{ margin: 0 }}>
-              {stock.symbol} · {live?.price !== undefined ? price(live.price) : '…'} <span className="muted">today's price</span>
+              {stock.symbol} · {live?.price !== undefined ? price(live.price) : '…'} today's price
             </p>
           </div>
         </div>
-        {(() => {
-          const series = seriesFor(prices.data, stock.symbol);
-          return series ? <div className="section"><PriceChart s={series} live={feedDollars(live?.price)} name={stockName(stock.symbol)} /></div> : null;
-        })()}
+        {series && <PriceChart s={series} live={each} name={stockName(stock.symbol)} />}
 
-        <div className="section">
+        <div className="field">
           <h2 className="label" id="amount-h">How much stock</h2>
-          <div className="chips" role="group" aria-labelledby="amount-h" style={{ marginTop: 'var(--space-3)' }}>
+          <div className="chips chips-fill" role="group" aria-labelledby="amount-h">
             {chipsWithin(AMOUNT_CHIPS, limits).map((a) => (
               <button key={a} className="chip" aria-pressed={cents === BigInt(a) * 100n} onClick={() => setAmountText(String(a))}>
                 ${a.toLocaleString('en-US')}
               </button>
             ))}
           </div>
-          <label className="sr-only" htmlFor="amount">Amount in dollars</label>
-          <input id="amount" className="input" inputMode="decimal" style={{ marginTop: 'var(--space-3)' }} value={amountText}
-            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
-            onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
-          {amountError ? <p id="amount-help" className="field-error">{amountError}</p> : <p id="amount-help" className="field-help">From {usdCents(limits.min)} up to {usdCents(limits.max)} per plan.</p>}
+          <AmountSlider value={Number(amountText)} range={range} onChange={(a) => setAmountText(String(a))}
+            note={about && `about ${about} ${stock.symbol}`} describedBy="amount-help" />
+          {amountError || !range
+            ? <p id="amount-help" className="field-error">{amountError}</p>
+            : <p id="amount-help" className="field-help">
+                {range.max === range.min ? `Only $${range.min} fits today's limit.` : `In $${range.step} steps, from $${range.min} to $${range.max.toLocaleString('en-US')}${limits.max < MAX_POSITION_CENTS ? ' today' : ''}.`}
+              </p>}
         </div>
 
-        <fieldset style={{ border: 0, padding: 0, margin: 'var(--space-8) 0 0' }}>
+        <fieldset className="field">
           <legend className="label">Pay in</legend>
-          <div className="segmented" style={{ marginTop: 'var(--space-3)' }}>
-            {lengths.map((n) => (
-              <span key={n} style={{ display: 'contents' }}>
-                <input type="radio" id={`p${n}`} name="periods" checked={periods === n} onChange={() => setPeriods(n)} />
-                <label htmlFor={`p${n}`}>
-                  Pay in {n}
-                  <small>{network.testnet ? 'hourly' : 'monthly'} payments</small>
-                </label>
-              </span>
-            ))}
+          <div className="segmented">
+            {lengths.map((n) => {
+              const options = (stock.terms ?? []).filter((t) => t.periods === n).map((t) => t.downBps);
+              return (
+                <span key={n} style={{ display: 'contents' }}>
+                  <input type="radio" id={`p${n}`} name="periods" checked={periods === n} onChange={() => setPeriods(n)} />
+                  <label htmlFor={`p${n}`}>
+                    Pay in {n}
+                    <small>{options.length > 1 ? 'from ' : ''}{Math.min(...options) / 100}% now</small>
+                  </label>
+                </span>
+              );
+            })}
           </div>
         </fieldset>
 
-        <div className="section">
+        <div className="field">
           <h2 className="label" id="down-h">Pay now</h2>
-          <div className="chips" role="group" aria-labelledby="down-h" style={{ marginTop: 'var(--space-3)' }}>
+          <div className="chips" role="group" aria-labelledby="down-h">
             {downs.map((t) => (
               <button key={t.downBps} className="chip" aria-pressed={term.downBps === t.downBps} onClick={() => setDown(t.downBps)}>
                 {t.downBps / 100}%{network.testnet ? '' : ` · ${yearlyRate(t.ratePpb)}% a year`}
@@ -250,16 +262,30 @@ export function SetPlan() {
         </div>
       </section>
 
-      <section className="card section" aria-labelledby="deal-h" aria-busy={reads.isLoading}>
-        <h2 id="deal-h" className="label">You pay today</h2>
-        <p className="money" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>{payToday !== undefined ? usd(payToday) : <span className="skeleton">$000.00</span>}</p>
-        <dl style={{ margin: 0 }}>
-          {schedule?.payments.map((amt, i) => (
-            <div className="kv" key={i}>
-              <dt>Payment {i + 1}, {dateTime(now + (i + 1) * PERIOD)}</dt>
-              <dd>{usd(amt)}</dd>
-            </div>
-          ))}
+      <section aria-labelledby="deal-h" className="stack-4 basket-deal">
+        {payToday !== undefined && pays.length > 0 && (
+          <p className="plan-line">
+            Pay <strong>{usd(payToday)}</strong> today, then{' '}
+            <strong>{pays.length} {every} payments of {usd(pays[0])}</strong>{lastDiffers ? `, the last ${usd(pays[pays.length - 1])}` : ''}.
+          </p>
+        )}
+        <div className="card" aria-busy={reads.isLoading}>
+        <div className="card-head card-head-lined">
+          <h2 id="deal-h" className="label">You pay today</h2>
+          <span className="fig fig-lg">{payToday !== undefined ? usd(payToday) : <span className="skeleton">$000.00</span>}</span>
+        </div>
+        {pays.length > 0 && (
+          <ol className="sched sched-boxed">
+            {pays.map((amt, i) => (
+              <li key={i} className="sched-row" data-state={i === 0 ? 'today' : 'later'}>
+                <span className="sched-dot" aria-hidden="true" />
+                <span><span className="sr-only">Payment </span>{i + 1} · {(network.testnet ? dateTime : date)(now + (i + 1) * PERIOD)}</span>
+                <span>{usd(amt)}</span>
+              </li>
+            ))}
+          </ol>
+        )}
+        <dl className="kv-tall">
           {schedule && (
             <div className="kv">
               <dt>{network.testnet ? 'Interest (test clock)' : `Interest, ${yearlyRate(term.ratePpb)}% APR`}</dt>
@@ -273,11 +299,11 @@ export function SetPlan() {
             </div>
           )}
         </dl>
-        <p className="legal" style={{ margin: 'var(--space-4) 0' }}>
+        <p className="legal" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>
           You get the whole position, held for you until it's paid. Each payment is due every {duration(PERIOD)}, with {duration(GRACE)} of grace. Borrowing money costs money. The most you can lose is what you've paid in.
         </p>
         {!isConnected ? (
-          <WalletButton onInk={false} />
+          <WalletButton onInk={false} label="Connect to continue" />
         ) : (
           <>
             <button className="btn btn-primary" disabled={!!disabledReason || payToday === undefined} onClick={() => (access.data?.ready && ack ? start() : setAccessOpen(true))}>
@@ -300,6 +326,7 @@ export function SetPlan() {
         <div aria-live="polite">
           {step.kind === 'error' && <p className="notice notice-error" style={{ marginTop: 'var(--space-3)' }}>{step.text}</p>}
           {step.kind === 'error' && step.retry && <button className="btn btn-outline btn-sm" style={{ marginTop: 'var(--space-3)' }} disabled={!!disabledReason} onClick={() => start()}>Try again</button>}
+        </div>
         </div>
       </section>
     </div>

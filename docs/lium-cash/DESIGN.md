@@ -1,6 +1,6 @@
 ---
 # gstack: design-md-format=spec
-name: LIUM Own
+name: LIUM cash
 description: Gallery monochrome. White walls, black labels, graphite; the stock you own and its numbers are the art on the wall.
 colors:
   ink: "#0A0A0A"
@@ -147,7 +147,7 @@ components:
     rounded: "{rounded.full}"
   button-disabled:
     backgroundColor: "{colors.hairline}"
-    textColor: "{colors.faint}"
+    textColor: "{colors.muted}"
   chip:
     borderColor: "{colors.line}"
     backgroundColor: "{colors.surface}"
@@ -183,14 +183,16 @@ components:
     rounded: "{rounded.sheet}"
 ---
 
-# LIUM Own
+# LIUM cash
+
+Renamed from LIUM Own on 12 December 2026. The look did not change; only the name and the wordmark did (see Typography).
 
 ## Overview
 
 **Creative North Star:** Gallery monochrome. The stock you own, its logo and its numbers are the only things on the wall. This serves the memorable thing: "I own the whole stock today, and pay it off over months."
 
 **Product context:**
-- **What it is:** LIUM Own is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
+- **What it is:** LIUM cash is buy now, pay later for Coinbase stock tokens on Base. The buyer pays 25 to 50% down in USDC. LIUM funds the rest and holds the stock while the buyer pays in 3 or 6 payments, every 30 days, at 12% APR.
 - **Who it's for:** crypto-comfortable retail buyers in Asia, invite-only at launch, Coinbase-verified wallets.
 - **Peers:** Affirm and Klarna (instalments); Robinhood and Public (stocks).
 - **Project type:** a web app, phone first, with a desktop layout.
@@ -198,7 +200,7 @@ components:
 **Mode per surface:**
 - **Persuade:** the pitch, at the top of `/`.
 - **Operate:** the picker, set your plan, the access sheet, your plans, your plan, the walk-away sheet.
-- **Read:** docs.lium.finance/own (the docs site's own pages, kept in the lium-docs repo; not covered here).
+- **Read:** docs.lium.cash (the docs site's own pages; not covered here).
 
 **Reference sites** (headless screenshots, 30 Nov 2026):
 - [affirm.com](https://www.affirm.com): light display face at 80px, white pill buttons, dark gradient grounds.
@@ -247,7 +249,7 @@ All are kept because the owner chose them.
 
 **Instrument Serif** is the display voice.
 - **Roles:** headlines, the single big money figure on a screen (`$1,000`, `6.5994 NVDAc`), and sheet titles.
-- **Italic:** only on the second line of the pitch headline ("Pay in 3 or 6."), at 72% opacity, as drawn.
+- **Italic:** only on the second line of the pitch headline ("Pay in 3 or 6."), in full ink, as the Paper list page (artboard 10) draws it. It was 72% opacity until 12 Dec 2026.
 - **Never in columns.** Its digits are not equal-width.
 
 **Inter** is the reading voice.
@@ -258,6 +260,12 @@ All are kept because the owner chose them.
 - **Roles:** every figure in a row or column (prices, instalments, dates, units, totals), tickers, and the small caps labels.
 - **Settings:** tabular numerals, weight 500, labels 600 at 0.08em tracking.
 
+**The wordmark** is the one place a fourth face appears.
+- **"LIUM"** is set in LIUM's own face: Space Grotesk 700, tracking -0.02em, at 20px beside the 26px serif.
+- **"cash"** is always lower case and set in Instrument Serif, as the rest of the product name was.
+- **The star disc** stays the product's mark. LIUM's pixel mark appears only in a "by LIUM" lockup.
+- **In plain text** (titles, prose, alt text) write "LIUM cash". Never "LIUM Cash", "Lium Cash" or "LIUM CASH".
+
 **Scale (px):** 12 / 13 / 15 / 17 / 20 / 28 / 40 / 44 / 56 / 64.
 - **Display:** 64 on desktop, 44 on the phone.
 - **Heading:** 40.
@@ -266,7 +274,7 @@ All are kept because the owner chose them.
 - **Labels:** 12 minimum.
 
 **Loading:**
-- **Instrument Serif** (regular and italic, OFL) and **Geist Mono** (variable 400-600, OFL) come from Google Fonts: `https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400..600&display=swap`.
+- **Instrument Serif** (regular and italic, OFL) and **Geist Mono** (variable 400-600, OFL) come from Google Fonts: `https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist+Mono:wght@400..600&family=Space+Grotesk:wght@700&display=swap`. **Space Grotesk** 700 (OFL) is loaded in the same request, for the word "LIUM" in the wordmark only.
 - **Inter** is self-hosted from `@fontsource-variable/inter`, because the Google Fonts build drops OpenType features.
 
 All three were verified by web search on 30 Nov 2026 and rendered in the preview.
@@ -323,11 +331,18 @@ Every interactive component has these states:
 
 **Outline and danger buttons:**
 - Two-line buttons put the amount on a 12px Geist Mono second line: "Pay off / $656.41 today".
-- Walk away is `button-danger-outline` on Your plan. It becomes `button-danger` only inside the walk-away sheet, at the moment of commitment.
+- Walk away is `button-danger-outline` on Your plan and inside the walk-away sheet, as the Paper sheet (artboard 22) draws it: "Keep my plan" comes first as `button-primary`, and the red outline comes last. Until 12 Dec 2026 the sheet used a filled `button-danger` first.
 
 **Chips** (amount):
 - At least 44px tall, figures in Geist Mono.
 - Selected uses the ink gradient. Group them with `role="group"` and use `aria-pressed`.
+
+**Amount slider** (owner's decision, 13 Dec 2026; a typed amount until then):
+- A native range input in $50 steps, from $50 to the last $50 step today's limit allows ($250 under a $259 limit). It never offers an amount a plan cannot start with.
+- The chosen amount sits above the track in Geist Mono at 28px; the two ends sit below at 12px.
+- The part up to the thumb is ink, the rest of the track is `--faint` (3:1 on white). The thumb is a 28px ink disc; the input is 44px tall.
+- The amount chips stay above it: they pick an amount with one tap, so nobody has to drag.
+- With one stop, or no plan possible, the slider is switched off and the line under it says why.
 
 **Segmented control** (Pay in 3 / Pay in 6):
 - A radio group. Each option is 56px tall with its down payment as a second line.
@@ -342,7 +357,7 @@ Every interactive component has these states:
 - Every number comes from contract reads, never from multiplying the displayed instalment.
 
 **Notices:**
-- **Pending:** surface, a spinner and the step text ("Step 1 of 2: allow USDC").
+- **Pending:** the sunken surface with no border, an 8px ink dot and the step text ("Step 1 of 2: allow USDC"), as Paper artboards 15 and 16 draw it. Until 12 Dec 2026 this was white with a spinner.
 - **Success:** ink. It lands on Your plan rather than staying as a toast.
 - **Error:** danger outline, always saying whether money moved ("Nothing was paid").
 - **Market closed:** sunken surface, with the reopen time in UTC.
@@ -350,7 +365,7 @@ Every interactive component has these states:
 
 **Logo disc:**
 - Size: 44px, or 64px on Your plan.
-- The glyph is the Simple Icons mark at 45% of the disc, in white.
+- The glyph is the Simple Icons mark in solid white, at the sizes Paper draws: 11px in a 20px disc, 16 in 32, 20 in 40 and 44, 26 in 56, 29 in 64. Any other disc gets 45%. Amazon is drawn as Paper draws it (a smile and an arrow), not as letters.
 - The disc carries the stock's name as its accessible label.
 
 **Bottom sheet** (walk-away, access checklist):
@@ -392,3 +407,11 @@ Every interactive component has these states:
 | 2026-11-30 | Total you pay always shown at full size | Trust; PLAN §2.3 disclosure rule |
 | 2026-11-30 | Page wash stops at #EDEDED; legal text in graphite | Paper's #E5E5E5 wash failed 4.5:1 for 11-13px grey text (D15) |
 | 2026-11-30 | Inter self-hosted from Fontsource | The Google Fonts build drops OpenType features |
+| 2026-12-12 | Renamed LIUM Own to LIUM cash; "LIUM" in Space Grotesk 700, "cash" lower case in Instrument Serif | Owner's brand rule: the product sits under the LIUM brand, so the word "LIUM" uses LIUM's face and everything else keeps this system |
+| 2026-12-12 | lium.cash homepage (`pages/Landing.tsx`) built from the Paper artboards, behind `VITE_HOMEPAGE=on`; off by default | "/" is the list of stocks and baskets that people land on today, so the homepage does not take it until the owner says so. When on, the list moves to "/stocks" |
+| 2026-12-12 | The homepage is on by default on the Base build: "/" is the homepage and the list of stocks and baskets is at "/stocks". `VITE_HOMEPAGE=off` puts the list back on "/" | The owner's choice on 12 Dec 2026. The test network never routes the homepage, because it states Base mainnet facts |
+| 2026-12-13 | The amount is a slider in $50 steps, from $50 to today's limit (at most $1,000); the chips stay | The owner's choice on 13 Dec 2026, in place of the typed amount. The chips are the way to pick without dragging (WCAG 2.2, 2.5.7) |
+| 2026-12-13 | The list leads with baskets, then single stocks; baskets that can take a plan come before the two that cannot open yet; the tab is "Baskets" | The owner's choice on 13 Dec 2026: people should see the baskets first |
+| 2026-12-13 | A page to ask for a basket of your own (`/request`): pick 2 to 7 stock tokens, name an amount, send it for the team's review | The owner's choice on 13 Dec 2026. Buyer copy says "the LIUM cash team"; a request is not a plan and opens nothing by itself |
+| 2026-12-13 | No invite is needed to buy; the homepage and the first-plan sheet no longer mention one | The owner's choice on 13 Dec 2026. `REQUIRE_INVITE` is off by default and can be switched back on |
+| 2026-12-13 | Homepage and list copy rewritten around "Lock in today's price. Pay in four."; every figure is still computed | The owner asked for copy that sells harder. The facts, the risks and the disclosures are unchanged |

@@ -11,9 +11,10 @@ import { BUYER, ENV, instalmentFor, NVDA, RATE_12_APR } from './helpers.js';
 
 describe('config', () => {
   it('loads mainnet defaults', () => {
-    const c = loadConfig(ENV);
+    const { REQUIRE_INVITE: _on, ...defaults } = ENV;
+    const c = loadConfig(defaults);
     expect(c.requireVerifications).toBe(true);
-    expect(c.requireInvite).toBe(true);
+    expect(c.requireInvite).toBe(false); // no invite is needed to buy
     expect([...c.blockedCountries]).toEqual(['US', 'GB']);
     expect(c.quoteTtl).toBe(120);
     expect(c.menuMaxAge).toBe(48 * 3600);
@@ -22,8 +23,7 @@ describe('config', () => {
   });
 
   it.each([
-    ['invites off on mainnet', { REQUIRE_INVITE: 'false' }],
-    ['no invite store', { UPSTASH_REDIS_REST_URL: '' }],
+    ['invites on with no invite store', { UPSTASH_REDIS_REST_URL: '' }],
     ['US unblocked on mainnet', { BLOCKED_COUNTRIES: 'GB' }],
     ['unknown chain', { QUOTE_CHAIN_ID: '1' }],
     ['missing signer', { QUOTE_SIGNER_KEY: '' }],
@@ -45,11 +45,17 @@ describe('config', () => {
     expect(() => loadConfig({ ...vercel, KV_REST_API_TOKEN: '' })).toThrow(ConfigError);
   });
 
-  it('lets Base mainnet turn the Coinbase check off; invites and the country block stay on', () => {
+  it('lets Base mainnet turn the Coinbase check off; the country block stays on', () => {
     const c = loadConfig({ ...ENV, REQUIRE_COINBASE_VERIFICATIONS: 'false' });
     expect(c.requireVerifications).toBe(false);
-    expect(c.requireInvite).toBe(true);
     expect([...c.blockedCountries]).toEqual(['US', 'GB']);
+  });
+
+  it('invites are a switch on Base mainnet: off needs no store, on needs one', () => {
+    const off = loadConfig({ ...ENV, REQUIRE_INVITE: 'false', UPSTASH_REDIS_REST_URL: '' });
+    expect(off.requireInvite).toBe(false);
+    expect(off.upstash).toBeNull();
+    expect(loadConfig({ ...ENV, REQUIRE_INVITE: 'true' }).requireInvite).toBe(true);
   });
 
   it('lets Base Sepolia turn the checks off', () => {

@@ -12,7 +12,7 @@ import { paymentSchedule } from './schedule.js';
  */
 
 /** The product's name in everything an agent or a calendar shows (owner's decision, 10 Dec 2026). */
-export const BRAND = 'LIUM Own';
+export const BRAND = 'LIUM cash';
 /** PlanBook.Status, in the app's words. */
 const STATUS = ['none', 'open', 'paid_off', 'ended'] as const;
 /** The newest plans of a wallet that are read. */
