@@ -1,5 +1,5 @@
 import { keepPreviousData } from '@tanstack/react-query';
-import type { Address, Hex } from 'viem';
+import { encodeFunctionData, multicall3Abi, type Address, type Hex } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 import { findOnchainBasket, OWN_BASKETS, OWN_TOKENS, priceBasket, type OnchainBasket, type OwnBasket, type OwnPrice, type OwnTerms } from '../../api/_lib/own-pricing';
 import { MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
@@ -7,6 +7,7 @@ import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import { amountError, amountLimits, UNITS_PER_CENT, type Limits } from './amount';
 import type { MenuTerm } from './hooks';
 import { useFunded } from './plans';
+import type { TxCall } from './tx';
 
 /**
  * LIUM cash baskets (BasketBook version 2 or 3): 25% down, three fixed payments, no interest, a fee on top of the down
@@ -312,6 +313,39 @@ const PLAN_ERRORS: Record<string, string> = {
 
 export function planErrorText(name: string | null): string | null {
   return (name && PLAN_ERRORS[name]) || null;
+}
+
+// ------------------------------------------------------------------ sending paid-for tokens to the wallet
+
+/**
+ * The calls behind "Send my tokens to my wallet". BasketBook's `claim` sends one token per call.
+ * A wallet that confirms several calls at once gets one `claim` per token and asks once. Any other wallet would ask
+ * once per token, so its tokens go in one transaction: Multicall3 asks BasketBook to send each token to its owner
+ * (`claimFor`: anyone may call it, and the token goes to its owner and nowhere else). That transaction is all or
+ * nothing, so a confirmed one means every token arrived. It is used only when `passes` says it would go through now;
+ * if it would not (a token paused for transfers, say), the wallet gets one `claim` per token, as before.
+ */
+export async function sendTokensCalls(o: {
+  book: Address;
+  account: Address;
+  tokens: readonly { stock: Address; ticker: string }[];
+  /** The wallet confirms several calls at once (useSend().batches). */
+  batches: boolean;
+  /** Multicall3 on the app's network, when viem names one. */
+  multicall3: Address | undefined;
+  /** Whether a call would go through if it were sent now. It sends nothing. */
+  passes: (call: TxCall) => Promise<boolean>;
+}): Promise<TxCall[]> {
+  const each = o.tokens.map((t): TxCall => ({ label: `send ${t.ticker}`, address: o.book, abi: basketBookClientAbi, functionName: 'claim', args: [t.stock, o.account] }));
+  if (o.batches || o.tokens.length < 2 || !o.multicall3) return each;
+  const together: TxCall = {
+    label: 'send tokens',
+    address: o.multicall3,
+    abi: multicall3Abi,
+    functionName: 'aggregate3',
+    args: [o.tokens.map((t) => ({ target: o.book, allowFailure: false, callData: encodeFunctionData({ abi: basketBookClientAbi, functionName: 'claimFor', args: [o.account, t.stock] }) }))],
+  };
+  return (await o.passes(together)) ? [together] : each;
 }
 
 // ------------------------------------------------------------------ reads

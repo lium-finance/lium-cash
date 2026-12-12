@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFunctionData, encodeFunctionData, getAddress, type Address } from 'viem';
+import { decodeFunctionData, encodeFunctionData, getAddress, type Address, type Hex } from 'viem';
 import { ownTerms, ownTokens } from '../../api/_lib/own-pricing';
 import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import type { Limits } from './amount';
 import {
   availability, AVAILABILITY_LABEL, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
-  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, waitsForFeed, wholeDollars, yearlyRate, type OwnQuoteResponse,
+  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, sendTokensCalls, setupSteps, stopNow, tickerFor, waitsForFeed, wholeDollars, yearlyRate, type OwnQuoteResponse,
 } from './baskets';
+import type { TxCall } from './tx';
 import { amountLimits } from './amount';
 
 const U = 1_000_000n; // one USDC
@@ -322,5 +323,51 @@ describe("BasketBook's refusals in plain words", () => {
     expect(planErrorText('NothingToClaim')).toMatch(/already sent/);
     expect(planErrorText('SomethingElse')).toBeNull();
     expect(planErrorText(null)).toBeNull();
+  });
+});
+
+describe('"Send my tokens to my wallet"', () => {
+  const BOOK = '0x00000000000000000000000000000000000000B0' as Address;
+  const ME = '0x00000000000000000000000000000000000000aa' as Address;
+  const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11' as Address;
+  const tokens = ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'].map((ticker, i) => ({ stock: getAddress(`0x${(i + 1).toString(16).padStart(40, '0')}`), ticker }));
+  /** The answer to "would this go through if it were sent now?", and what was asked. */
+  const trial = (answer: boolean) => {
+    const tried: TxCall[] = [];
+    return { tried, passes: async (call: TxCall) => { tried.push(call); return answer; } };
+  };
+  /** A wallet that sends one call at a time, like MetaMask. */
+  const plainWallet = { book: BOOK, account: ME, tokens, batches: false, multicall3: MULTICALL3 as Address | undefined };
+  const onePerToken = tokens.map((t) => ({ label: `send ${t.ticker}`, address: BOOK, abi: basketBookClientAbi, functionName: 'claim', args: [t.stock, ME] }));
+
+  it('is one transaction for a wallet that sends one call at a time: Multicall3 asks BasketBook to send each token to its owner', async () => {
+    const calls = await sendTokensCalls({ ...plainWallet, passes: trial(true).passes });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].address).toBe(MULTICALL3);
+    const sent = decodeFunctionData({ abi: calls[0].abi, data: encodeFunctionData({ abi: calls[0].abi, functionName: calls[0].functionName, args: calls[0].args }) });
+    expect(sent.functionName).toBe('aggregate3');
+    const inner = sent.args![0] as { target: Address; allowFailure: boolean; callData: Hex }[];
+    expect(inner.map((c) => c.target)).toEqual(tokens.map(() => getAddress(BOOK)));
+    // All or nothing: a confirmed transaction means every token arrived.
+    expect(inner.map((c) => c.allowFailure)).toEqual(tokens.map(() => false));
+    // claimFor(account, token): anyone may call it, and the token goes to `account` and nowhere else.
+    expect(inner.map((c) => decodeFunctionData({ abi: basketBookClientAbi, data: c.callData }))).toEqual(tokens.map((t) => ({ functionName: 'claimFor', args: [getAddress(ME), t.stock] })));
+  });
+
+  it('is tried first without sending anything, and gives way to one claim per token when it would not go through', async () => {
+    const { tried, passes } = trial(false);
+    expect(await sendTokensCalls({ ...plainWallet, passes })).toEqual(onePerToken);
+    expect(tried.map((c) => c.functionName)).toEqual(['aggregate3']);
+  });
+
+  it.each([
+    ['a wallet that confirms several calls at once', { batches: true }],
+    ['a single token', { tokens: tokens.slice(0, 1) }],
+    ['a network with no Multicall3', { multicall3: undefined }],
+  ])('stays one claim per token, with nothing tried, for %s', async (_, change) => {
+    const { tried, passes } = trial(true);
+    const o = { ...plainWallet, ...change };
+    expect(await sendTokensCalls({ ...o, passes })).toEqual(onePerToken.slice(0, o.tokens.length));
+    expect(tried).toHaveLength(0);
   });
 });

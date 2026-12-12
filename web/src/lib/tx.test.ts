@@ -1,9 +1,10 @@
 import { Attribution } from 'ox/erc8021';
-import { concat, encodeErrorResult, encodeFunctionData, getContractError, numberToHex, pad, parseAbi, RawContractError, type Hex } from 'viem';
+import { concat, encodeErrorResult, encodeFunctionData, getContractError, numberToHex, pad, parseAbi, RawContractError, type Address, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
+import { sendTokensCalls } from './baskets';
 import { DATA_SUFFIX, builderSuffix, contractError, isAboveBand, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
 
 /**
@@ -173,6 +174,22 @@ describe('useSend and the Builder Code', () => {
     const [{ to, data }] = asked('eth_sendTransaction')[0].params as [{ to: Hex; data: Hex }];
     expect(data.endsWith(MARKER)).toBe(true);
     expect(wrappedByMetaMask(to, data).endsWith(MARKER)).toBe(true);
+  });
+
+  // "Send my tokens to my wallet" is one call to Multicall3 that holds a list of calls, each with bytes of its own
+  // (lib/baskets.ts). It ends with the code like every other transaction, wrapped by MetaMask or not.
+  it('keeps the code last on the one transaction that sends several tokens', async () => {
+    await connectOn(network.chain.id, 'switches');
+    const multicall3 = network.chain.contracts!.multicall3!.address;
+    const tokens = ['AAPL', 'MSFT', 'GOOGL'].map((ticker, i) => ({ stock: `0x${'0'.repeat(39)}${i + 1}` as Address, ticker }));
+    const calls = await sendTokensCalls({ book: '0x00000000000000000000000000000000000000b0', account: ME, tokens, batches: false, multicall3, passes: async () => true });
+    await useSend().send(calls, () => {});
+    const sent = asked('eth_sendTransaction');
+    expect(sent).toHaveLength(1);
+    const [{ to, data }] = sent[0].params as [{ to: Hex; data: Hex }];
+    expect(to.toLowerCase()).toBe(multicall3.toLowerCase());
+    expect(Attribution.fromData(data)?.codes).toEqual(['bc_test1234']);
+    expect(Attribution.fromData(wrappedByMetaMask(to, data))?.codes).toEqual(['bc_test1234']);
   });
 });
 
