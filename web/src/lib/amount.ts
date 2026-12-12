@@ -81,6 +81,12 @@ export function chipsWithin(chips: number[], l: Limits): number[] {
   return chips.filter((a) => BigInt(a) * 100n >= l.min && BigInt(a) * 100n <= l.max);
 }
 
+/**
+ * The amount a basket page opens on, in dollars: the plan the homepage shows. Opening on the largest amount that fits
+ * let one buyer who kept it use up the day's funding (the owner's decision of 13 Dec 2026).
+ */
+export const BASKET_START = 100;
+
 /** The amount the slider starts at: `preferred` dollars, or the largest chip (else the last stop) when the limit is lower. */
 export function startAmount(preferred: number, chips: number[], l: Limits): string {
   const range = sliderRange(l);

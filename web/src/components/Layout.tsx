@@ -5,6 +5,7 @@ import { parseAbi } from 'viem';
 import { useAccount, useConfig, useConnect, useDisconnect, useWriteContract } from 'wagmi';
 import { DOCS_URL, LIST_PATH, network } from '../config';
 import { short } from '../lib/format';
+import { metamaskLink } from '../lib/links';
 import { TX_SUFFIX, switchToAppChain } from '../lib/tx';
 import { Sheet } from './Sheet';
 
@@ -143,6 +144,7 @@ export function WalletButton({ onInk = true, label = 'Connect' }: { onInk?: bool
             {options.length === 0 && (
               <>
                 <p className="row-sub">No wallet found in this browser. Open LIUM cash inside your wallet app, or in a browser with a wallet extension.</p>
+                <a className="btn btn-primary" href={metamaskLink(window.location.host, window.location.pathname)}>Open in MetaMask</a>
                 <button className="btn btn-outline" onClick={() => setOpen(false)}>Close</button>
               </>
             )}

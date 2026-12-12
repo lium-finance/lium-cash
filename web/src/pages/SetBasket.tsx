@@ -10,7 +10,7 @@ import { WalletButton } from '../components/Layout';
 import { Sheet } from '../components/Sheet';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
-import { chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT, type Limits } from '../lib/amount';
+import { BASKET_START, chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT, type Limits } from '../lib/amount';
 import { basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
 import { date, short, usd } from '../lib/format';
 import { hasLogo, StockLogo } from '../lib/stocks';
@@ -39,7 +39,7 @@ export function SetBasket() {
   const limits = view?.limits ?? LAUNCH;
   const range = sliderRange(limits);
   // Until the buyer picks, the slider sits on an amount a plan can start with.
-  const amountText = pickedOrStart(picked, 1000, AMOUNT_CHIPS, limits);
+  const amountText = pickedOrStart(picked, BASKET_START, AMOUNT_CHIPS, limits);
   const cents = parseCents(amountText);
   const terms = cents !== null && cents > 0n ? ownTerms(key, cents) : null;
 

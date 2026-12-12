@@ -532,6 +532,8 @@ async function main() {
     const before = await Promise.all(p.stocks.map((s) => bal(s, buyer.address)));
     const due = await Promise.all(p.stocks.map((s) => owed(buyer.address, s)));
     const signed = sent.length;
+    // The line under the button says, before the tap, how often the wallet will ask.
+    const line = (await page.locator('button:has-text("Send my tokens to my wallet") + p').first().innerText()).replace(/\s+/g, ' ').trim();
     await button('Send my tokens to my wallet').first().click();
     await until('the tokens to reach the wallet', () => Promise.all(p.stocks.map((s) => owed(buyer.address, s))), (xs) => xs.every((v) => v === 0n), 300);
     const got = (await Promise.all(p.stocks.map((s) => bal(s, buyer.address)))).map((b, i) => b - before[i]);
@@ -539,6 +541,8 @@ async function main() {
     const asked = sent.slice(signed);
     check(asked.length === 1 && same(asked[0].to, MULTICALL3), `The wallet was asked once for all ${p.stocks.length} tokens: one transaction, sent to Multicall3`,
       asked.length === 1 ? `${(await pub.getTransactionReceipt({ hash: asked[0].hash })).gasUsed.toLocaleString('en-US')} gas` : `${asked.length} transactions`);
+    check(line.startsWith(`One confirmation in your wallet for all ${p.stocks.length} tokens, through the Multicall3 helper contract (0xcA11…CA11)`) && says(line, 'or one per token if that cannot go through') && asked.length === 1,
+      `Before the tap the page said how often the wallet would ask, and it asked no more often: "${line}"`);
     return { due, got };
   }
 
@@ -546,8 +550,13 @@ async function main() {
   const p1 = await openInApp('big-tech-five', true);
 
   head('4. The first payment, from the plan page');
+  // The line under the pay button says, before the tap, how often the wallet will ask.
+  const payLine = (await page.locator('button:has-text("Pay $25.00 now") + p').innerText()).replace(/\s+/g, ' ').trim();
+  const signedBeforePaying = sent.length;
   await button('Pay $25.00 now').click();
   await until('the payment to arrive', () => planOf(p1.id), (p) => p.paid === 1);
+  check(sent.length - signedBeforePaying === 2 && payLine.startsWith('2 confirmations in your wallet.'),
+    `Before the tap the page said how often the wallet would ask to pay, and it asked that often: "${payLine}"`, `${sent.length - signedBeforePaying} transactions: allow USDC, then pay`);
   await until('the page to show $50.00 left to pay', pageText, (t) => says(t, 'Left to pay $50.00'), 60);
   await atTop('the payment');
   await shot('after-first-payment');
@@ -556,6 +565,16 @@ async function main() {
     check(plan.status === 1 && plan.paid === 1 && plan.balance === 50_000_000n, `Plan #${p1.id}: one payment made, $50.00 still to pay, and the page says so`);
     const owned = await Promise.all(p1.stocks.map((s) => owed(buyer.address, s)));
     check(owned.every((v, i) => v === (p1.units[i] * 50n) / 100n), 'Half of every stock token in the plan is now the buyer\'s');
+  }
+  {
+    // The plan is still going and half of every token waits. Lower on the page is the second "Send my tokens to my
+    // wallet" button, with the same line under it.
+    const line = page.locator('button:has-text("Send my tokens to my wallet") + p').first();
+    await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot('tokens-waiting-on-a-plan-still-going');
+    const said = (await line.innerText()).replace(/\s+/g, ' ').trim();
+    check(said.startsWith(`One confirmation in your wallet for all ${p1.stocks.length} tokens, through the Multicall3 helper contract (0xcA11…CA11)`),
+      `Lower on the page of a plan that is still going, the line under "Send my tokens to my wallet" says the same: "${said}"`);
   }
 
   head('5. Second plan: $100 of Mag 7 (the tick is not asked again)');
@@ -576,6 +595,7 @@ async function main() {
     const keep = p2.units.map((u) => (u * DOWN) / (PRINCIPAL + DOWN));
     check(plan.balance === PRINCIPAL && (await bal(USDC, buyer.address)) === buyerBefore, `Plan #${p2.id} is stopped with $75.00 unpaid; stopping cost the buyer nothing`);
     check(says(text, 'You kept 25% of each token'), 'The page says: "You kept 25% of each token."');
+    check(says(text, 'Waiting to be sent to your wallet, across your basket plans'), 'The stopped plan says its waiting tokens are counted across the wallet\'s basket plans: the list also holds plan 1\'s');
     const funderAfter = await Promise.all(p2.stocks.map((s) => owed(SAFE, s)));
     check(p2.units.every((u, i) => funderAfter[i] - funderBefore[i] === u - keep[i]), 'The other 75% of every stock token is the funder\'s (the Safe\'s) to collect');
     const { due, got } = await sendTokens(p2);

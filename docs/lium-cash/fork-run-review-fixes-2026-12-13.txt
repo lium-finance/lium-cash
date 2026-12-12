@@ -1,0 +1,176 @@
+LIUM CASH: FOUR FIXES FROM THE CUSTOMER EXPERIENCE REVIEW, ON A PRIVATE COPY OF BASE
+Run on 13 December 2026, 02:47 to 02:48 Singapore time, on an anvil fork of Base taken at block 69490399
+(Saturday 12 December 2026, while the US market was closed, and before any plan existed on the contract).
+The contract is the one deployed on Base: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037 (same address, same code).
+Nothing was sent to the real network.
+
+RESULT
+  The web app built from this change (for Base, with the live site's Builder Code), clicked through in a
+  phone-sized browser with a wallet that sends one call at a time: all 50 checks passed.
+  It was the third run of the night on that block:
+    02:40 to 02:41   48 of 49. The one failure was wanted: the check for the new label, run before the label
+                     was changed, to see it fail on the old words.
+    02:45 to 02:46   49 of 49, with the label changed.
+    02:47 to 02:48   50 of 50. The same app; the script has one more check and one more picture (the line
+                     under the second "Send my tokens to my wallet" button, on a plan that is still going).
+                     This is the run printed below.
+  In all three: 11 wallet transactions, the same gas for both sends as in the run of 13 December, 01:25
+  (332,395 and 160,276), every transaction ending with the Builder Code, no error in the page's console.
+
+WHAT CHANGED SINCE THE RUN OF 13 DECEMBER, 01:25 (fork-run-send-tokens-one-transaction-2026-12-13.txt)
+  - The plan page says, before the tap, how often the wallet will ask. The script reads the line first, then
+    counts the transactions the wallet signs.
+      Under "Pay $25.00 now":
+        "2 confirmations in your wallet. Network fee about $0.01, paid by you in ETH."
+        The wallet signed 2: allow USDC, then pay.
+      Under "Send my tokens to my wallet", with 7 tokens waiting and later with 5:
+        "One confirmation in your wallet for all 7 tokens, through the Multicall3 helper contract
+        (0xcA11…CA11), or one per token if that cannot go through. Network fee about $0.01, paid by you in ETH."
+        The wallet signed 1 each time, sent to Multicall3.
+  - A stopped plan labels its waiting tokens "Waiting to be sent to your wallet, across your basket plans". The
+    seven amounts under it include what plan 1 had paid for.
+  - Five checks are new: 50, where there were 45. One picture is new: 19, where there were 18.
+
+IN THE SAME CHANGE, AND NOT PART OF THIS RUN
+  - "Open in MetaMask" on the "Connect a wallet" sheet. The run's browser has a wallet, so its sheet never says
+    "No wallet found". Checked apart from the run: the same build, served on this computer, in a browser with no
+    wallet, 390 and 1280 points wide. The link is above "Close", 52 points high, and points at
+    https://link.metamask.io/dapp/ followed by the address of the page it was opened from.
+  - The amount a basket page opens on. The script types $100 into the page itself, so the run does not show it.
+    Checked apart from the run: the same build, reading Base's own state (the Safe allowed version 3
+    209.82 USDC, read at 02:49 Singapore time, block 69554934). Big-Tech Five and Mag 7 both open on $100
+    ("Pay $29.90 today" and "Pay $30.30 today"), and the slider still goes from $50 to $250.
+
+STAND-INS THAT EXIST ONLY ON THE COPY
+  The same as in the earlier runs: the Safe by impersonation (once, to name the copy's quote signer), the buyer
+  and the second buyer made from public phrases, the store, the menu, the caller's country (SG). The wallet is a
+  plain wallet injected into the page. The Coinbase check and invites are off, as on the live site.
+
+NOT COVERED
+  - A real phone. "Open in MetaMask" was not tapped on one. MetaMask documents the address, and its mobile
+    app's code opens https:// followed by everything after /dapp/ (metamask-mobile, handleDappUrl).
+  - A real wallet. MetaMask's own screens for these transactions were not seen.
+  - The other path of "Send my tokens to my wallet". When the one transaction would not go through, the app
+    sends one claim per token, and the line on the page says so. Covered by unit tests
+    (web/src/lib/baskets.test.ts), not by this run.
+  - Wallets that confirm several calls at once. Their lines are covered by unit tests only.
+  - The lines under "Pay everything" and "Stop now". This change does not touch them.
+  - The keeper. This change does not touch it, and it was not run.
+
+
+================================================================================================================
+THE RUN. 02:47 to 02:48 Singapore time.
+================================================================================================================
+
+LIUM cash: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork).
+No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.
+Copy taken at Base block 69490399. Its clock reads 2026-12-12 15:14:15 UTC; this script and the page use that clock (3.6 hours behind this computer).
+Basket contract (BasketBook version 3), the live address: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037
+The US market is closed at that time. The price feeds hold the last official prices.
+The Safe (owner, funder and treasury): 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+The buyer (a wallet that exists only on the copy): 0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+
+1. Getting the copy ready
+-------------------------
+  As on Base at that block: the Safe owns the contract, holds $425.00 and lets the contract draw up to $250.00. The script adds nothing to either.
+  [ok] On the copy only, the contract now trusts a signer whose key this script holds
+  [ok] The buyer is a plain wallet with $500.00 (written into the copy; not real money) and some ETH for fees
+
+2. The site and its API, on this computer
+-----------------------------------------
+  The built app (dist/) and the API functions answer at http://127.0.0.1:8612. Country: SG. Invite codes: not asked for. Coinbase check: off, as on the live site.
+  [ok] POST /api/quote signs a $100 Big-Tech Five quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+  [ok] POST /api/quote signs a $100 Mag 7 quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+
+3. First plan: $100 of Big-Tech Five, opened in the app
+-------------------------------------------------------
+  [ok] The basket page offers a new plan: no "market closed" line
+  [ok] The basket page says the US market is closed, that the plan starts now, and that each stock must be within 1% of its last official price
+  [ok] The first-plan sheet asks for no invite code
+  [ok] The app opened plan #1 (Big-Tech Five) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90: the "$29.90" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.36 of coupons; its limit went down by $80.36
+  [ok] Bought 5 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 4,880,629, used 2,958,878)
+
+4. The first payment, from the plan page
+----------------------------------------
+  [ok] Before the tap the page said how often the wallet would ask to pay, and it asked that often: "2 confirmations in your wallet. Network fee about $0.01, paid by you in ETH." (2 transactions: allow USDC, then pay)
+  [ok] After the payment the page is back at its top, where the result shows
+  [ok] Plan #1: one payment made, $50.00 still to pay, and the page says so
+  [ok] Half of every stock token in the plan is now the buyer's
+  [ok] Lower on the page of a plan that is still going, the line under "Send my tokens to my wallet" says the same: "One confirmation in your wallet for all 5 tokens, through the Multicall3 helper contract (0xcA11…CA11), or one per token if that cannot go through. Network fee about $0.01, paid by you in ETH."
+
+5. Second plan: $100 of Mag 7 (the tick is not asked again)
+-----------------------------------------------------------
+  [ok] The app opened plan #2 (Mag 7) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $5.30 fee = $30.30: the "$30.30" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.92 of coupons; its limit went down by $80.92
+  [ok] Bought 7 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 5,803,341, used 3,443,663)
+
+6. Stopping the Mag 7 plan (the keep rule)
+------------------------------------------
+  [ok] After "Stop now" the page is back at its top, where the result shows
+  [ok] Plan #2 is stopped with $75.00 unpaid; stopping cost the buyer nothing
+  [ok] The page says: "You kept 25% of each token."
+  [ok] The stopped plan says its waiting tokens are counted across the wallet's basket plans: the list also holds plan 1's
+  [ok] The other 75% of every stock token is the funder's (the Safe's) to collect
+  [ok] The wallet was asked once for all 7 tokens: one transaction, sent to Multicall3 (332,395 gas)
+  [ok] Before the tap the page said how often the wallet would ask, and it asked no more often: "One confirmation in your wallet for all 7 tokens, through the Multicall3 helper contract (0xcA11…CA11), or one per token if that cannot go through. Network fee about $0.01, paid by you in ETH."
+  [ok] "Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit (one transaction; 0.010156 of the last one)
+
+7. The list of plans
+--------------------
+  [ok] After the page is loaded again the wallet is still connected
+  [ok] The list shows both plans: "you own 50%" and "you kept 25%"
+
+8. Paying the first plan off early
+----------------------------------
+  [ok] After "Pay everything" the page is back at its top, where the result shows
+  [ok] Plan #1 is paid in full for $50.00 more: no interest and no charge for paying early
+  [ok] The wallet was asked once for all 5 tokens: one transaction, sent to Multicall3 (160,276 gas)
+  [ok] Before the tap the page said how often the wallet would ask, and it asked no more often: "One confirmation in your wallet for all 5 tokens, through the Multicall3 helper contract (0xcA11…CA11), or one per token if that cannot go through. Network fee about $0.01, paid by you in ETH."
+  [ok] The rest of the plan's five tokens reached the wallet
+
+9. A third plan, left running for the keeper (no browser)
+---------------------------------------------------------
+  [ok] Plan #3: $100 of Big-Tech Five for a second wallet that exists only on the copy, opened with a quote from the API sent straight to the contract
+  Nobody pays it again. Its first payment falls due on 2027-01-16 15:15:17 UTC; after that anyone, the keeper included, may stop it.
+
+Where everyone ended up
+-----------------------
+  [ok] The buyer paid $135.20 in all: $100.00 for the first plan, $25.00 down on the second, $10.20 of fees
+  [ok] The buyer's wallet holds all of plan 1's tokens and a quarter of plan 2's
+  [ok] The Safe put in $241.64 for the three plans; the contract may draw $8.36 more
+  Waiting in the contract for the Safe to collect: $101.38, and its three quarters of the stopped plan's tokens.
+
+What the wallet signed
+----------------------
+  transaction            gas limit from the app   gas used
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            4,880,629  2,958,878
+  approve (USDC)             left to the wallet     55,939
+  pay                        left to the wallet    139,124
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            5,803,341  3,443,663
+  stop                       left to the wallet    249,717
+  aggregate3                 left to the wallet    332,395
+  approve (USDC)             left to the wallet     55,939
+  payoff                     left to the wallet    226,063
+  aggregate3                 left to the wallet    160,276
+  [ok] 11 transactions in all, every one sent to the copy only
+  [ok] Every one ends with the Base Builder Code the app was built with: bc_q2ncnjca
+  API calls from the page and the warm-up: POST /api/quote 200 x5, GET /api/menu 200 x5, GET /api/paymaster 200 x2, POST /api/access 200 x1
+  Hosts the page loaded anything else from: fonts.googleapis.com, fonts.gstatic.com
+  [ok] No errors in the page's console
+
+Screenshots, the video (page@70c324841a8a45eaa8ec0c57a3442b2a.webm) and the service's log are kept outside the repository.
+RESULT: all 50 checks passed.

@@ -4,10 +4,10 @@ import { useAccount, usePublicClient, useReadContract, useReadContracts } from '
 import { network } from '../config';
 import { Sheet } from '../components/Sheet';
 import { BASKET_STATUS, basketBookClientAbi, erc20Abi } from '../lib/abi';
-import { basketName, DISCLOSURE, paidSoFar, planErrorText, planPercent, planSchedule, sendTokensCalls, stopNow, tickerFor, useBasketConfigs, useBasketPlans } from '../lib/baskets';
+import { basketName, DISCLOSURE, paidSoFar, planErrorText, planPercent, planSchedule, sendTokensCalls, sendTokensLine, stopNow, tickerFor, useBasketConfigs, useBasketPlans } from '../lib/baskets';
 import { date, dateTime, short, units, usd } from '../lib/format';
 import { StockLogo, stockName } from '../lib/stocks';
-import { contractError, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
+import { contractError, feeLine, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
 
 type Action = { label: string; amount: bigint | null; fn: 'pay' | 'payoff' | 'stop' | 'claim' };
 
@@ -58,6 +58,9 @@ export function BasketPlanPage() {
   const stop = stopNow(p);
   const waiting = legs.map((_, i) => ({ i, amount: owed.data?.[i]?.status === 'success' ? (owed.data[i].result as bigint) : 0n })).filter((c) => c.amount > 0n);
   const waitingText = waiting.map((c) => amount(c.amount, c.i)).join(', ');
+  const multicall3 = network.chain.contracts?.multicall3?.address;
+  // Said under "Send my tokens to my wallet", before the tap: how often the wallet will ask.
+  const sendLine = sendTokensLine(tx, waiting.length, multicall3);
 
   /** Approve (when needed) and act: one confirmation on a smart wallet, one transaction per step otherwise. */
   async function run(a: Action, sponsor = true) {
@@ -78,7 +81,7 @@ export function BasketPlanPage() {
           account: address,
           tokens: waiting.map((c) => ({ stock: legs[c.i].stock, ticker: ticker(c.i) })),
           batches: tx.batches,
-          multicall3: network.chain.contracts?.multicall3?.address,
+          multicall3,
           // The same call, run on the network's current state. Nothing is sent and the wallet is not asked.
           passes: (c) => client.simulateContract({ account: address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args } as never).then(() => true, () => false),
         })));
@@ -147,9 +150,12 @@ export function BasketPlanPage() {
                 : p.defaultAt > now ? `This payment was due ${dateTime(p.nextDue)}. There is no late fee. Pay by ${dateTime(p.defaultAt)} to keep the plan going. After that the plan can be stopped: you keep the ${percent}% you have paid for and owe nothing more.`
                   : `The time to pay ended ${dateTime(p.defaultAt)}. There is no late fee. Until the plan is stopped, paying now keeps it going. If it is stopped, you keep the ${percent}% you have paid for and owe nothing more.`}
             </p>
-            {mine
-              ? <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: p.nextPayment, fn: 'pay' })}>Pay {usd(p.nextPayment)} now</button>
-              : <p className="legal">Connect the wallet that owns this plan to pay, stop it or send its tokens.</p>}
+            {mine ? (
+              <>
+                <button className="btn btn-primary" disabled={!!busy} onClick={() => run({ label: 'pay', amount: p.nextPayment, fn: 'pay' })}>Pay {usd(p.nextPayment)} now</button>
+                <p className="btn-reason">{feeLine(tx, (allowance.data ?? 0n) < p.nextPayment ? 2 : 1)}</p>
+              </>
+            ) : <p className="legal">Connect the wallet that owns this plan to pay, stop it or send its tokens.</p>}
           </div>
         </>
       ) : (
@@ -166,11 +172,14 @@ export function BasketPlanPage() {
               <div className="ink-rule stack">
                 {waiting.length > 0 ? (
                   <>
-                    <p className="label">Waiting to be sent to your wallet</p>
+                    <p className="label">Waiting to be sent to your wallet, across your basket plans</p>
                     <p className="fig" role="status">{waitingText}</p>
-                    {mine
-                      ? <button className="btn btn-on-ink" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>
-                      : <p className="muted">Connect the wallet that owns this plan to send them.</p>}
+                    {mine ? (
+                      <>
+                        <button className="btn btn-on-ink" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>
+                        <p className="legal muted">{sendLine}</p>
+                      </>
+                    ) : <p className="muted">Connect the wallet that owns this plan to send them.</p>}
                   </>
                 ) : (
                   <p className="muted">Nothing is waiting: the tokens were sent to the wallet.</p>
@@ -205,7 +214,12 @@ export function BasketPlanPage() {
         {active && waiting.length > 0 && (
           <div className="stack" style={{ marginTop: 'var(--space-4)' }}>
             <p className="legal" role="status">Paid-for tokens waiting to be sent to your wallet, across your basket plans: {waitingText}.</p>
-            {mine && <button className="btn btn-outline" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>}
+            {mine && (
+              <>
+                <button className="btn btn-outline" disabled={!!busy} onClick={sendTokens}>Send my tokens to my wallet</button>
+                <p className="btn-reason">{sendLine}</p>
+              </>
+            )}
           </div>
         )}
       </section>
