@@ -249,7 +249,7 @@ All are kept because the owner chose them.
 
 **Instrument Serif** is the display voice.
 - **Roles:** headlines, the single big money figure on a screen (`$1,000`, `6.5994 NVDAc`), and sheet titles.
-- **Italic:** only on the second line of the pitch headline ("Pay in 3 or 6."), at 72% opacity, as drawn.
+- **Italic:** only on the second line of the pitch headline ("Pay in 3 or 6."), in full ink, as the Paper list page (artboard 10) draws it. It was 72% opacity until 12 Dec 2026.
 - **Never in columns.** Its digits are not equal-width.
 
 **Inter** is the reading voice.
@@ -358,7 +358,7 @@ Every interactive component has these states:
 
 **Logo disc:**
 - Size: 44px, or 64px on Your plan.
-- The glyph is the Simple Icons mark at 45% of the disc, in white.
+- The glyph is the Simple Icons mark in solid white, at the sizes Paper draws: 11px in a 20px disc, 16 in 32, 20 in 40 and 44, 26 in 56, 29 in 64. Any other disc gets 45%. Amazon is drawn as Paper draws it (a smile and an arrow), not as letters.
 - The disc carries the stock's name as its accessible label.
 
 **Bottom sheet** (walk-away, access checklist):

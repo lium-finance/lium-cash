@@ -20,43 +20,45 @@ a { color: inherit; }
 
 /* ---------------------------------------------------------------- layout */
 .shell { min-height: 100vh; display: flex; flex-direction: column; }
-.main { flex: 1; width: 100%; max-width: var(--tablet-column); margin: 0 auto; padding: 0 var(--space-4) calc(88px + env(safe-area-inset-bottom)); }
+.main { flex: 1; width: 100%; max-width: var(--tablet-column); margin: 0 auto; padding: 0 var(--space-4) calc(96px + env(safe-area-inset-bottom)); }
 @media (min-width: 1280px) { .main { max-width: var(--container-max); padding: 0 var(--space-6) var(--space-20); } }
 
 .header { background: var(--ink-gradient); color: var(--on-ink); }
-.header-inner { height: var(--header-height); max-width: var(--container-max); margin: 0 auto; padding: 0 var(--space-4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
+.header-inner { height: 56px; max-width: var(--container-max); margin: 0 auto; padding: var(--space-1) var(--space-4) var(--space-4); display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); }
 .brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font-family: var(--font-display); font-size: 26px; line-height: 28px; }
 .brand-lium { font-family: var(--font-lium); font-weight: 700; font-size: 20px; letter-spacing: -0.02em; }
 .header-links { display: none; gap: var(--space-6); }
 .header-links a { text-decoration: none; color: var(--on-ink-muted); font-weight: 500; }
 .header-links a[aria-current='page'] { color: var(--on-ink); }
-@media (min-width: 1280px) { .header-links { display: flex; } }
+@media (min-width: 1280px) { .header-links { display: flex; } .header-inner { height: var(--header-height); padding: 0 var(--space-4); } }
 
 .tabbar { position: fixed; bottom: 0; left: 0; right: 0; background: var(--surface); border-top: 1px solid var(--hairline); padding-bottom: env(safe-area-inset-bottom); z-index: 10; }
-.tabbar nav { max-width: var(--tablet-column); margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); }
-.tabbar a { min-height: 56px; display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--muted); font-weight: 500; font-size: 14px; }
+.tabbar nav { max-width: var(--tablet-column); margin: 0 auto; display: flex; justify-content: space-around; }
+.tabbar a { min-height: 63px; min-width: var(--touch-min); display: flex; align-items: center; justify-content: center; text-decoration: none; color: var(--muted); font-weight: 500; font-size: 14px; line-height: 18px; }
 .tabbar a[aria-current='page'] { color: var(--ink); font-weight: 600; }
 @media (min-width: 1280px) { .tabbar { display: none; } }
 
 /* ---------------------------------------------------------------- type */
-.display { font-family: var(--font-display); font-weight: 400; font-size: var(--text-display-phone); line-height: 1.02; letter-spacing: -0.01em; margin: 0; }
-.display em { font-style: italic; opacity: 0.72; }
-@media (min-width: 1280px) { .display { font-size: var(--text-display); } }
+.display { font-family: var(--font-display); font-weight: 400; font-size: var(--text-display-phone); line-height: 45px; letter-spacing: -0.01em; margin: 0; }
+.display em { font-style: italic; }
+@media (min-width: 1280px) { .display { font-size: var(--text-display); line-height: 1.02; } }
 .heading { font-family: var(--font-display); font-weight: 400; font-size: var(--text-heading); line-height: 1.05; letter-spacing: -0.01em; margin: 0; }
 .money { font-family: var(--font-display); font-weight: 400; font-size: var(--text-display-phone); line-height: 1; }
 .title { font-weight: 600; font-size: var(--text-title); line-height: 1.3; margin: 0; }
 .lead { font-size: var(--text-body-lg); color: var(--graphite); margin: 0; }
-.legal { font-size: var(--text-legal); line-height: 1.5; color: var(--graphite); margin: 0; }
-.label { font-family: var(--font-mono); font-weight: 600; font-size: var(--text-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--graphite); }
+.legal { font-size: var(--text-legal); line-height: 20px; color: var(--graphite); margin: 0; }
+.label { font-family: var(--font-mono); font-weight: 600; font-size: var(--text-label); line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--graphite); }
+/* Paper draws every small label in muted grey. It is used where DESIGN.md allows it without question: on cards, tiles, sunken boxes and sheets, which are lighter than the page wash. */
+.card .label, .tile .label, .sunken .label, .sheet .label { color: var(--muted); }
 .fig { font-family: var(--font-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
 .muted { color: var(--muted); }
 .danger-text { color: var(--danger); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------------------------------------------------------------- controls */
-.btn { min-height: var(--button-height); border-radius: var(--radius-full); border: 1px solid transparent; padding: 0 var(--space-6); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-weight: 600; text-decoration: none; transition: transform 150ms; width: 100%; }
+.btn { min-height: var(--button-height); border-radius: var(--radius-full); border: 1px solid transparent; padding: 0 var(--space-6); display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; font-weight: 600; font-size: 16px; line-height: 20px; text-decoration: none; transition: transform 150ms; width: 100%; }
 .btn:active:not(:disabled) { transform: scale(0.985); }
-.btn small { font-family: var(--font-mono); font-size: 12px; font-weight: 500; }
+.btn small { font-family: var(--font-mono); font-size: 12px; line-height: 16px; font-weight: 500; }
 .btn-primary { background: var(--ink-gradient); color: var(--on-ink); }
 .btn-primary:hover:not(:disabled) { background: var(--ink-hover-gradient); }
 .btn-on-ink { background: var(--surface); color: var(--ink); }
@@ -67,7 +69,7 @@ a { color: inherit; }
 .btn-reason { margin: var(--space-2) 0 0; font-size: var(--text-legal); color: var(--graphite); text-align: center; }
 .btn-sm { min-height: var(--touch-min); width: auto; padding: 0 var(--space-4); font-size: 14px; }
 
-.wallet-chip { min-height: 36px; border-radius: var(--radius-full); border: 1px solid rgba(255, 255, 255, 0.2); background: transparent; color: var(--on-ink); padding: 0 var(--space-4); font-family: var(--font-mono); font-size: 13px; font-weight: 500; cursor: pointer; }
+.wallet-chip { min-height: 36px; border-radius: var(--radius-full); border: 1px solid var(--graphite); background: transparent; color: var(--on-ink); padding: 0 var(--space-4); font-family: var(--font-mono); font-size: 13px; line-height: 16px; font-weight: 500; cursor: pointer; }
 
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-full); border: 1px solid var(--line); background: var(--surface); font-family: var(--font-mono); font-weight: 500; cursor: pointer; }
@@ -105,7 +107,7 @@ a { color: inherit; }
 .row-name { font-weight: 600; }
 .row-sub { font-size: 13px; color: var(--muted); }
 .row-end { text-align: right; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; }
-.chev { flex-shrink: 0; color: var(--faint); }
+.chev { flex-shrink: 0; color: var(--muted); }
 
 .kv { display: flex; justify-content: space-between; gap: var(--space-4); padding: var(--space-2) 0; }
 .kv + .kv { border-top: 1px solid var(--hairline); }
@@ -132,15 +134,20 @@ a { color: inherit; }
 }
 
 /* ---------------------------------------------------------------- price moves (Paper, 30 Nov 2026) */
-.stock-row { gap: 10px; padding: 14px var(--space-1); }
-.stock-row .row-sub { font-size: 12px; line-height: 16px; }
-.stock-row .row-end .fig { font-size: 14px; line-height: 18px; }
-.stock-row .row-end .row-sub { font-size: 12px; }
+.stock-row { gap: 10px; padding: var(--space-3) 0; }
+.stock-row .row-name { font-size: 16px; line-height: 22px; }
+.stock-row .row-main .row-sub { font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 18px; white-space: nowrap; }
+.stock-row .row-end { width: 98px; align-items: flex-end; }
+.stock-row .row-end .fig { font-size: 15px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.stock-row .row-end .row-sub { line-height: 18px; white-space: nowrap; }
+.stock-row .row-end .fig-full { font-size: 13px; } /* "Full for now" is longer than the column at 15px */
+/* Stock and basket rows keep the line under the last row, as drawn. */
+.rows .stock-row, .rows .basket-row { border-bottom: 1px solid var(--line); }
 .plan-card .row-sub { font-size: 12px; line-height: 16px; }
 .plan-card .row-end .fig { font-size: 14px; line-height: 18px; }
-.today { width: 64px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.move-pill { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; border-radius: var(--radius-full); padding: 1px 6px; color: var(--on-move); font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 16px; white-space: nowrap; }
-.move-pill-sm { padding: 1px 5px; font-size: 11px; line-height: 14px; }
+.today { width: 60px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.move-pill { display: inline-flex; align-items: center; flex-shrink: 0; height: 20px; border-radius: 4px; padding: 0 6px; color: var(--on-move); font-family: var(--font-mono); font-weight: 600; font-size: 12px; line-height: 16px; white-space: nowrap; }
+.move-pill-sm { height: 18px; }
 .move-today { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 16px; white-space: nowrap; }
 
 .chart { display: flex; flex-direction: column; gap: 10px; padding: 6px 0 4px; }
@@ -173,6 +180,14 @@ a { color: inherit; }
 .link-btn { border: 0; background: none; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; min-height: 24px; }
 
 /* ---------------------------------------------------------------- baskets (Paper "LIUM cash website", artboards 10 to 23) */
+.intro { display: flex; flex-direction: column; gap: var(--space-3); }
+.intro > * { margin: 0; }
+.intro-sub { line-height: 23px; color: var(--graphite); }
+.market { align-self: flex-start; display: flex; align-items: center; gap: var(--space-2); height: 32px; padding: 0 var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--surface); font-family: var(--font-mono); font-weight: 500; font-size: 13px; line-height: 16px; }
+.market i { width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; background: var(--ink); }
+.market[data-open='false'] i { background: var(--faint); }
+.more-link { display: block; width: 100%; border: 0; background: none; padding: 0; text-align: left; font-weight: 500; line-height: var(--touch-min); text-decoration: underline 1px; text-underline-position: from-font; cursor: pointer; }
+.section-tight { margin-top: var(--space-6); }
 .back-link { display: inline-block; font-weight: 500; line-height: var(--touch-min); text-decoration: none; }
 .section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding-bottom: var(--space-1); }
 .section-head .label { display: flex; align-items: center; gap: var(--space-2); margin: 0; }
@@ -181,13 +196,17 @@ a { color: inherit; }
 .disc-count { font-family: var(--font-display); font-size: 22px; line-height: 24px; }
 .disc-lg.disc-count { font-size: 32px; line-height: 34px; }
 .basket-row .row-name, .basket-head .title { overflow-wrap: anywhere; }
+.basket-row { padding: var(--space-3) 0; }
 .basket-row .row-name { font-size: 16px; line-height: 22px; }
-.basket-row .row-end { align-items: flex-end; }
-.basket-row .row-end .fig { font-size: 15px; font-weight: 600; line-height: 22px; }
-.basket-row .row-end .row-sub { line-height: 18px; max-width: 16ch; }
-.basket-row .chev { color: var(--muted); }
-.logo-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; min-height: 22px; }
+/* Paper draws this column 118px wide with a 15px figure, for texts shorter than the real ones. "$49 per $1,000" has 14
+   characters and "Fee · Market closed" is 121px wide, so the column is 122px and the figure 14px: both stay on one line. */
+.basket-row .row-end { width: 122px; align-items: flex-end; }
+.basket-row .row-end .fig { font-size: 14px; font-weight: 600; line-height: 22px; white-space: nowrap; }
+.basket-row .row-end .row-sub { line-height: 18px; }
+.section-head .row-sub { line-height: 18px; color: var(--graphite); }
+.logo-strip { display: flex; align-items: center; gap: 3px; height: 22px; }
 .logo-strip .disc { font-size: 8px; }
+.logo-more { padding-left: var(--space-1); font-family: var(--font-mono); font-size: 12px; line-height: 16px; color: var(--muted); }
 .logo-row { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-4); }
 .logo-row li { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); }
 .basket-head { display: flex; align-items: center; gap: var(--space-4); }

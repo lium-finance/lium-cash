@@ -8,6 +8,18 @@ const LOGOS: Record<string, string> = {
   MSFT: 'M2 2h9.5v9.5H2zM12.5 2H22v9.5h-9.5zM2 12.5h9.5V22H2zM12.5 12.5H22V22h-9.5z',
 };
 
+/** Amazon as the Paper design draws it: the smile and its arrow are strokes, so it cannot be one filled path. */
+const AMZN = (
+  <>
+    <path d="M2.5 14.5c5.6 4.2 13 4.2 18.6 0.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    <path d="M17.6 13.2l4.2.6-1.2 4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    <path d="M8.2 10.6c0-2 1.6-3 3.8-3s3.8 1 3.8 3-1.6 3-3.8 3-3.8-1-3.8-3z" fill="currentColor" />
+  </>
+);
+
+/** The glyph's size in each disc the Paper design draws; any other disc gets DESIGN.md's 45%. */
+const GLYPH: Record<number, number> = { 20: 11, 32: 16, 40: 20, 44: 20, 56: 26, 64: 29 };
+
 const NAMES: Record<string, string> = {
   NVDA: 'NVIDIA', AAPL: 'Apple', TSLA: 'Tesla', GOOGL: 'Alphabet', META: 'Meta', MSFT: 'Microsoft',
   AMZN: 'Amazon', INTC: 'Intel', CRCL: 'Circle', MSTR: 'Strategy',
@@ -23,21 +35,32 @@ export function stockName(symbol: string): string {
   return NAMES[tickerOf(symbol)] ?? tickerOf(symbol);
 }
 
+/** Whether a stock has a drawn logo. One without is a disc with its first two letters. */
+export function hasLogo(symbol: string): boolean {
+  const t = tickerOf(symbol);
+  return t === 'AMZN' || t in LOGOS;
+}
+
+/** A basket's logos on one line, as the Paper design draws them: the stocks that have a logo, then "+N" for the rest. */
+export function LogoStrip({ symbols }: { symbols: string[] }) {
+  const drawn = symbols.filter(hasLogo);
+  const more = symbols.length - drawn.length;
+  return (
+    <span className="logo-strip" aria-hidden="true">
+      {drawn.map((s) => <StockLogo key={s} symbol={s} size={20} />)}
+      {more > 0 && <span className="logo-more">+{more}</span>}
+    </span>
+  );
+}
+
 export function StockLogo({ symbol, size = 44 }: { symbol: string; size?: number }) {
   const t = tickerOf(symbol);
-  const path = LOGOS[t];
-  const id = `g-${t}`;
+  const glyph = GLYPH[size] ?? Math.round(size * 0.45);
   return (
     <span className="disc" style={{ width: size, height: size }} aria-hidden="true">
-      {path ? (
-        <svg width={size / 2} height={size / 2} viewBox="0 0 24 24">
-          <defs>
-            <linearGradient id={id} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" stopColor="var(--on-ink)" />
-              <stop offset="1" stopColor="var(--faint)" />
-            </linearGradient>
-          </defs>
-          <path d={path} fill={`url(#${id})`} />
+      {hasLogo(symbol) ? (
+        <svg width={glyph} height={glyph} viewBox="0 0 24 24">
+          {t === 'AMZN' ? AMZN : <path d={LOGOS[t]} fill="currentColor" />}
         </svg>
       ) : (
         t.slice(0, 2)

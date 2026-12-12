@@ -22,8 +22,7 @@ export function MovePill({ pct, small }: { pct: number; small?: boolean }) {
   const up = pct >= 0;
   return (
     <span className={`move-pill${small ? ' move-pill-sm' : ''}`} style={{ background: dir(up) }}>
-      <Triangle up={up} color="var(--on-move)" />
-      <span>{signedPct(pct)}</span>
+      {signedPct(pct)}
     </span>
   );
 }
@@ -43,11 +42,11 @@ export function MoveToday({ change, word }: { change: number; word: string }) {
 export function Sparkline({ s, live }: { s: Series; live?: number }) {
   const m = moveOver(s, '1D', liveFor(s, live, nowSec()));
   const open = sessionOpen(s.session);
-  const g = chartGeometry(s['1D'], s.prevClose, { width: 52, height: 22, padTop: 2, padBottom: 2, x0: open, x1: open + SESSION_SECONDS });
+  const g = chartGeometry(s['1D'], s.prevClose, { width: 56, height: 18, padTop: 2, padBottom: 2, x0: open, x1: open + SESSION_SECONDS });
   return (
-    <svg width="52" height="22" viewBox="0 0 52 22" aria-hidden="true" style={{ flexShrink: 0, overflow: 'visible' }}>
-      <line x1="0" x2="52" y1={g.baseY} y2={g.baseY} stroke="var(--spark-baseline)" strokeDasharray="2 2" />
-      {g.line && <path d={g.line} fill="none" stroke={dir(m.up)} strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />}
+    <svg width="56" height="18" viewBox="0 0 56 18" aria-hidden="true" style={{ flexShrink: 0, overflow: 'visible' }}>
+      <line x1="0" x2="56" y1={g.baseY} y2={g.baseY} stroke="var(--spark-baseline)" strokeDasharray="2 2" />
+      {g.line && <path d={g.line} fill="none" stroke={dir(m.up)} strokeWidth="1.5" />}
     </svg>
   );
 }

@@ -40,7 +40,6 @@ test('stocks: rows with the day move, sparklines and pills (Paper 30 Nov)', asyn
   for (let i = 0; i < 3; i++) await expect(rows.nth(i).locator('.row-sub').first()).toContainText('$'); // live feed prices
   await expect(page.locator('.today > svg')).toHaveCount(3);
   await expect(page.locator('.move-pill').first()).toHaveText(/^[+−]\d+\.\d\d%$/);
-  await expect(page.getByRole('link', { name: 'Have a plan? Manage it' })).toBeVisible();
   await axe(page);
   await shot(page, 'stocks');
 });

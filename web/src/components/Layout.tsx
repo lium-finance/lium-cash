@@ -66,8 +66,8 @@ function TestUsdcButton() {
 
 export function Mark() {
   return (
-    <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
-      <circle cx="18" cy="18" r="18" fill="var(--on-ink)" />
+    <svg width="28" height="28" viewBox="4 4 28 28" aria-hidden="true">
+      <circle cx="18" cy="18" r="14" fill="var(--on-ink)" />
       <path d="M18 8 L20.6 15.4 L28 18 L20.6 20.6 L18 28 L15.4 20.6 L8 18 L15.4 15.4 Z" fill="var(--ink)" />
     </svg>
   );
