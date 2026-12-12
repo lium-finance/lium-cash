@@ -17,7 +17,7 @@ import { feeLine, feeText, type TxCall } from './tx';
  */
 
 /** Shown on the basket set-up screen and the basket plan screen. */
-export const DISCLOSURE = 'Stock tokens are not shares and give no shareholder rights. Not available to US persons. This is not financial advice.';
+export const DISCLOSURE = 'Stock tokens are not shares and give no shareholder rights. Not offered in the United States or the United Kingdom. This is not financial advice.';
 
 // ------------------------------------------------------------------ single-stock rates (PlanBook plans charge interest)
 

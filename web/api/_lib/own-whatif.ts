@@ -99,7 +99,7 @@ export function whatIf(input: WhatIfInput, s: OwnSettings = OWN_SETTINGS): WhatI
       'There is no interest. The fee is the only cost to the customer.',
       'At launch LIUM is both the funder and the platform.',
       `Prices use the volatility table of ${s.volsAsOf}. The price change is the one you gave; no live price was read.`,
-      'These are figures, not advice. Stock tokens are not shares. Not available to US persons.',
+      'These are figures, not advice. Stock tokens are not shares. Not offered in the United States or the United Kingdom.',
     ],
   };
 }
