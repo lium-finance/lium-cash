@@ -285,9 +285,40 @@ The suite has 86 tests (12 Dec 2026):
 
 **Alerts and logs:** they carry the error type only, or text with URLs, hosts and keys removed, because RPC URLs can hold API keys.
 
+### Rehearsal against the live BasketBook, on a private fork (12 Dec 2026)
+
+The keeper ran against BasketBook version 2 at its live address, on a local copy ("fork") of Base. Nothing was sent to the real network.
+
+```bash
+anvil --fork-url <Base RPC> --fork-block-number <a block inside US market hours> --port 8611 --chain-id 8453 --block-time 1 --auto-impersonate
+```
+Starts the fork. Leave it running.
+
+```bash
+cd web && VITE_NETWORK=base VITE_BUILDER_CODE=<the site's Builder Code> npm run build && FORK_RPC_URL=http://127.0.0.1:8611 npx tsx scripts/fork-app.ts
+```
+Clicks the web app through three plans and leaves one open and unpaid.
+
+```bash
+script/keeper-fork.sh http://127.0.0.1:8611
+```
+Runs the keeper on that fork. It needs the keeper's Python packages (`keeper/.venv`, or `python3` with `keeper/requirements.txt` installed). The dates it prints use the macOS `date` command.
+
+**Result, 12 Dec 2026:** all 17 checks passed. The output is in `docs/lium-cash/fork-run-web-app-and-keeper-2026-12-12.txt`, Part C.
+- **Dry run:** it lists what it would send and sends nothing.
+- **Before the payment date, sending:** it stops no plan. It sends the Safe its USDC and its tokens from a stopped plan, and sends the open plan's buyer the tokens already paid for.
+- **Two minutes before the plan can be stopped:** it does not stop it.
+- **One second after:** it stops the plan under the keep rule. The buyer keeps the quarter paid for; the Safe gets the other three quarters of each token.
+- **The Safe's USDC under $10** (the plan's coupons, $5.36) stays in the contract, as `MIN_SWEEP_USDC` says.
+- **One more pass:** it sends nothing.
+- **Report:** printed for both contracts.
+
+The script uses a keeper wallet made from a public phrase. It exists only on the fork and must never hold real money.
+
 ## Not verified yet
 
 - **Nasdaq from Railway:** cloud IP addresses may be blocked (review note C3). A Railway run will show it. If it is blocked, the pricing job alerts and quotes stop after 48 hours. A second data source (Alpaca option snapshots) is the follow-up.
 - **Month-one volatility:** the ~30-day puts near 72% of spot have very wide spreads, and the model uses the mid of bid and ask, as the research did. This errs high, which means larger down payments, but it moves from day to day.
 - **Real services:** Telegram, Resend, Upstash and the Vercel Blob upload have not been called with real credentials. The keeper has not run against a deployed PlanBook; the first is Base Sepolia (T8).
 - **Railway:** no service has been created. Creating it needs your go-ahead.
+- **Basket plans on the real network (12 Dec 2026):** the keeper has run against BasketBook version 2 on a private fork only (see "Rehearsal against the live BasketBook" above). Railway shows the service `keeper` last uploaded on 11 Dec 2026 at 15:48 Singapore time; the keeper's support for version 2 was committed on 12 Dec at 02:11 (`23a623e`). Upload it before the first payment date of the first basket plan, which is 35 days after that plan opens. Uploading needs your go-ahead.
