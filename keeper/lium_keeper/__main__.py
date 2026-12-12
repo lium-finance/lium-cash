@@ -1,4 +1,4 @@
-"""LIUM Own keeper and pricing job.
+"""LIUM cash keeper and pricing job.
 
   python -m lium_keeper run                      keeper loop + daily pricing + daily report (Railway start command)
   python -m lium_keeper once                     one keeper pass (settle or stop, sweep, remind), then exit

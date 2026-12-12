@@ -25,6 +25,8 @@ export const ENV = {
   QUOTE_SIGNER_KEY: SIGNER_KEY,
   MENU_URL: 'https://menu.example/menu.json',
   UPSTASH_REDIS_REST_URL: 'https://redis.example',
+  // On, so the invite checks are exercised. The default is off: see "loads mainnet defaults" in units.test.ts.
+  REQUIRE_INVITE: 'true',
   UPSTASH_REDIS_REST_TOKEN: 'test-token',
   // Off, so no test depends on the address committed in own-deployed.ts. A test that wants a book sets one.
   OWN_BASKET_BOOK_ADDRESS: 'off',

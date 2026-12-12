@@ -102,7 +102,7 @@ export function BasketPlanPage() {
   const sendTokens = () => run({ label: 'send tokens', amount: null, fn: 'claim' });
   const status = (
     <div aria-live="polite" className="stack">
-      {busy && <p className="notice">{busy}</p>}
+      {busy && <p className="notice notice-busy">{busy}</p>}
       {error && <p className="notice notice-error">{error}</p>}
       {feeAsk && (
         <div className="notice stack" role="alert">
@@ -114,7 +114,7 @@ export function BasketPlanPage() {
   );
 
   return (
-    <section style={{ marginTop: 'var(--space-4)' }}>
+    <section className="plan-detail" style={{ marginTop: 'var(--space-4)' }}>
       <Link to="/plans" className="back-link">‹ Your plans</Link>
 
       {active ? (
@@ -258,8 +258,10 @@ export function BasketPlanPage() {
 
       {sheet && active && (
         <Sheet labelledBy="stop-h" onClose={() => setSheet(false)}>
-          <h2 id="stop-h" className="heading">Stop this plan?</h2>
-          <p style={{ color: 'var(--graphite)' }}>You keep {stop.percent}% of each stock token. The rest goes back to the funder. Nothing more to pay.</p>
+          <div className="sheet-head">
+            <h2 id="stop-h" className="heading">Stop this plan?</h2>
+            <p>You keep {stop.percent}% of each stock token. The rest goes back to the funder. Nothing more to pay.</p>
+          </div>
           <div className="split">
             <div className="split-row">
               <div><p><strong>You keep</strong></p><p className="row-sub">the tokens you have paid for</p></div>
@@ -276,8 +278,10 @@ export function BasketPlanPage() {
           </div>
           <p className="legal">You owe nothing more: the {usd(stop.unpaid)} left is not collected. This can't be undone.</p>
           {status}
-          <button className="btn btn-primary" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
-          <button className="btn btn-danger-outline" disabled={!!busy} onClick={() => run({ label: 'stop', amount: null, fn: 'stop' })}>Stop now</button>
+          <div className="sheet-actions">
+            <button className="btn btn-primary" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
+            <button className="btn btn-danger-outline" disabled={!!busy} onClick={() => run({ label: 'stop', amount: null, fn: 'stop' })}>Stop now</button>
+          </div>
         </Sheet>
       )}
     </section>

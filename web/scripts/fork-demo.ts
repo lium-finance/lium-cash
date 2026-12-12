@@ -1,5 +1,5 @@
 /**
- * Lium Own on a local copy ("fork") of Base mainnet: the whole life of basket plans, with every quote built and
+ * LIUM cash on a local copy ("fork") of Base mainnet: the whole life of basket plans, with every quote built and
  * signed by the quote service's own code (api/_lib/basket.ts: makeBasketQuote, basketBookReader, basketSigner) and
  * checked by the real BasketBook contract, the real USDC, the real stock tokens, pools and price feeds.
  *
@@ -254,7 +254,7 @@ async function main() {
   const nextDueOf = (id: bigint) => pub.readContract({ ...read, functionName: 'nextDue', args: [id] });
   const nextPaymentOf = (id: bigint) => pub.readContract({ ...read, functionName: 'nextPayment', args: [id] });
 
-  out('LIUM OWN: END-TO-END CHECK ON A LOCAL COPY OF BASE');
+  out('LIUM cash: END-TO-END CHECK ON A LOCAL COPY OF BASE');
   out('Everything below happens on a private copy of the Base network on this computer (an anvil fork).');
   out('No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.');
   out(`Copy taken at Base block ${info.forkConfig.forkBlockNumber}; its clock reads ${date(tip.timestamp)} (${drift} seconds from this computer's clock) and is never moved.`);

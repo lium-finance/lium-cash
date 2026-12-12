@@ -1,5 +1,5 @@
 /**
- * Lium Own in a real browser, on a local copy ("fork") of Base mainnet. The built web app is clicked through with
+ * LIUM cash in a real browser, on a local copy ("fork") of Base mainnet. The built web app is clicked through with
  * an injected test wallet. It is served next to the real API functions (api/quote.ts, access.ts, menu.ts,
  * paymaster.ts, reminders.ts) and talks to the live BasketBook contract as it stood at the fork block.
  *
@@ -17,7 +17,7 @@
  * derived from public strings (the same as scripts/fork-demo.ts) and exist only on the fork; they must never hold
  * real money. The buyer's transactions are signed in Node and sent to the fork only. The page's own reads, which
  * the app sends to https://mainnet.base.org, are answered from the fork.
- * Stand-ins: the invite store (in memory, the rules of api/_lib/invites.ts), the menu (the live site's menu,
+ * Stand-ins: the store (in memory; invites are off, as on the site), the menu (the live site's menu,
  * re-dated), the caller's country (SG) and the clock. A fork taken inside market hours lives in the past, so this
  * process's clock and the page's clock are set to the fork's. On the fork the Safe (by impersonation) makes the
  * fork signer the contract's quote signer; the live signer's key is never read.
@@ -62,8 +62,6 @@ const BUYER_KEY = keccak256(toBytes('lium own fork demo: buyer'));
  */
 const WARM = privateKeyToAccount(keccak256(toBytes('lium own fork app: warm-up'))).address;
 const BUYER_USDC = 500_000_000n;
-const INVITE = 'LIUM-FORK-DEMO';
-const WARM_INVITE = 'LIUM-FORK-WARM';
 /** config.ts wants https addresses on Base mainnet; the fetch wrapper below answers these names locally. */
 const RPC_ALIAS = 'https://rpc.fork.invalid';
 const STORE_ALIAS = 'https://store.fork.invalid';
@@ -187,7 +185,7 @@ async function main() {
   const owed = (who: Address, token: Address) => pub.readContract({ ...read, functionName: 'claimable', args: [who, token] });
   const planOf = (id: bigint) => pub.readContract({ ...read, functionName: 'getPlan', args: [id] });
 
-  out('LIUM OWN: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE');
+  out('LIUM cash: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE');
   out('Everything below happens on a private copy of the Base network on this computer (an anvil fork).');
   out('No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.');
   out(`Copy taken at Base block ${info.forkConfig.forkBlockNumber}. Its clock reads ${utc(now())}; this script and the page use that clock (${Math.round(-offset / 360_000) / 10} hours behind this computer).`);
@@ -243,20 +241,9 @@ async function main() {
   }
   const liveMenu = await fetch(MENU_SOURCE).then((r) => r.json() as Promise<{ menu?: object }>).catch(() => ({} as { menu?: object }));
   if (!liveMenu.menu) throw new Stop(`Could not read the menu from ${MENU_SOURCE}`);
-  /** The invite store: Upstash's REST interface, in memory. Its first command runs the ADMIT script of api/_lib/invites.ts. */
-  const kv = new Map<string, string>([[`invite:${INVITE}`, 'issued'], [`invite:${WARM_INVITE}`, 'issued']]);
+  /** The store: Upstash's REST interface, in memory. */
+  const kv = new Map<string, string>();
   function store([op, ...a]: string[]): { result?: unknown; error?: string } {
-    if (op === 'EVAL') {
-      const [, , inviteKey, admittedKey, wallet, code] = a;
-      if (kv.has(admittedKey)) return { result: 'admitted' };
-      if (code === '') return { result: 'invite_required' };
-      const v = kv.get(inviteKey);
-      if (v === undefined) return { result: 'invite_unknown' };
-      if (v !== 'issued' && v !== wallet) return { result: 'invite_taken' };
-      kv.set(inviteKey, wallet);
-      kv.set(admittedKey, code);
-      return { result: 'admitted' };
-    }
     if (op === 'GET') return { result: kv.get(a[0]) ?? null };
     if (op === 'SET') { kv.set(a[0], a[1]); return { result: 'OK' }; }
     if (op === 'DEL') return { result: kv.delete(a[0]) ? 1 : 0 };
@@ -306,7 +293,7 @@ async function main() {
   await new Promise<void>((ready) => server.listen(port, '127.0.0.1', ready));
   cleanup = async () => { server.close(); };
   const origin = `http://127.0.0.1:${port}`;
-  out(`  The built app (dist/) and the API functions answer at ${origin}. Country: SG. Invite codes: required. Coinbase check: off, as on the live site.`);
+  out(`  The built app (dist/) and the API functions answer at ${origin}. Country: SG. Invite codes: not asked for. Coinbase check: off, as on the live site.`);
 
   /**
    * A signed $100 quote for the second wallet, through the HTTP API, as the arguments of openPlan. The first tries
@@ -315,7 +302,7 @@ async function main() {
   async function warmQuote(key: BasketKey) {
     let last = '';
     for (let i = 0; i < 40; i++) {
-      const res = await realFetch(`${origin}/api/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buyer: WARM, basket: key, amountUsd: '100', invite: WARM_INVITE }) });
+      const res = await realFetch(`${origin}/api/quote`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ buyer: WARM, basket: key, amountUsd: '100' }) });
       last = await res.text();
       if (res.status === 200) {
         const r = JSON.parse(last) as { quote: { buyer: Address; basket: number; principal: string; downBps: number; fee: string; due: number[]; coupons: string[]; grace: number; expiry: string; nonce: string }; signature: Hex; maxPay: string };
@@ -455,7 +442,8 @@ async function main() {
     }
     check(y === 0, `After ${after} the page is back at its top, where the result shows${y === 0 ? '' : ` (it is ${y} points down)`}`);
   }
-  const connectButton = page.locator('main').getByRole('button', { name: 'Connect', exact: true });
+  // "Connect to continue" on a basket page, "Connect" on Your plans.
+  const connectButton = page.locator('main').getByRole('button', { name: /^Connect( to continue)?$/ });
   /** With one wallet in the browser the app connects at once; with more it asks which. */
   async function connectWallet() {
     await connectButton.click();
@@ -475,11 +463,12 @@ async function main() {
   }
   const stocksOf = async (basket: number) => (await pub.readContract({ ...read, functionName: 'getBasket', args: [basket] })).legs.map((l) => l.stock);
 
-  /** Home, the basket page, $100, (the first time: connect, invite, the keep-rule tick), review, pay. Returns the new plan. */
+  /** Home, the basket page, $100, (the first time: connect, the keep-rule tick), review, pay. Returns the new plan. */
   async function openInApp(key: BasketKey, first: boolean) {
     const x = EXPECT[key];
     const [buyerBefore, limitBefore, sentBefore] = [await bal(USDC, buyer.address), await allowance(SAFE), sent.length];
-    if (first) await page.goto(`${origin}/`); else await tab('Stocks').click();
+    // A Base build has the homepage at "/" and the list of stocks and baskets at "/stocks".
+    if (first) await page.goto(`${origin}/stocks`); else await tab('Baskets').click();
     const card = page.locator('a.basket-row', { hasText: x.name });
     await card.waitFor();
     if (first) await shot('home');
@@ -506,9 +495,7 @@ async function main() {
     if (first) {
       await page.getByText('Before your first plan').waitFor();
       await shot('access-sheet');
-      await page.locator('#invite').fill(INVITE);
-      await button('Use code').click();
-      await page.getByText('Accepted for this wallet.').waitFor();
+      check(await page.locator('#invite').count() === 0 && !says(await pageText(), 'Invite'), 'The first-plan sheet asks for no invite code');
       await page.locator('label.ack input').check();
       await button('I understand').click();
       await shot('access-sheet-done');
@@ -571,7 +558,7 @@ async function main() {
     check(owned.every((v, i) => v === (p1.units[i] * 50n) / 100n), 'Half of every stock token in the plan is now the buyer\'s');
   }
 
-  head('5. Second plan: $100 of Mag 7 (no invite or tick asked again)');
+  head('5. Second plan: $100 of Mag 7 (the tick is not asked again)');
   const p2 = await openInApp('mag-seven', false);
 
   head('6. Stopping the Mag 7 plan (the keep rule)');

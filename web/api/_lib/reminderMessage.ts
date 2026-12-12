@@ -20,7 +20,7 @@ export function reminderMessage(r: ReminderRequest): string {
       : r.action === 'telegram' ? 'Send payment reminders on Telegram'
         : r.channel === 'all' ? 'Stop all payment reminders' : `Stop payment reminders by ${r.channel === 'email' ? 'email' : 'Telegram'}`;
   // The name is BRAND in plans.ts, written out because this file also ships in the browser (reminders.test.ts checks they agree).
-  return ['LIUM Own reminders', what, `Wallet: ${r.wallet}`, `Issued: ${r.issued}`].join('\n');
+  return ['LIUM cash reminders', what, `Wallet: ${r.wallet}`, `Issued: ${r.issued}`].join('\n');
 }
 
 export const EMAIL_RE = /^[^\s@<>(),;:"]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/i;

@@ -1,5 +1,5 @@
 /**
- * Lium Own pricing line: the fee a customer pays and the coupons LIUM's treasury pays the funder, for a basket plan.
+ * LIUM cash pricing line: the fee a customer pays and the coupons LIUM's treasury pays the funder, for a basket plan.
  *
  * Source: real-design-model.xlsx, sheets "Pricing line" and "Baskets" (10 Dec 2026), and the decisions of 11 Dec 2026.
  * This file is the only place the rule lives. The quote service signs these numbers and the app shows them, so it
@@ -53,12 +53,14 @@ export interface OwnBasket {
   /** Equal weights. */
   tickers: string[];
   blurb: string;
+  /** Why LIUM cash made this basket, for its own page. Only the baskets that take plans have one. */
+  why?: string;
 }
 
 /** In the order the home page lists them: the two baskets BasketBook sells come first. */
 export const OWN_BASKETS: OwnBasket[] = [
-  { key: 'big-tech-five', name: 'Big-Tech Five', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'], blurb: 'Five of the largest technology companies.' },
-  { key: 'mag-seven', name: 'Mag 7', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NVDA', 'TSLA'], blurb: 'Big-Tech Five plus Nvidia and Tesla.' },
+  { key: 'big-tech-five', name: 'Big-Tech Five', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'], blurb: 'Apple, Microsoft, Alphabet, Amazon and Meta in equal parts: five of the largest technology companies.', why: 'So you can buy the five together: one plan, one fee and one set of dates instead of five of each.' },
+  { key: 'mag-seven', name: 'Mag 7', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NVDA', 'TSLA'], blurb: 'The Big-Tech Five plus Nvidia and Tesla in equal parts: the group often called the Magnificent Seven.', why: 'These seven are talked about as one group, and buying them one at a time means seven plans. Here it is one plan with one fee.' },
   { key: 'calm-four', name: 'Calm Four', tickers: ['BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'Four steady names.' },
   { key: 'nvda-barbell', name: 'NVDA Barbell', tickers: ['NVDA', 'BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'One fast name, four steady ones.' },
 ];

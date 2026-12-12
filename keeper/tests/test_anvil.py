@@ -216,7 +216,7 @@ def test_feed_poster_copies_the_mainnet_price_into_the_keepers_test_feed(world):
 
 PRINCIPAL = 650 * 10**6  # what the buyer owes; with 25% down the position is $866.67
 FEE = 20 * 10**6  # buyer to treasury when the plan opens
-DUE = (35 * DAY, 70 * DAY, 98 * DAY)  # the Lium Own dates, counted from the start: not a fixed period
+DUE = (35 * DAY, 70 * DAY, 98 * DAY)  # the LIUM cash dates, counted from the start: not a fixed period
 COUPONS = (12 * 10**6, 8 * 10**6, 4 * 10**6)  # treasury to funder, one for each period
 MINTED = 1_000_000 * 10**6
 BASKET_QUOTE = [("buyer", "address"), ("basket", "uint32"), ("principal", "uint128"), ("downBps", "uint16"), ("fee", "uint128"),
@@ -420,7 +420,7 @@ def test_keeper_stops_and_sweeps_real_basket_plans(basket_world, monkeypatch):
     assert k.remind(k.plans(), now()) == [f"reminder 1d basket plan {p3}: telegram"]
     assert sent == [
         "Your Test Two plan: payment 3 of 3, $216.66, is due Wed 3 Mar 2027.\n"
-        f"Pay at https://own.lium.finance/plans/basket/{p3}\n"
+        f"Pay at https://lium.cash/plans/basket/{p3}\n"
         "If it is still unpaid 3 days after the due date, the plan stops: you keep the part of each stock you have paid for, give up the rest, and owe nothing more."
     ]
     assert k.store.marked == {f"reminded:31337:basket:{p3}:2:1d"}

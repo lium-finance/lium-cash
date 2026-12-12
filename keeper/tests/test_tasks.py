@@ -263,7 +263,7 @@ def test_reminders_three_days_and_one_day_before_once_each(monkeypatch):
     assert ev == ["reminder 1d plan 1: telegram, email"]
     text = sent[0][2]
     assert "payment 1 of 6, $112.11" in text and "/plans/1" in text
-    assert sent[1][3] == "Your LIUM Own payment is coming up"
+    assert sent[1][3] == "Your LIUM cash payment is coming up"
     for word in ("loan", "note", "leverage", "option", "collateral", "liquidat"):
         assert word not in text.lower()
 
@@ -313,7 +313,7 @@ def test_daily_report_lists_exposure_and_funding():
     b = FakeBook([plan(1), plan(2, start=T0 - 31 * DAY), plan(3, start=T0 - 40 * DAY)])
     k = keeper(b)
     text = k.report(k.plans(), T0 + 60)
-    assert text.startswith("LIUM Own daily report, ")
+    assert text.startswith("LIUM cash daily report, ")
     assert "NVDAc: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
     assert "allowance to PlanBook $10,000.00" in text
 
@@ -332,7 +332,7 @@ def test_the_reminder_store_is_found_under_the_vercel_names():
 def test_reminder_links_go_to_the_site_for_the_keepers_own_network():
     from lium_keeper import config as cfgmod
     site = lambda env: cfgmod.load(env, need_chain=False).app_url
-    assert site({"KEEPER_CHAIN_ID": "8453"}) == "https://own.lium.finance"
+    assert site({"KEEPER_CHAIN_ID": "8453"}) == "https://lium.cash"
     assert site({"KEEPER_CHAIN_ID": "84532"}) == "https://lium-strike.vercel.app"
     assert site({"KEEPER_CHAIN_ID": "8453", "APP_URL": " https://other.example/ "}) == "https://other.example"
 
@@ -341,7 +341,7 @@ def test_reminder_links_go_to_the_site_for_the_keepers_own_network():
 
 AAPL, MSFT = "0xAAPL", "0xMSFT"
 TREASURY = "0xTREASURY"
-DUE = (35 * DAY, 70 * DAY, 98 * DAY)  # the Lium Own dates, counted from the start: not a fixed period
+DUE = (35 * DAY, 70 * DAY, 98 * DAY)  # the LIUM cash dates, counted from the start: not a fixed period
 
 
 class FakeBasketBook(FakeBook):
@@ -521,7 +521,7 @@ def test_the_basket_reminder_states_the_keep_rule_in_plain_words(monkeypatch):
     k.remind(k.plans(), book.next_due(1) - DAY + 60)
     assert sent == [
         "Your Calm Four plan: payment 1 of 3, $216.67, is due Tue 5 Jan 2027.\n"
-        "Pay at https://own.lium.finance/plans/basket/1\n"
+        "Pay at https://lium.cash/plans/basket/1\n"
         "If it is still unpaid 3 days after the due date, the plan stops: you keep the part of each stock you have paid for, give up the rest, and owe nothing more."
     ]
     for word in ("loan", "note", "leverage", "option", "collateral", "liquidat", "interest", "price", "split", "settle"):
@@ -550,7 +550,7 @@ def test_the_basket_report_is_per_basket_names_its_book_and_shows_the_treasury()
     book = FakeBasketBook([basket_plan(1), basket_plan(2, start=T0 - 36 * DAY), basket_plan(3, start=T0 - 40 * DAY)])
     k = keeper(book)
     text = k.report(k.plans(), T0 + 60)
-    assert text.startswith("LIUM Own daily report, basket plans, ")
+    assert text.startswith("LIUM cash daily report, basket plans, ")
     assert "Calm Four: 3 active, open $650.00 of $216,000.00, 1 in grace, 1 past grace" in text
     assert "Funder: claimable $0.00, wallet $5,000.00, allowance to BasketBook $10,000.00" in text
     assert "Treasury: claimable $0.00, wallet $5,000.00, allowance to BasketBook $10,000.00" in text

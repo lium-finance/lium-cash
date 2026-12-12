@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Invite codes for LIUM Own's capped launch (R17). Uses the same Upstash Redis as the quote service.
+// Invite codes for LIUM cash's capped launch (R17). Uses the same Upstash Redis as the quote service.
 //
 //   UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=... node scripts/invites.mjs issue 20
 //   UPSTASH_REDIS_REST_URL=... UPSTASH_REDIS_REST_TOKEN=... node scripts/invites.mjs list

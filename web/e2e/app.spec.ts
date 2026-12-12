@@ -40,7 +40,6 @@ test('stocks: rows with the day move, sparklines and pills (Paper 30 Nov)', asyn
   for (let i = 0; i < 3; i++) await expect(rows.nth(i).locator('.row-sub').first()).toContainText('$'); // live feed prices
   await expect(page.locator('.today > svg')).toHaveCount(3);
   await expect(page.locator('.move-pill').first()).toHaveText(/^[+−]\d+\.\d\d%$/);
-  await expect(page.getByRole('link', { name: 'Have a plan? Manage it' })).toBeVisible();
   await axe(page);
   await shot(page, 'stocks');
 });
@@ -58,16 +57,15 @@ test('set your plan: chart with ranges, amount clamp, numbers from PlanBook', as
   await page.getByRole('button', { name: '1D' }).click();
 
   // $1,000 Pay in 6: the menu's share today, then the instalments PlanBook computes, and the total.
-  await expect(page.locator('#deal-h + .money')).toHaveText(await today);
+  await expect(page.locator('#deal-h + .fig')).toHaveText(await today);
   await expect(page.locator('.kv-total dd')).toHaveText(/^\$1,0\d\d\.\d\d$/);
 
+  // The amount is a slider in $50 steps: it cannot go under $50 or over the launch cap.
   const amount = page.getByLabel('Amount in dollars');
-  await amount.fill('2500');
-  await expect(page.locator('#amount-help')).toHaveText('Up to $1,000 per plan during launch.');
-  await amount.blur();
-  await expect(amount).toHaveValue('1,000');
-  await amount.fill('20');
-  await expect(page.locator('#amount-help')).toHaveText('The smallest plan is $50.');
+  await expect(amount).toHaveAttribute('min', '50');
+  await expect(amount).toHaveAttribute('max', '1000');
+  await amount.fill('500');
+  await expect(page.locator('#amount-help')).toHaveText('In $50 steps, from $50 to $1,000.');
   await amount.fill('1000');
   await axe(page);
   await shot(page, 'set-plan');
@@ -86,7 +84,7 @@ test.describe('with the test buyer wallet', () => {
     await axe(page);
     await shot(page, 'your-plans');
     await card.click();
-    await expect(page.locator('.card .money').first()).toContainText('tNVDAc');
+    await expect(page.locator('.plan-hero .money')).toContainText('tNVDAc');
     await axe(page);
     await shot(page, 'your-plan');
   });
@@ -210,7 +208,7 @@ test.describe('with the test buyer wallet', () => {
     }
     await expect(page).toHaveURL(/\/plans\/\d+$/, { timeout: 180_000 });
     expect(w.sent.length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.card .label').first()).toHaveText('Locked for you');
+    await expect(page.locator('.plan-hero .label')).toHaveText('Locked for you');
     await shot(page, 'plan-opened');
   });
 });

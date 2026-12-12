@@ -1,4 +1,4 @@
-# LIUM Own on Base mainnet: engineering plan
+# LIUM cash on Base mainnet: engineering plan
 
 Draft of 27 Nov 2026. Product: buy now, pay later for Coinbase stock tokens, funded only by LIUM. Buyers see a stock, a price, a plan and dates; never notes, options or any instrument word. Design: Paper file "LIUM Strike web app" (pages "Desktop (buyer only)" and "Mobile (buyer only)"). Research and pricing: `own/research/2026-11-27-lium-funded-bnpl/` and the report https://claude.ai/artifact/QsDj3Wmy4YFpFBmQ2YD9bN.
 
@@ -124,7 +124,7 @@ One line each. These are the choices that still bind the product.
 - **R14** `settle` and walk-away revert during a corporate-action pause. Pay and payoff do not.
 - **R15** Envelope: 1-6 periods, period exactly 30 days, grace 3-7 days, rate 5,000,000-20,000,000 ppb (0.5-2%), fee at most 200 bps.
 - **R16** `maxOpen` counts open principal plus the funder's holdings of that stock at the open price.
-- **R17** The capped launch also requires an invite code redeemed to the wallet.
+- **R17** The capped launch also requires an invite code redeemed to the wallet. *Changed 13 Dec 2026 by the owner: no invite is needed to buy. `REQUIRE_INVITE` is off by default and can be switched back on. The other limits in this plan (the $1,000 cap, the US and UK block, the Coinbase check) are unchanged.*
 - **R18** Geo-block covers new plans only. Pay, payoff, walk away and claim work from anywhere.
 - **C2** The quote service reads `quoteDown` and `instalmentFor` from PlanBook.
 - **F3** Base Verify on-chain gating is Sepolia-only.

@@ -3,16 +3,17 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAccount, usePublicClient, useReadContract } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { ownTerms } from '../../api/_lib/own-pricing';
-import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
+import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { AccessSheet } from '../components/AccessSheet';
+import { AmountSlider } from '../components/AmountSlider';
 import { WalletButton } from '../components/Layout';
 import { Sheet } from '../components/Sheet';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
-import { chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT, type Limits } from '../lib/amount';
+import { chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT, type Limits } from '../lib/amount';
 import { basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
-import { date, short, usd, usdCents } from '../lib/format';
-import { StockLogo } from '../lib/stocks';
+import { date, short, usd } from '../lib/format';
+import { hasLogo, StockLogo } from '../lib/stocks';
 import { contractError, feeLine, isAboveBand, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
 type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string; retry?: boolean };
@@ -34,10 +35,11 @@ export function SetBasket() {
   const view = useOwnBaskets().find((v) => v.basket.key === key);
   const book = network.basketBook;
 
-  const [typed, setAmountText] = useState<string | null>(null);
+  const [picked, setAmountText] = useState<string | null>(null);
   const limits = view?.limits ?? LAUNCH;
-  // Until the buyer types, the field holds an amount a plan can start with.
-  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const range = sliderRange(limits);
+  // Until the buyer picks, the slider sits on an amount a plan can start with.
+  const amountText = pickedOrStart(picked, 1000, AMOUNT_CHIPS, limits);
   const cents = parseCents(amountText);
   const terms = cents !== null && cents > 0n ? ownTerms(key, cents) : null;
 
@@ -57,7 +59,7 @@ export function SetBasket() {
     return (
       <section className="section">
         <p>We don't have that basket.</p>
-        <Link to="/">See the stocks and baskets</Link>
+        <Link to={LIST_PATH}>See the baskets and stocks</Link>
       </section>
     );
   }
@@ -153,9 +155,11 @@ export function SetBasket() {
   const count = terms?.instalmentCents.length ?? 0;
   const equal = !!terms && terms.instalmentCents.every((c) => c === terms.instalmentCents[0]);
   const total = terms ? terms.positionCents + terms.feeCents : 0n;
+  // Paper draws the basket as a row of logos. A stock with no drawn logo is two letters, so its ticker stays under it.
+  const named = !basket.tickers.every(hasLogo);
   const status = (
     <div aria-live="polite" className="stack">
-      {step.kind === 'busy' && <p className="notice">{step.text}</p>}
+      {step.kind === 'busy' && <p className="notice notice-busy">{step.text}</p>}
       {step.kind === 'error' && <p className="notice notice-error">{step.text}</p>}
       {step.kind === 'error' && step.retry && <button className="btn btn-outline btn-sm" disabled={!!disabledReason} onClick={() => start()}>Try again</button>}
       {feeAsk && (
@@ -170,7 +174,7 @@ export function SetBasket() {
   return (
     <div className="two-col" style={{ marginTop: 'var(--space-4)' }}>
       <section aria-labelledby="basket-h" className="stack-4">
-        <Link to="/" className="back-link">‹ Stocks</Link>
+        <Link to={LIST_PATH} className="back-link">‹ Baskets</Link>
         <div className="basket-head">
           <span className="disc disc-lg disc-count" aria-hidden="true">{n}</span>
           <div>
@@ -182,30 +186,30 @@ export function SetBasket() {
           {basket.tickers.map((t) => (
             <li key={t}>
               <StockLogo symbol={t} size={44} />
-              <span className="row-sub fig">{t}</span>
+              <span className={named ? 'row-sub fig' : 'sr-only'}>{t}</span>
             </li>
           ))}
         </ul>
         <p className="legal">
           {basket.blurb} These are Coinbase stock tokens on Base.{terms ? ` About ${money(terms.positionCents / BigInt(n))} of each, bought together at today's prices.` : ''}
         </p>
+        {basket.why && <p className="legal"><strong>Why we made it.</strong> {basket.why}</p>}
 
-        <div style={{ marginTop: 'var(--space-8)' }}>
+        <div className="field" style={{ marginTop: 'var(--space-8)' }}>
           <h2 className="label" id="amount-h">How much to buy</h2>
-          <div className="chips" role="group" aria-labelledby="amount-h" style={{ marginTop: 'var(--space-3)' }}>
+          <div className="chips chips-fill" role="group" aria-labelledby="amount-h">
             {chipsWithin(AMOUNT_CHIPS, limits).map((a) => (
               <button key={a} className="chip" aria-pressed={cents === BigInt(a) * 100n} onClick={() => setAmountText(String(a))}>
                 ${a.toLocaleString('en-US')}
               </button>
             ))}
           </div>
-          <label className="sr-only" htmlFor="amount">Amount in dollars</label>
-          <input id="amount" className="input" inputMode="numeric" style={{ marginTop: 'var(--space-3)' }} value={amountText}
-            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
-            onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
-          {amountError
+          <AmountSlider value={Number(amountText)} range={range} onChange={(a) => setAmountText(String(a))} describedBy="amount-help" />
+          {amountError || !range
             ? <p id="amount-help" className="field-error">{amountError}</p>
-            : <p id="amount-help" className="field-help">Whole dollars, from {usdCents(limits.min)} up to {usdCents(limits.max)} per plan, split equally across the {n} stock tokens.</p>}
+            : <p id="amount-help" className="field-help">
+                {range.max === range.min ? `Only $${range.min} fits today's limit` : `In $${range.step} steps, from $${range.min} to $${range.max.toLocaleString('en-US')}${limits.max < MAX_POSITION_CENTS ? ' today' : ''}`}, split equally across the {n} stock tokens.
+              </p>}
         </div>
       </section>
 
@@ -258,7 +262,7 @@ export function SetBasket() {
               {disabledReason && <p className="btn-reason">{disabledReason}</p>}
             </>
           ) : (
-            <WalletButton onInk={false} />
+            <WalletButton onInk={false} label="Connect to continue" />
           )}
           {sheet !== 'review' && <div style={{ marginTop: 'var(--space-3)' }}>{status}</div>}
         </div>
@@ -284,9 +288,9 @@ export function SetBasket() {
             </div>
             <div className="kv kv-total"><dt>Total you pay</dt><dd>{money(total)}</dd></div>
             <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">BasketBook {short(book)} ↗</a></dd></div>
-            <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM Own pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
+            <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM cash pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
           </dl>
-          <div className="sunken stack">
+          <div className="sunken">
             <p className="label">Your wallet will ask {asks === 1 ? 'once' : 'twice'}</p>
             {asks === 2 && <p>1. Allow USDC: {money(terms.payTodayCents)}, for this plan only.</p>}
             <p>{asks === 2 ? '2. ' : ''}Start plan: pays {money(terms.payTodayCents)} and buys the {n} stock tokens.</p>

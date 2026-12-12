@@ -1,14 +1,21 @@
-import { useEffect } from 'react';
+import { keepPreviousData } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAccount, useReadContract } from 'wagmi';
 import { network } from '../config';
-import { planBookClientAbi } from '../lib/abi';
-import { availabilityLabel, lowestRate, useOwnBaskets, yearlyRate } from '../lib/baskets';
+import { basketBookClientAbi, planBookClientAbi } from '../lib/abi';
+import { AVAILABILITY_LABEL, useOwnBaskets, waitsForFeed } from '../lib/baskets';
 import { price } from '../lib/format';
 import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { TodayColumn } from '../components/Price';
-import { StockLogo, stockName, tickerOf } from '../lib/stocks';
+import { LogoStrip, StockLogo, stockName } from '../lib/stocks';
+
+/** How many stocks the list shows before "Show N more stocks" (Paper artboard 10). */
+const FIRST_STOCKS = 4;
+
+/** Why baskets exist, in one breath. Each part is a fact of the contract: equal dollar parts, one purchase, one fee. */
+export const WHY_BASKETS = "We built baskets so you do not have to pick one company. One plan buys every stock token in the basket at once, in equal dollar parts, at today's prices, for one fee.";
 
 /** Smart landing (D3): a connected wallet with plans goes to Your plans once per visit. */
 function useSmartLanding() {
@@ -28,11 +35,23 @@ function useSmartLanding() {
   }, [ids.data, navigate]);
 }
 
-/** The lowest down payment and the lowest rate a stock offers (the two can be different terms, as for baskets). */
+/** A stock's longest plan, as one row can say it: its down payment, then how many payments follow. */
 function headline(stock: MenuStock) {
-  const down = Math.min(...stock.terms.map((t) => t.downBps));
-  const longest = Math.max(...stock.terms.map((t) => t.periods));
-  return { down: `from ${down / 100}% now`, then: network.testnet ? `then ${longest} hourly` : `from ${yearlyRate(lowestRate(stock.terms))}% a year` };
+  const longest = stock.terms.reduce((a, b) => (b.periods > a.periods || (b.periods === a.periods && b.downBps < a.downBps) ? b : a));
+  return { down: `${longest.downBps / 100}% now`, then: `then ${longest.periods} ${network.testnet ? 'hourly' : 'monthly'}` };
+}
+
+/**
+ * Whether a plan can start now, as BasketBook's own market-hours check answers it (the same read the baskets use).
+ * Undefined where there is no BasketBook or the read has not answered: the page then says nothing about the market.
+ */
+function useMarketOpen(): boolean | undefined {
+  const minute = BigInt(Math.floor(Date.now() / 60_000) * 60);
+  const closed = useReadContract({
+    address: network.basketBook ?? undefined, abi: basketBookClientAbi, functionName: 'marketClosed', args: [minute],
+    query: { enabled: !!network.basketBook, refetchInterval: 60_000, placeholderData: keepPreviousData },
+  });
+  return closed.data === undefined ? undefined : !closed.data;
 }
 
 export function Home() {
@@ -41,29 +60,39 @@ export function Home() {
   const stocks = menu.data?.stocks ?? [];
   const live = useStocks(stocks.map((s) => s.address));
   const prices = usePrices();
-  const baskets = useOwnBaskets();
+  // Baskets that can take a plan come first; the priced ones that cannot open yet follow (the order never jumps).
+  const baskets = [...useOwnBaskets()].sort((a, b) => Number(waitsForFeed(a.basket.key)) - Number(waitsForFeed(b.basket.key)));
+  const marketOpen = useMarketOpen();
+  const [allStocks, setAllStocks] = useState(false);
+  const hidden = allStocks ? 0 : Math.max(0, stocks.length - FIRST_STOCKS);
+  const hasBaskets = !!network.basketBook;
 
   return (
     <>
-      <section className="section" style={{ marginTop: 'var(--space-10)' }}>
+      <section className="section intro">
         <h1 className="display">
           Buy it today.
           <br />
-          <em>Pay in 3 or 6.</em>
+          <em>{hasBaskets ? 'Pay it off in parts.' : 'Pay in 3 or 6.'}</em>
         </h1>
-        <p className="lead" style={{ marginTop: 'var(--space-3)' }}>
-          Pay some now and we buy the whole position at today's price and hold it for you. No liquidation price. The most you can lose is what you've paid in.
+        <p className="intro-sub">
+          {hasBaskets && 'Start with a basket: a quarter now, three payments after, no interest. '}
+          No liquidation price. The most you can lose is what you've paid in.
         </p>
-        <p style={{ marginTop: 'var(--space-3)' }}><Link to="/plans">Have a plan? Manage it</Link></p>
+        {marketOpen !== undefined && (
+          <p className="market" data-open={marketOpen}><i aria-hidden="true" />US market {marketOpen ? 'open' : 'closed'}</p>
+        )}
       </section>
 
-      {/* Lium Own baskets, where BasketBook version 2 is set (the fees and the keep rule are that contract's terms).
-          There every basket is listed with its fee: one that cannot be bought yet says so; it is never hidden. */}
-      {network.basketBook && <section className="section" aria-labelledby="baskets-h">
+      {/* LIUM cash baskets come first (the owner's decision of 13 Dec 2026), where a BasketBook is set (the fees and
+          the keep rule are that contract's terms). Every basket is listed with its fee: one that cannot be bought yet
+          says so; it is never hidden. */}
+      {hasBaskets && <section className="section" aria-labelledby="baskets-h">
         <div className="section-head">
           <h2 id="baskets-h" className="label">Baskets <span className="pill" aria-hidden="true">New</span></h2>
           <span className="row-sub">25% down, 3 payments, no interest</span>
         </div>
+        <p className="section-lede">{WHY_BASKETS}</p>
         <ul className="rows">
           {baskets.map(({ basket: b, price: p, state }) => (
             <li key={b.key}>
@@ -71,27 +100,28 @@ export function Home() {
                 <span className="disc disc-count" style={{ width: 40, height: 40 }} aria-hidden="true">{b.tickers.length}</span>
                 <span className="row-main">
                   <span className="row-name">{b.name}</span>
-                  <span className="logo-strip" aria-hidden="true">
-                    {b.tickers.map((t) => <StockLogo key={t} symbol={t} size={20} />)}
-                  </span>
-                  <span className="row-sub">{b.tickers.join(' · ')}</span>
+                  <LogoStrip symbols={b.tickers} />
                 </span>
                 <span className="row-end">
                   <span className="fig">{p ? `$${p.feePer1000} per $1,000` : 'No price yet'}</span>
-                  <span className="row-sub">Fee · {availabilityLabel(state, b.key)}</span>
+                  <span className="row-sub">Fee · {AVAILABILITY_LABEL[state]}</span>
                 </span>
                 <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
                   <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
                 </svg>
-                <span className="sr-only">Set up a {b.name} plan</span>
+                <span className="sr-only">Set up a {b.name} plan: {b.tickers.join(', ')}</span>
               </Link>
             </li>
           ))}
         </ul>
+        <Link to="/request" className="more-link">Want a different mix? Ask for your own basket</Link>
       </section>}
 
-      <section className="section" aria-labelledby="stocks-h">
-        <h2 id="stocks-h" className="label">Stocks</h2>
+      <section className={hasBaskets ? 'section section-tight' : 'section'} aria-labelledby="stocks-h">
+        <div className="section-head">
+          <h2 id="stocks-h" className="label">{hasBaskets ? 'Single stocks' : 'Stocks'}</h2>
+          {hasBaskets && <span className="row-sub">One stock, 3 or 6 payments</span>}
+        </div>
         {menu.isError && <p className="notice notice-error">Prices are updating. Try again in a few minutes.</p>}
         {menu.data?.stale && <p className="notice">Prices are updating, so new plans are paused for a moment.</p>}
         <ul className="rows">
@@ -110,12 +140,14 @@ export function Home() {
             // Full: the room left cannot finance even the smallest plan ($50 at the lowest down payment).
             const full = live[i]?.room !== undefined && live[i].room! * 10_000n < 50_000_000n * BigInt(10_000 - minDown);
             const other = full ? stocks.find((o, j) => j !== i && live[j]?.room !== undefined && live[j].room! > 0n) : undefined;
+            if (i >= stocks.length - hidden) return null;
+            const name = stockName(s.symbol);
             return (
               <li key={s.address}>
                 <Link to={`/plan/${s.symbol}`} className="row stock-row">
                   <StockLogo symbol={s.symbol} size={40} />
                   <span className="row-main">
-                    <span className="row-name">{stockName(s.symbol)}</span>
+                    <span className="row-name">{name}</span>
                     <span className="row-sub">
                       {s.symbol} · {p !== undefined ? price(p) : '…'}
                     </span>
@@ -124,7 +156,7 @@ export function Home() {
                   <span className="row-end">
                     {full ? (
                       <>
-                        <span className="fig">Full for now</span>
+                        <span className="fig fig-full">Full for now</span>
                         <span className="row-sub">{other ? `try ${stockName(other.symbol)}` : 'back soon'}</span>
                       </>
                     ) : (
@@ -137,12 +169,17 @@ export function Home() {
                   <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
                     <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
                   </svg>
-                  <span className="sr-only">Start a {tickerOf(s.symbol)} plan</span>
+                  <span className="sr-only">Start {/^[AEIOU]/.test(name) ? 'an' : 'a'} {name} plan</span>
                 </Link>
               </li>
             );
           })}
         </ul>
+        {hidden > 0 && (
+          <button type="button" className="more-link" onClick={() => setAllStocks(true)}>
+            Show {hidden} more {hidden === 1 ? 'stock' : 'stocks'}
+          </button>
+        )}
       </section>
     </>
   );

@@ -1,6 +1,7 @@
 /**
- * The amount control (DT12): chips plus a typed dollar amount, clamped to the launch cap, the stock's per-plan
- * limit and the room left under the stock's cap, with a $50 minimum. Pure, so the clamp is unit-tested.
+ * The amount control (DT12): chips plus a slider in $50 steps (the owner's decision of 13 Dec 2026; a typed amount
+ * until then), held inside the launch cap, the stock's per-plan limit and the room left under the stock's cap, with a
+ * $50 minimum. Pure, so the limits and the stops are unit-tested.
  */
 export const UNITS_PER_CENT = 10_000n; // USDC has 6 decimals
 
@@ -60,10 +61,19 @@ export function amountError(cents: bigint | null, l: Limits): string | null {
   return null;
 }
 
-/** The value to put in the field when the buyer leaves it: anything above the maximum becomes the maximum. */
-export function clampCents(cents: bigint | null, l: Limits): bigint | null {
-  if (cents === null || l.max < l.min) return cents;
-  return cents > l.max ? l.max : cents;
+/** The slider moves in steps of this many dollars. */
+export const SLIDER_STEP = 50;
+
+/**
+ * The slider's stops, in dollars: every $50 from the smallest plan up to the last $50 step today's limits allow
+ * ($250 under a $259 limit). Null when no plan can start; the page then says why.
+ */
+export function sliderRange(l: Limits): { min: number; max: number; step: number } | null {
+  if (l.max < l.min) return null;
+  const step = BigInt(SLIDER_STEP) * 100n;
+  const min = ((l.min + step - 1n) / step) * step;
+  const max = (l.max / step) * step;
+  return max < min ? null : { min: Number(min / 100n), max: Number(max / 100n), step: SLIDER_STEP };
 }
 
 /** Chips the buyer can actually pick. */
@@ -71,9 +81,17 @@ export function chipsWithin(chips: number[], l: Limits): number[] {
   return chips.filter((a) => BigInt(a) * 100n >= l.min && BigInt(a) * 100n <= l.max);
 }
 
-/** The amount the field starts with: `preferred` dollars, or the largest chip (else the maximum) when the limit is lower. */
+/** The amount the slider starts at: `preferred` dollars, or the largest chip (else the last stop) when the limit is lower. */
 export function startAmount(preferred: number, chips: number[], l: Limits): string {
-  if (l.max < l.min || BigInt(preferred) * 100n <= l.max) return String(preferred);
+  const range = sliderRange(l);
+  if (!range || preferred <= range.max) return String(preferred);
   const within = chipsWithin(chips, l);
-  return within.length ? String(Math.max(...within)) : dollars(l.max).slice(1).replace(/,/g, '');
+  return String(within.length ? Math.max(...within) : range.max);
+}
+
+/** The amount shown: the buyer's pick while it is still one of the stops, otherwise the starting amount. */
+export function pickedOrStart(picked: string | null, preferred: number, chips: number[], l: Limits): string {
+  const range = sliderRange(l);
+  const n = picked === null ? NaN : Number(picked);
+  return range && n >= range.min && n <= range.max && (n - range.min) % range.step === 0 ? String(n) : startAmount(preferred, chips, l);
 }

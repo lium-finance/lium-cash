@@ -3,7 +3,7 @@ import { basketVol, couponWeights, findOnchainBasket, OWN_BASKETS, OWN_SETTINGS,
 
 const THOUSAND = 100_000n; // $1,000 in cents
 
-describe('Lium Own pricing line', () => {
+describe('LIUM cash pricing line', () => {
   // The nine numbers of the decision record (11 Dec 2026): fee and three coupons per $1,000 position.
   // Mag 7 is the record's "Megacap seven": fee $53 on the 10 December volatilities.
   it.each([

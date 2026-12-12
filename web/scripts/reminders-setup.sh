@@ -13,7 +13,7 @@
 #
 # The keys file holds three lines:
 #   RESEND_API_KEY=...          a Resend key with sending access
-#   REMINDER_FROM_EMAIL=...     a sender on a domain verified in Resend, e.g. "LIUM Own <reminders@example.com>"
+#   REMINDER_FROM_EMAIL=...     a sender on a domain verified in Resend, e.g. "LIUM cash <reminders@example.com>"
 #   TELEGRAM_BOT_TOKEN=...      from BotFather
 #
 # What it does:

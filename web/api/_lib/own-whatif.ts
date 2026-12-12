@@ -1,7 +1,7 @@
 import { OWN_SETTINGS, ownTerms, type OwnSettings } from './own-pricing.js';
 
 /**
- * "What happens if": the dollars each party ends with when a Lium Own basket plan stops under the keep rule, and
+ * "What happens if": the dollars each party ends with when a LIUM cash basket plan stops under the keep rule, and
  * when it is paid to the end, after the basket's price has moved. Arithmetic on the pricing rule only: it reads no
  * chain and no price feed, so it works while the market is closed. Figures, not advice.
  */
