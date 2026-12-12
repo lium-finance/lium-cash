@@ -55,11 +55,12 @@ show_state() {
   printf '    %-7s %14s %14s %16s %16s\n' token 'Safe wallet' 'Safe waiting' 'plan 3 wallet' 'plan 3 waiting'
   for i in 0 1 2 3 4 5 6; do printf '    %-7s %14s %14s %16s %16s\n' "${NAMES[$i]}" "$(tok "${SW[$i]}")" "$(tok "${SC[$i]}")" "$(tok "${WW[$i]}")" "$(tok "${WC[$i]}")"; done
 }
-# keeper <dry|send> <command>: what it prints goes to $OUT and to the screen
+# keeper <dry|send> <command>: what it prints goes to $OUT and to the screen. A keeper that ends with an error is a failed check.
 keeper() {
-  local extra=(DRY_RUN=true); [ "$1" = send ] && extra=(DRY_RUN=false KEEPER_PRIVATE_KEY="$K")
-  OUT=$(cd keeper && env -i PATH="$PATH" HOME="$HOME" KEEPER_CHAIN_ID=8453 KEEPER_RPC_URL="$R" PLANBOOK_ADDRESS="$PB" PRICING_ENABLED=false "${extra[@]}" "$PY" -m lium_keeper "$2" 2>&1; echo "exit code: $?")
-  echo "$OUT" | sed 's/^/    | /'
+  local extra=(DRY_RUN=true) rc; [ "$1" = send ] && extra=(DRY_RUN=false KEEPER_PRIVATE_KEY="$K")
+  OUT=$(cd keeper && env -i PATH="$PATH" HOME="$HOME" KEEPER_CHAIN_ID=8453 KEEPER_RPC_URL="$R" PLANBOOK_ADDRESS="$PB" PRICING_ENABLED=false "${extra[@]}" "$PY" -m lium_keeper "$2" 2>&1); rc=$?
+  { echo "$OUT"; echo "exit code: $rc"; } | sed 's/^/    | /'
+  [ $rc = 0 ] || check no "The keeper ended without an error (its exit code was $rc)"
 }
 lines() { echo "$OUT" | grep -c "$1"; }
 
@@ -145,6 +146,7 @@ echo
 echo "8. The daily report"
 echo "-------------------"
 keeper dry report
+check "$(is "$(lines 'daily report, basket plans')" 1)" "The report has its part for the basket contract"
 
 echo
 if [ $FAIL = 0 ]; then echo "RESULT: all $PASS checks passed."; else echo "RESULT: $FAIL of $((PASS+FAIL)) checks FAILED."; exit 1; fi

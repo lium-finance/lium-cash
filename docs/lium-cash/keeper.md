@@ -304,7 +304,7 @@ script/keeper-fork.sh http://127.0.0.1:8611
 ```
 Runs the keeper on that fork. It needs the keeper's Python packages (`keeper/.venv`, or `python3` with `keeper/requirements.txt` installed). The dates it prints use the macOS `date` command.
 
-**Result, 12 Dec 2026:** all 17 checks passed. The output is in `docs/lium-cash/fork-run-web-app-and-keeper-2026-12-12.txt`, Part C.
+**Result, 12 Dec 2026:** all 18 checks passed. The output is in `docs/lium-cash/fork-run-web-app-and-keeper-2026-12-12.txt`, Part C. A keeper that ends with an error counts as a failed check.
 - **Dry run:** it lists what it would send and sends nothing.
 - **Before the payment date, sending:** it stops no plan. It sends the Safe its USDC and its tokens from a stopped plan, and sends the open plan's buyer the tokens already paid for.
 - **Two minutes before the plan can be stopped:** it does not stop it.
