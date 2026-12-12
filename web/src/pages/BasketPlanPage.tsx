@@ -268,7 +268,7 @@ export function BasketPlanPage() {
 
       <section className="section" aria-labelledby="chain-h">
         <h2 id="chain-h" className="label">On chain</h2>
-        <p className="chain-row"><span>Held in BasketBook</span><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">{short(book)} ↗</a></p>
+        <p className="chain-row"><span>Held in the contract</span><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">{short(book)} ↗</a></p>
         <p className="chain-row"><span>Plan number</span><span>{String(p.id)}</span></p>
       </section>
       <p className="legal section">{DISCLOSURE}</p>

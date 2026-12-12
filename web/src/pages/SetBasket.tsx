@@ -266,8 +266,8 @@ export function SetBasket() {
           {sheet !== 'review' && <div style={{ marginTop: 'var(--space-3)' }}>{status}</div>}
           {/* Under the button: the review sheet says the same above "Pay", and the button stays on the first screen. */}
           <p className="legal" style={{ margin: 'var(--space-2) 0 0' }}>
-            No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder, and you owe nothing more.
-            {terms ? ` Fees were set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000, 'UTC')}.` : ''} {DISCLOSURE}
+            No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder who paid for them, and you owe nothing more.
+            {terms ? ` This basket's fee was last set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000, 'UTC')}.` : ''} {DISCLOSURE}
           </p>
         </div>
       </section>
@@ -291,7 +291,7 @@ export function SetBasket() {
               <dd>{equal ? `${count} × ${money(terms.instalmentCents[0])}` : `${count} payments, ${money(terms.principalCents)} in all`}, from {onDay(terms.price.dueDays[0])}</dd>
             </div>
             <div className="kv kv-total"><dt>Total you pay</dt><dd>{money(total)}</dd></div>
-            <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">BasketBook {short(book)} ↗</a></dd></div>
+            <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">the contract {short(book)} ↗</a></dd></div>
             <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM cash pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
           </dl>
           <div className="sunken">
