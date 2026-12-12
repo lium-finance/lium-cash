@@ -172,7 +172,7 @@ export function BasketPlanPage() {
               <div className="ink-rule stack">
                 {waiting.length > 0 ? (
                   <>
-                    <p className="label">Waiting to be sent to your wallet</p>
+                    <p className="label">Waiting to be sent to your wallet, across your basket plans</p>
                     <p className="fig" role="status">{waitingText}</p>
                     {mine ? (
                       <>
