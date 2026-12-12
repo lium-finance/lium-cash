@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountError, amountLimits, chipsWithin, parseCents, pickedOrStart, sliderRange, startAmount } from './amount';
+import { amountError, amountLimits, BASKET_START, chipsWithin, parseCents, pickedOrStart, sliderRange, startAmount } from './amount';
 
 const base = { minCents: 5_000n, launchMaxCents: 100_000n, downBps: 2500 };
 
@@ -67,6 +67,14 @@ describe('amount control (DT12)', () => {
     expect(pickedOrStart('175', 1000, chips, l)).toBe('250'); // not a stop
     expect(pickedOrStart('50', 1000, chips, { ...l, max: 8_000n })).toBe('50');
     expect(pickedOrStart(null, 1000, chips, { ...l, max: 8_000n })).toBe('50'); // no chip fits: the last stop
+  });
+
+  it('a basket page opens on $100, the plan the homepage shows, not on the largest amount that fits', () => {
+    // 13 Dec 2026: about $259 of new plans fitted, the page opened on $250, and one buyer who kept it left room for no one.
+    const chips = [100, 250, 500, 1000];
+    const l = { min: 5_000n, max: 25_900n, reason: 'funds' as const };
+    expect(pickedOrStart(null, BASKET_START, chips, l)).toBe('100');
+    expect(pickedOrStart(null, BASKET_START, chips, { ...l, max: 8_000n })).toBe('50'); // under $100 fits: the last stop
   });
 
   it('starts the slider at an amount a plan can start with', () => {
