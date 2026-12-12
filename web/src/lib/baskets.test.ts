@@ -192,7 +192,10 @@ describe('whether a basket can take a plan', () => {
     expect(closedReason('open')).toBeNull();
     expect(closedReason('not-open')).toMatch(/^Not open yet\./);
     expect(closedReason('not-open', 'big-tech-five')).toMatch(/^Not open yet\./);
-    for (const key of ['calm-four', 'nvda-barbell']) expect(closedReason('not-open', key)).toMatch(/^No reference price feed yet\./);
+    for (const key of ['calm-four', 'nvda-barbell']) {
+      expect(closedReason('not-open', key)).toMatch(/^Not open yet\. Not every stock token in this basket has an official price on Base yet, and a plan needs one for each\. /);
+      expect(closedReason('not-open', key)).not.toMatch(/feed/);
+    }
     expect(closedReason('open', 'calm-four')).toBeNull();
     expect(waitsForFeed('calm-four')).toBe(true);
     expect(waitsForFeed('mag-seven')).toBe(false);

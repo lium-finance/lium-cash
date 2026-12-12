@@ -186,18 +186,19 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
 
 /** Priced baskets that cannot open until every one of their stock tokens has a reference price feed. */
 const NO_FEED_YET = new Set(['calm-four', 'nvda-barbell']);
-const NO_FEED = 'No reference price feed yet';
+/** The same, as a buyer would say it: "official price" is the app's word for the reference price feed. */
+const NO_FEED = 'Not every stock token in this basket has an official price on Base yet, and a plan needs one for each. ';
 
 /** True for a priced basket that cannot take plans yet. The list puts these after the baskets that can. */
 export const waitsForFeed = (key: string): boolean => NO_FEED_YET.has(key);
 
-/** Why a plan cannot start in this basket (by its key) now, for the line under the disabled button. Null when it can. */
+/** Why a plan cannot start in this basket (by its key) now, for the top of its page and the line under the disabled button. Null when it can. */
 export function closedReason(a: Availability, key?: string): string | null {
   switch (a) {
     case 'open': return null;
     case 'checking': return 'Checking this basket…';
     case 'unavailable': return "We can't check this basket right now. Try again in a few minutes.";
-    case 'not-open': return `${key && NO_FEED_YET.has(key) ? NO_FEED : 'Not open yet'}. The price is shown so you can plan; nothing can be bought in this basket today.`;
+    case 'not-open': return `Not open yet. ${key && NO_FEED_YET.has(key) ? NO_FEED : ''}The price is shown so you can plan; nothing can be bought in this basket today.`;
     case 'full': return 'This basket is full for now. Try another basket or come back later.';
     case 'closed': return 'New plans start while the US market is open, Monday to Friday.';
   }
