@@ -49,7 +49,7 @@
 .lp-nav nav a:not(.lp-btn) { position: relative; color: var(--on-ink-muted); font-size: var(--text-body); line-height: 18px; text-decoration: none; }
 .lp-hero-body, .lp-hero-text { display: flex; flex-direction: column; gap: var(--space-5); }
 .lp-hero-body { padding-top: var(--space-8); }
-.lp-badge { display: flex; align-items: center; gap: var(--space-2); width: fit-content; height: 28px; padding: 0 var(--space-3); border: 1px solid var(--on-ink-line); border-radius: var(--radius-full); font-family: var(--font-mono); font-weight: 600; font-size: 11px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
+.lp-badge { display: flex; align-items: center; gap: var(--space-2); width: fit-content; height: 28px; padding: 0 var(--space-3); border: 1px solid var(--on-ink-line); border-radius: var(--radius-full); font-family: var(--font-mono); font-weight: 600; font-size: var(--text-label); line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
 .lp-badge i { width: 8px; height: 8px; border-radius: 2px; background: var(--on-ink); flex-shrink: 0; }
 
 .lp-plan { border: 0; padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-5); }
@@ -99,7 +99,7 @@
 .lp-basket-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-4); }
 .lp-basket-head > div { flex: 1; display: flex; flex-direction: column; gap: var(--space-1); }
 .lp-basket .disc { width: 40px; height: 40px; }
-.lp-tickers { font-family: var(--font-mono); font-weight: 500; font-size: 11px; line-height: 16px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.lp-tickers { font-family: var(--font-mono); font-weight: 500; font-size: var(--text-label); line-height: 16px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
 .lp-basket-foot { display: flex; align-items: flex-end; justify-content: space-between; padding: var(--space-4); border-top: 1px solid var(--hairline); }
 .lp-stats div { display: flex; flex-direction: column; gap: var(--space-1); }
 .lp-stats dd { font-family: var(--font-display); font-size: 40px; line-height: 44px; }
