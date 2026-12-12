@@ -105,7 +105,6 @@ test.describe('with the test buyer wallet', () => {
     const go = sheet.getByRole('button', { name: 'Continue to pay' });
     await expect(go).toBeDisabled();
     await sheet.getByRole('checkbox').check();
-    await sheet.getByRole('button', { name: 'I understand' }).click();
     await expect(go).toBeEnabled();
     await axe(page);
     await shot(page, 'access-sheet');
@@ -202,7 +201,6 @@ test.describe('with the test buyer wallet', () => {
     if (await sheet.isVisible().catch(() => false)) {
       if (await sheet.getByRole('checkbox').isEnabled()) {
         await sheet.getByRole('checkbox').check();
-        await sheet.getByRole('button', { name: 'I understand' }).click();
       }
       await sheet.getByRole('button', { name: 'Continue to pay' }).click();
     }

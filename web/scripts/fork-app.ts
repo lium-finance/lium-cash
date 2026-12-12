@@ -497,7 +497,6 @@ async function main() {
       await shot('access-sheet');
       check(await page.locator('#invite').count() === 0 && !says(await pageText(), 'Invite'), 'The first-plan sheet asks for no invite code');
       await page.locator('label.ack input').check();
-      await button('I understand').click();
       await shot('access-sheet-done');
       await button('Continue to pay').click();
     }

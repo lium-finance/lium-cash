@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAccount, useReadContract } from 'wagmi';
 import { network } from '../config';
 import { basketBookClientAbi, planBookClientAbi } from '../lib/abi';
-import { AVAILABILITY_LABEL, useOwnBaskets, waitsForFeed } from '../lib/baskets';
+import { AVAILABILITY_LABEL, lowestRate, useOwnBaskets, waitsForFeed, yearlyRate } from '../lib/baskets';
 import { price } from '../lib/format';
 import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
@@ -15,7 +15,7 @@ import { LogoStrip, StockLogo, stockName } from '../lib/stocks';
 const FIRST_STOCKS = 4;
 
 /** Why baskets exist, in one breath. Each part is a fact of the contract: equal dollar parts, one purchase, one fee. */
-export const WHY_BASKETS = "We built baskets so you do not have to pick one company. One plan buys every stock token in the basket at once, in equal dollar parts, at today's prices, for one fee.";
+export const WHY_BASKETS = "A basket spreads one plan across several companies, so you don't have to pick one. Every stock token in it is bought at once, in equal dollar parts, at today's prices, for one fee.";
 
 /** Smart landing (D3): a connected wallet with plans goes to Your plans once per visit. */
 function useSmartLanding() {
@@ -65,22 +65,27 @@ export function Home() {
   const marketOpen = useMarketOpen();
   const [allStocks, setAllStocks] = useState(false);
   const hidden = allStocks ? 0 : Math.max(0, stocks.length - FIRST_STOCKS);
+  /** The lowest yearly rate any single stock offers; Infinity until the menu has loaded. */
+  const fromRate = Math.min(...stocks.map((s) => lowestRate(s.terms)));
   const hasBaskets = !!network.basketBook;
 
   return (
     <>
       <section className="section intro">
         <h1 className="display">
-          Buy it today.
+          {hasBaskets ? 'Choose a basket.' : 'Buy it today.'}
           <br />
-          <em>{hasBaskets ? 'Pay it off in parts.' : 'Pay in 3 or 6.'}</em>
+          <em>{hasBaskets ? 'Pay in four.' : 'Pay in 3 or 6.'}</em>
         </h1>
         <p className="intro-sub">
-          {hasBaskets && 'Start with a basket: a quarter now, three payments after, no interest. '}
-          No liquidation price. The most you can lose is what you've paid in.
+          {hasBaskets
+            ? "25% and a one-time fee today, then three payments with no interest. Stop any time and keep what you've paid for. The most you can lose is what you've paid in."
+            : "No liquidation price. The most you can lose is what you've paid in."}
         </p>
         {marketOpen !== undefined && (
-          <p className="market" data-open={marketOpen}><i aria-hidden="true" />US market {marketOpen ? 'open' : 'closed'}</p>
+          <p className="market" data-open={marketOpen}>
+            <i aria-hidden="true" />US market {marketOpen ? 'open' : baskets.some((b) => b.closedHours && b.state === 'open') ? 'closed · baskets open' : 'closed'}
+          </p>
         )}
       </section>
 
@@ -93,7 +98,7 @@ export function Home() {
           <span className="row-sub">25% down, 3 payments, no interest</span>
         </div>
         <p className="section-lede">{WHY_BASKETS}</p>
-        <ul className="rows">
+        <ul className="rows rows-2">
           {baskets.map(({ basket: b, price: p, state }) => (
             <li key={b.key}>
               <Link to={`/basket/${b.key}`} className="row basket-row">
@@ -104,7 +109,7 @@ export function Home() {
                 </span>
                 <span className="row-end">
                   <span className="fig">{p ? `$${p.feePer1000} per $1,000` : 'No price yet'}</span>
-                  <span className="row-sub">Fee · {AVAILABILITY_LABEL[state]}</span>
+                  <span className="row-sub">{state === 'open' ? 'Fee, paid once' : `Fee · ${AVAILABILITY_LABEL[state]}`}</span>
                 </span>
                 <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
                   <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
@@ -114,7 +119,7 @@ export function Home() {
             </li>
           ))}
         </ul>
-        <Link to="/request" className="more-link">Want a different mix? Ask for your own basket</Link>
+        <Link to="/request" className="more-link">Want a different mix? Build your own basket</Link>
       </section>}
 
       <section className={hasBaskets ? 'section section-tight' : 'section'} aria-labelledby="stocks-h">
@@ -122,9 +127,15 @@ export function Home() {
           <h2 id="stocks-h" className="label">{hasBaskets ? 'Single stocks' : 'Stocks'}</h2>
           {hasBaskets && <span className="row-sub">One stock, 3 or 6 payments</span>}
         </div>
+        {/* Said here because the baskets above charge no interest and these plans do. */}
+        {hasBaskets && Number.isFinite(fromRate) && (
+          <p className="section-lede">
+            Unlike a basket, a single-stock plan charges interest: from {yearlyRate(fromRate)}% a year.
+          </p>
+        )}
         {menu.isError && <p className="notice notice-error">Prices are updating. Try again in a few minutes.</p>}
         {menu.data?.stale && <p className="notice">Prices are updating, so new plans are paused for a moment.</p>}
-        <ul className="rows">
+        <ul className="rows rows-2">
           {menu.isLoading &&
             [0, 1, 2].map((i) => (
               <li key={i} className="row" aria-hidden="true">

@@ -1,7 +1,7 @@
 # LIUM cash
 
-LIUM cash is buy now, pay later for stock tokens on Base. A person buys a stock with a plan: part is paid at the
-start and the rest in scheduled payments. Payments are never taken automatically.
+LIUM cash is buy now, pay later for stock tokens on Base. A person buys a basket of stock tokens, or one stock, with
+a plan: part is paid at the start and the rest in scheduled payments. Payments are never taken automatically.
 
 An AI agent can read a wallet's plans here, remind the person, and prepare a payment for the person to approve.
 Everything below is public chain data. There is no sign-in and no key.
@@ -38,7 +38,7 @@ plan. A customer who stops keeps the tokens already paid for; the unpaid tokens 
 - Any wallet can pay a plan's next payment. Each send pays exactly one payment, so never send it twice.
 - The payment step names the plan, not a payment number. Right before sending, read the plan again: if `paymentsMade` has gone up since the steps were prepared, someone has paid already and the step would pay the following payment.
 - Get the person's approval before sending anything. Read the plan again afterwards.
-- A payment still unpaid after `lastDayToPay` means the plan can be ended and the stock split at that day's price.
+- A payment still unpaid after `lastDayToPay` means the plan can be ended and the stock split at that day's price. A basket plan ends by the keep rule instead: the customer keeps the tokens already paid for, and no price is read.
 
 ## For people
 

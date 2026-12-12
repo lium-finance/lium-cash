@@ -11,7 +11,7 @@ import { Sheet } from '../components/Sheet';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { BASKET_START, chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT, type Limits } from '../lib/amount';
-import { basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
+import { AVAILABILITY_LABEL, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
 import { date, short, usd } from '../lib/format';
 import { hasLogo, StockLogo } from '../lib/stocks';
 import { contractError, feeLine, isAboveBand, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
@@ -76,6 +76,8 @@ export function SetBasket() {
         : isConnected && tx.needsEth ? `You need a little ${network.testnet ? 'Base Sepolia ' : ''}ETH in this wallet for the network fee (about $0.01).`
           : null;
   const disabledReason = blocked ?? walletReason;
+  // Said first, above the amount: a basket that cannot take a plan today, whatever the amount or the wallet.
+  const cannot = view.state === 'checking' || view.state === 'full' ? null : closedReason(view.state, key);
   const asks = tx.batches || (allowance.data ?? 0n) >= (payToday ?? 0n) ? 1 : 2;
 
   async function getQuote(): Promise<OwnQuoteResponse | null> {
@@ -182,6 +184,7 @@ export function SetBasket() {
             <p className="row-sub fig" style={{ margin: 0 }}>{n} stock tokens · equal parts</p>
           </div>
         </div>
+        {cannot && <p className="notice" role="status">{cannot}</p>}
         <ul className="logo-row" aria-label="In this basket">
           {basket.tickers.map((t) => (
             <li key={t}>
@@ -247,24 +250,25 @@ export function SetBasket() {
               </dl>
             </>
           )}
-          <p className="legal" style={{ margin: 'var(--space-2) 0 var(--space-4)' }}>
-            No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder, and you owe nothing more.
-            {terms ? ` Fees were set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000)}.` : ''} {DISCLOSURE}
-          </p>
           {view.closedHours && view.state === 'open' && (
-            <div className="sunken" style={{ marginBottom: 'var(--space-3)' }}><p>{closedHoursNote(view.bandBps)}</p></div>
+            <div className="sunken" style={{ margin: 'var(--space-2) 0 var(--space-3)' }}><p>{closedHoursNote(view.bandBps)}</p></div>
           )}
           {blocked || isConnected ? (
             <>
               <button className="btn btn-primary" disabled={!!disabledReason} onClick={() => setSheet(access.data?.ready && ack ? 'review' : 'access')}>
                 Review and pay{terms ? ` ${money(terms.payTodayCents)}` : ''}
               </button>
-              {disabledReason && <p className="btn-reason">{disabledReason}</p>}
+              {disabledReason && <p className="btn-reason">{cannot ? `${AVAILABILITY_LABEL[view.state]}.` : disabledReason}</p>}
             </>
           ) : (
             <WalletButton onInk={false} label="Connect to continue" />
           )}
           {sheet !== 'review' && <div style={{ marginTop: 'var(--space-3)' }}>{status}</div>}
+          {/* Under the button: the review sheet says the same above "Pay", and the button stays on the first screen. */}
+          <p className="legal" style={{ margin: 'var(--space-2) 0 0' }}>
+            No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder who paid for them, and you owe nothing more.
+            {terms ? ` This basket's fee was last set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000, 'UTC')}.` : ''} {DISCLOSURE}
+          </p>
         </div>
       </section>
 
@@ -287,7 +291,7 @@ export function SetBasket() {
               <dd>{equal ? `${count} × ${money(terms.instalmentCents[0])}` : `${count} payments, ${money(terms.principalCents)} in all`}, from {onDay(terms.price.dueDays[0])}</dd>
             </div>
             <div className="kv kv-total"><dt>Total you pay</dt><dd>{money(total)}</dd></div>
-            <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">BasketBook {short(book)} ↗</a></dd></div>
+            <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">the contract {short(book)} ↗</a></dd></div>
             <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM cash pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
           </dl>
           <div className="sunken">

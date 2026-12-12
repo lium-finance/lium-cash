@@ -22,6 +22,7 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
  * to Pay once every step shown is done. On Base the Coinbase step is left out while the service has that check
  * switched off. `rule` replaces the sentences about how a plan works
  * (basket plans end by the keep rule, not by a split at that day's price); the country sentence stays.
+ * The tick is the acknowledgement, and "Continue to pay" records it for this wallet.
  */
 export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onClose, rule }: {
   wallet: Address;
@@ -53,7 +54,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
   const a = access;
   const inviteDone = a?.invite === 'ok' || a?.invite === 'off';
   const coinbaseDone = a?.coinbase === 'ok' || a?.coinbase === 'off';
-  const ready = !!a?.ready && ack;
+  const ready = !!a?.ready && (ack || ticked);
 
   return (
     <Sheet labelledBy="access-h" onClose={onClose}>
@@ -98,7 +99,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
             )}
           </Step>
         )}
-        <Step done={ack} title="How it works">
+        <Step done={ack || ticked} title="How it works">
           <label className="ack">
             <input type="checkbox" checked={ticked || ack} disabled={ack} onChange={(e) => setTicked(e.target.checked)} />
             <span>
@@ -106,11 +107,10 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
               I'm not in the United States or the United Kingdom.
             </span>
           </label>
-          {!ack && <button className="btn btn-outline btn-sm" style={{ marginTop: 'var(--space-2)' }} disabled={!ticked} onClick={onAck}>I understand</button>}
         </Step>
       </ol>
       {checking && <p className="row-sub" role="status">Checking…</p>}
-      <button className="btn btn-primary" disabled={!ready} onClick={onReady}>Continue to pay</button>
+      <button className="btn btn-primary" disabled={!ready} onClick={() => { if (!ack) onAck(); onReady(); }}>Continue to pay</button>
       <button className="btn btn-outline" onClick={onClose}>Not now</button>
     </Sheet>
   );
