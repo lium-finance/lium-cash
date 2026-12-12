@@ -234,6 +234,7 @@ The reminder settings are pushed by `web/scripts/reminders-setup.sh`, which also
 
 - **400** a mix that cannot be considered. **409** a mix that is already a basket. **429** more than one request a minute from one caller. **503** no store.
 - A caller counts once per mix in 30 days. The caller's address is hashed before it is used as a key; the store never holds it.
+- The page `/request` is blocked in the United States and the United Kingdom with the other new-plan pages (`web/middleware.ts`). The service itself does not read the country.
 - The team reads and decides with `node web/scripts/basket-requests.mjs list | approve <MIX> | decline <MIX>`. Approving records the decision only: opening a basket is still a change to `own-pricing.ts` and a listing in BasketBook.
 
 ## Invites
