@@ -401,3 +401,4 @@ Every interactive component has these states:
 | 2026-11-30 | Page wash stops at #EDEDED; legal text in graphite | Paper's #E5E5E5 wash failed 4.5:1 for 11-13px grey text (D15) |
 | 2026-11-30 | Inter self-hosted from Fontsource | The Google Fonts build drops OpenType features |
 | 2026-12-12 | Renamed LIUM Own to LIUM cash; "LIUM" in Space Grotesk 700, "cash" lower case in Instrument Serif | Owner's brand rule: the product sits under the LIUM brand, so the word "LIUM" uses LIUM's face and everything else keeps this system |
+| 2026-12-12 | lium.cash homepage (`pages/Landing.tsx`) built from the Paper artboards, behind `VITE_HOMEPAGE=on`; off by default | "/" is the list of stocks and baskets that people land on today, so the homepage does not take it until the owner says so. When on, the list moves to "/stocks" |

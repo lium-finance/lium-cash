@@ -8,11 +8,12 @@ import { WagmiProvider } from 'wagmi';
 import { Layout } from './components/Layout';
 import { BasketPlanPage } from './pages/BasketPlanPage';
 import { Home } from './pages/Home';
+import { Landing } from './pages/Landing';
 import { PlanPage } from './pages/PlanPage';
 import { Plans } from './pages/Plans';
 import { SetBasket } from './pages/SetBasket';
 import { SetPlan } from './pages/SetPlan';
-import { network, PRIVY_APP_ID } from './config';
+import { HOMEPAGE, network, PRIVY_APP_ID } from './config';
 import { wagmiConfig } from './wagmi';
 
 const queryClient = new QueryClient();
@@ -30,8 +31,10 @@ createRoot(document.getElementById('root')!).render(
       <QueryClientProvider client={queryClient}>
         <BrowserRouter>
           <Routes>
+            {/* The homepage has its own header and footer, so it sits outside the app's layout. */}
+            {HOMEPAGE && <Route index element={<Landing />} />}
             <Route element={<Layout />}>
-              <Route index element={<Home />} />
+              {HOMEPAGE ? <Route path="stocks" element={<Home />} /> : <Route index element={<Home />} />}
               <Route path="plan/:symbol" element={<SetPlan />} />
               {/* The basket screens state BasketBook version 2's terms, so they exist only where that contract is set. */}
               {network.basketBook && <Route path="basket/:key" element={<SetBasket />} />}

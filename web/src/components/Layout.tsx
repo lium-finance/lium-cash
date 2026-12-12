@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { NavLink, Outlet } from 'react-router-dom';
 import { parseAbi } from 'viem';
 import { useAccount, useConfig, useConnect, useDisconnect, useWriteContract } from 'wagmi';
-import { DOCS_URL, network } from '../config';
+import { DOCS_URL, LIST_PATH, network } from '../config';
 import { short } from '../lib/format';
 import { TX_SUFFIX, switchToAppChain } from '../lib/tx';
 import { Sheet } from './Sheet';
@@ -64,7 +64,7 @@ function TestUsdcButton() {
   );
 }
 
-function Mark() {
+export function Mark() {
   return (
     <svg width="28" height="28" viewBox="0 0 36 36" aria-hidden="true">
       <circle cx="18" cy="18" r="18" fill="var(--on-ink)" />
@@ -134,7 +134,7 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
 }
 
 const LINKS = [
-  { to: '/', label: 'Stocks', end: true },
+  { to: LIST_PATH, label: 'Stocks', end: true },
   { to: '/plans', label: 'Your plans', end: false },
 ];
 

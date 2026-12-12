@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAccount, usePublicClient, useReadContract } from 'wagmi';
 import { useQueryClient } from '@tanstack/react-query';
 import { ownTerms } from '../../api/_lib/own-pricing';
-import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
+import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { AccessSheet } from '../components/AccessSheet';
 import { WalletButton } from '../components/Layout';
 import { Sheet } from '../components/Sheet';
@@ -57,7 +57,7 @@ export function SetBasket() {
     return (
       <section className="section">
         <p>We don't have that basket.</p>
-        <Link to="/">See the stocks and baskets</Link>
+        <Link to={LIST_PATH}>See the stocks and baskets</Link>
       </section>
     );
   }
@@ -169,7 +169,7 @@ export function SetBasket() {
   return (
     <div className="two-col" style={{ marginTop: 'var(--space-4)' }}>
       <section aria-labelledby="basket-h" className="stack-4">
-        <Link to="/" className="back-link">‹ Stocks</Link>
+        <Link to={LIST_PATH} className="back-link">‹ Stocks</Link>
         <div className="basket-head">
           <span className="disc disc-lg disc-count" aria-hidden="true">{n}</span>
           <div>

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import type { Address, Hex } from 'viem';
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { paymentSchedule } from '../../api/_lib/schedule';
-import { AMOUNT_CHIPS, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
+import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
 import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT } from '../lib/amount';
 import { dateTime, duration, price, usd, usdCents } from '../lib/format';
@@ -92,7 +92,7 @@ export function SetPlan() {
     return (
       <section className="section">
         <p>That stock isn't offered right now.</p>
-        <Link to="/">See the stocks</Link>
+        <Link to={LIST_PATH}>See the stocks</Link>
       </section>
     );
   }

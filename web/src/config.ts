@@ -52,6 +52,12 @@ export const network: Network = {
 export const BUILDER_CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
 export const DOCS_URL = 'https://docs.lium.cash';
 /**
+ * The lium.cash homepage (pages/Landing.tsx) takes "/" when VITE_HOMEPAGE is "on", and the list of stocks and baskets
+ * moves to "/stocks". Off by default: "/" stays the list. Base only: the homepage states Base mainnet facts.
+ */
+export const HOMEPAGE = !network.testnet && import.meta.env.VITE_HOMEPAGE === 'on';
+export const LIST_PATH = HOMEPAGE ? '/stocks' : '/';
+/**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
  * for the privy-spike branch only; before merging, move it to VITE_PRIVY_APP_ID per Vercel environment.
  * Test network only: on Base a plan needs Coinbase verifications on the buyer's own wallet, and the account this

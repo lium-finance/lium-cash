@@ -4,7 +4,7 @@ import { WalletButton } from '../components/Layout';
 import { BASKET_STATUS, STATUS } from '../lib/abi';
 import { MoveToday } from '../components/Price';
 import { RemindersRow } from '../components/Reminders';
-import { network } from '../config';
+import { LIST_PATH, network } from '../config';
 import { basketName, planPercent, tickerFor, useBasketConfigs, useBasketPlanIds, useBasketPlans, type BasketConfig, type BasketPlanView } from '../lib/baskets';
 import { date, dateTime, timeLeft, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
@@ -169,7 +169,7 @@ export function Plans() {
           <div className="card stack">
             <p className="title">No plans yet</p>
             <p className="muted">Pick a stock or a basket to start your first plan.</p>
-            <Link to="/" className="btn btn-primary">See the stocks</Link>
+            <Link to={LIST_PATH} className="btn btn-primary">See the stocks</Link>
           </div>
         )}
         {address && sorted.some(isActive) && <RemindersRow wallet={address} />}
