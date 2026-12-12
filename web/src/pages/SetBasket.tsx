@@ -5,13 +5,14 @@ import { useQueryClient } from '@tanstack/react-query';
 import { ownTerms } from '../../api/_lib/own-pricing';
 import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { AccessSheet } from '../components/AccessSheet';
+import { AmountSlider } from '../components/AmountSlider';
 import { WalletButton } from '../components/Layout';
 import { Sheet } from '../components/Sheet';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
-import { chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT, type Limits } from '../lib/amount';
+import { chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT, type Limits } from '../lib/amount';
 import { basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
-import { date, short, usd, usdCents } from '../lib/format';
+import { date, short, usd } from '../lib/format';
 import { hasLogo, StockLogo } from '../lib/stocks';
 import { contractError, feeLine, isAboveBand, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
@@ -34,10 +35,11 @@ export function SetBasket() {
   const view = useOwnBaskets().find((v) => v.basket.key === key);
   const book = network.basketBook;
 
-  const [typed, setAmountText] = useState<string | null>(null);
+  const [picked, setAmountText] = useState<string | null>(null);
   const limits = view?.limits ?? LAUNCH;
-  // Until the buyer types, the field holds an amount a plan can start with.
-  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const range = sliderRange(limits);
+  // Until the buyer picks, the slider sits on an amount a plan can start with.
+  const amountText = pickedOrStart(picked, 1000, AMOUNT_CHIPS, limits);
   const cents = parseCents(amountText);
   const terms = cents !== null && cents > 0n ? ownTerms(key, cents) : null;
 
@@ -57,7 +59,7 @@ export function SetBasket() {
     return (
       <section className="section">
         <p>We don't have that basket.</p>
-        <Link to={LIST_PATH}>See the stocks and baskets</Link>
+        <Link to={LIST_PATH}>See the baskets and stocks</Link>
       </section>
     );
   }
@@ -172,7 +174,7 @@ export function SetBasket() {
   return (
     <div className="two-col" style={{ marginTop: 'var(--space-4)' }}>
       <section aria-labelledby="basket-h" className="stack-4">
-        <Link to={LIST_PATH} className="back-link">‹ Stocks</Link>
+        <Link to={LIST_PATH} className="back-link">‹ Baskets</Link>
         <div className="basket-head">
           <span className="disc disc-lg disc-count" aria-hidden="true">{n}</span>
           <div>
@@ -191,6 +193,7 @@ export function SetBasket() {
         <p className="legal">
           {basket.blurb} These are Coinbase stock tokens on Base.{terms ? ` About ${money(terms.positionCents / BigInt(n))} of each, bought together at today's prices.` : ''}
         </p>
+        {basket.why && <p className="legal"><strong>Why we made it.</strong> {basket.why}</p>}
 
         <div className="field" style={{ marginTop: 'var(--space-8)' }}>
           <h2 className="label" id="amount-h">How much to buy</h2>
@@ -201,16 +204,12 @@ export function SetBasket() {
               </button>
             ))}
           </div>
-          <label className="sr-only" htmlFor="amount">Amount in dollars</label>
-          <div className="input-box">
-            <span aria-hidden="true">$</span>
-            <input id="amount" inputMode="numeric" value={amountText}
-              aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
-              onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
-          </div>
-          {amountError
+          <AmountSlider value={Number(amountText)} range={range} onChange={(a) => setAmountText(String(a))} describedBy="amount-help" />
+          {amountError || !range
             ? <p id="amount-help" className="field-error">{amountError}</p>
-            : <p id="amount-help" className="field-help">Whole dollars, from {usdCents(limits.min)} up to {usdCents(limits.max)} per plan, split equally across the {n} stock tokens.</p>}
+            : <p id="amount-help" className="field-help">
+                {range.max === range.min ? `Only $${range.min} fits today's limit` : `In $${range.step} steps, from $${range.min} to $${range.max.toLocaleString('en-US')}${limits.max < MAX_POSITION_CENTS ? ' today' : ''}`}, split equally across the {n} stock tokens.
+              </p>}
         </div>
       </section>
 

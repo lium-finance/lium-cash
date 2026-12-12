@@ -228,6 +228,14 @@ Nothing is signed unless every check passed.
 
 The reminder settings are pushed by `web/scripts/reminders-setup.sh`, which also sets the keeper's side and registers the bot's webhook; see `docs/lium-cash/keeper.md`. The reminder opt-ins live in the same store as the invites.
 
+## Basket requests
+
+`POST /api/requests` takes `{ "tickers": ["AAPL", "NVDA", "TSLA"], "amountUsd": 250 }` from the "Build your own basket" page (`/request`): 2 to 7 of the ten stock tokens a basket can hold, each once, and an amount from $50 to $1,000 in $50 steps. It answers `{ ok, mix, state }`, where `state` is `pending` until the team decides. It needs only the store; it reads no chain and signs nothing.
+
+- **400** a mix that cannot be considered. **409** a mix that is already a basket. **429** more than one request a minute from one caller. **503** no store.
+- A caller counts once per mix in 30 days. The caller's address is hashed before it is used as a key; the store never holds it.
+- The team reads and decides with `node web/scripts/basket-requests.mjs list | approve <MIX> | decline <MIX>`. Approving records the decision only: opening a basket is still a change to `own-pricing.ts` and a listing in BasketBook.
+
 ## Invites
 
 Invites are off since 13 Dec 2026, so this section applies only when `REQUIRE_INVITE=true`. Issue codes with:

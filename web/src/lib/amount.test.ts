@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountError, amountLimits, chipsWithin, clampCents, parseCents, startAmount } from './amount';
+import { amountError, amountLimits, chipsWithin, parseCents, pickedOrStart, sliderRange, startAmount } from './amount';
 
 const base = { minCents: 5_000n, launchMaxCents: 100_000n, downBps: 2500 };
 
@@ -11,11 +11,10 @@ describe('amount control (DT12)', () => {
     for (const bad of ['', 'abc', '1.234', '-5', '12345678']) expect(parseCents(bad)).toBeNull();
   });
 
-  it('$2,500 is impossible: the launch cap holds, and leaving the field clamps it', () => {
+  it('$2,500 is impossible: the launch cap holds', () => {
     const l = amountLimits(base);
     expect(l).toEqual({ min: 5_000n, max: 100_000n, reason: 'launch' });
     expect(amountError(parseCents('2500'), l)).toBe('Up to $1,000 per plan during launch.');
-    expect(clampCents(parseCents('2500'), l)).toBe(100_000n);
     expect(amountError(100_000n, l)).toBeNull();
   });
 
@@ -50,7 +49,27 @@ describe('amount control (DT12)', () => {
     expect(amountLimits({ ...base, room: 100_000_000n, funded: 425_000_000n }).reason).toBe('room');
   });
 
-  it('starts the field at an amount a plan can start with', () => {
+  it('the slider moves in $50 steps, from $50 to the last step today\'s limit allows', () => {
+    const at = (max: bigint) => sliderRange({ min: 5_000n, max, reason: 'room' });
+    expect(sliderRange(amountLimits(base))).toEqual({ min: 50, max: 1000, step: 50 });
+    expect(at(25_900n)).toEqual({ min: 50, max: 250, step: 50 }); // a $259 limit: the last stop is $250
+    expect(at(51_309n)).toEqual({ min: 50, max: 500, step: 50 }); // $513.09
+    expect(at(8_000n)).toEqual({ min: 50, max: 50, step: 50 }); // under $100: one stop
+    expect(at(4_999n)).toBeNull(); // full: no stop at all
+  });
+
+  it('keeps the buyer\'s pick while it is still a stop, and falls back to the start when the limit drops below it', () => {
+    const chips = [100, 250, 500, 1000];
+    const l = { min: 5_000n, max: 25_900n, reason: 'room' as const };
+    expect(pickedOrStart(null, 1000, chips, l)).toBe('250');
+    expect(pickedOrStart('150', 1000, chips, l)).toBe('150');
+    expect(pickedOrStart('300', 1000, chips, l)).toBe('250'); // above today's last stop
+    expect(pickedOrStart('175', 1000, chips, l)).toBe('250'); // not a stop
+    expect(pickedOrStart('50', 1000, chips, { ...l, max: 8_000n })).toBe('50');
+    expect(pickedOrStart(null, 1000, chips, { ...l, max: 8_000n })).toBe('50'); // no chip fits: the last stop
+  });
+
+  it('starts the slider at an amount a plan can start with', () => {
     const chips = [100, 250, 500, 1000];
     expect(startAmount(1000, chips, amountLimits(base))).toBe('1000');
     const l = amountLimits({ ...base, funded: 425_000_000n });

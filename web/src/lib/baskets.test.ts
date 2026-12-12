@@ -4,8 +4,8 @@ import { ownTerms, ownTokens } from '../../api/_lib/own-pricing';
 import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import type { Limits } from './amount';
 import {
-  availability, availabilityLabel, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
-  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, wholeDollars, yearlyRate, type OwnQuoteResponse,
+  availability, AVAILABILITY_LABEL, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
+  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, waitsForFeed, wholeDollars, yearlyRate, type OwnQuoteResponse,
 } from './baskets';
 import { amountLimits } from './amount';
 
@@ -166,10 +166,10 @@ describe('whether a basket can take a plan', () => {
 
   it('version 2 stays closed while the market is closed; version 3 stays open', () => {
     expect(availability({ ...open, closed: true, buysWhileClosed: false })).toBe('closed');
-    expect(availabilityLabel('closed', 'big-tech-five')).toBe('Market closed');
+    expect(AVAILABILITY_LABEL.closed).toBe('Market closed');
     expect(closedReason('closed')).toBe('New plans start while the US market is open, Monday to Friday.');
     expect(availability({ ...open, closed: true, buysWhileClosed: true })).toBe('open');
-    expect(availabilityLabel('open', 'big-tech-five')).toBe('Open');
+    expect(AVAILABILITY_LABEL.open).toBe('Open');
     // Version 3 changes nothing else: a full basket is still full, a failed read still unavailable.
     expect(availability({ ...open, closed: true, buysWhileClosed: true, limits: { min: 5_000n, max: 4_999n, reason: 'room' } })).toBe('full');
     expect(availability({ ...open, closed: true, buysWhileClosed: true, failed: true })).toBe('unavailable');
@@ -193,9 +193,9 @@ describe('whether a basket can take a plan', () => {
     expect(closedReason('not-open', 'big-tech-five')).toMatch(/^Not open yet\./);
     for (const key of ['calm-four', 'nvda-barbell']) expect(closedReason('not-open', key)).toMatch(/^No reference price feed yet\./);
     expect(closedReason('open', 'calm-four')).toBeNull();
-    expect(availabilityLabel('not-open', 'calm-four')).toBe('No reference price feed yet');
-    expect(availabilityLabel('not-open', 'mag-seven')).toBe('Not open yet');
-    expect(availabilityLabel('open', 'calm-four')).toBe('Open');
+    expect(waitsForFeed('calm-four')).toBe(true);
+    expect(waitsForFeed('mag-seven')).toBe(false);
+    expect(AVAILABILITY_LABEL['not-open']).toBe('Not open yet'); // the list row; the basket page gives the exact reason
     for (const a of ['checking', 'unavailable', 'full', 'closed'] as const) expect(closedReason(a)).toBeTruthy();
   });
 });

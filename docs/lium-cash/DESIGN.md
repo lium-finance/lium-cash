@@ -337,6 +337,13 @@ Every interactive component has these states:
 - At least 44px tall, figures in Geist Mono.
 - Selected uses the ink gradient. Group them with `role="group"` and use `aria-pressed`.
 
+**Amount slider** (owner's decision, 13 Dec 2026; a typed amount until then):
+- A native range input in $50 steps, from $50 to the last $50 step today's limit allows ($250 under a $259 limit). It never offers an amount a plan cannot start with.
+- The chosen amount sits above the track in Geist Mono at 28px; the two ends sit below at 12px.
+- The part up to the thumb is ink, the rest of the track is `--faint` (3:1 on white). The thumb is a 28px ink disc; the input is 44px tall.
+- The amount chips stay above it: they pick an amount with one tap, so nobody has to drag.
+- With one stop, or no plan possible, the slider is switched off and the line under it says why.
+
 **Segmented control** (Pay in 3 / Pay in 6):
 - A radio group. Each option is 56px tall with its down payment as a second line.
 
@@ -403,3 +410,8 @@ Every interactive component has these states:
 | 2026-12-12 | Renamed LIUM Own to LIUM cash; "LIUM" in Space Grotesk 700, "cash" lower case in Instrument Serif | Owner's brand rule: the product sits under the LIUM brand, so the word "LIUM" uses LIUM's face and everything else keeps this system |
 | 2026-12-12 | lium.cash homepage (`pages/Landing.tsx`) built from the Paper artboards, behind `VITE_HOMEPAGE=on`; off by default | "/" is the list of stocks and baskets that people land on today, so the homepage does not take it until the owner says so. When on, the list moves to "/stocks" |
 | 2026-12-12 | The homepage is on by default on the Base build: "/" is the homepage and the list of stocks and baskets is at "/stocks". `VITE_HOMEPAGE=off` puts the list back on "/" | The owner's choice on 12 Dec 2026. The test network never routes the homepage, because it states Base mainnet facts |
+| 2026-12-13 | The amount is a slider in $50 steps, from $50 to today's limit (at most $1,000); the chips stay | The owner's choice on 13 Dec 2026, in place of the typed amount. The chips are the way to pick without dragging (WCAG 2.2, 2.5.7) |
+| 2026-12-13 | The list leads with baskets, then single stocks; baskets that can take a plan come before the two that cannot open yet; the tab is "Baskets" | The owner's choice on 13 Dec 2026: people should see the baskets first |
+| 2026-12-13 | A page to ask for a basket of your own (`/request`): pick 2 to 7 stock tokens, name an amount, send it for the team's review | The owner's choice on 13 Dec 2026. Buyer copy says "the LIUM cash team"; a request is not a plan and opens nothing by itself |
+| 2026-12-13 | No invite is needed to buy; the homepage and the first-plan sheet no longer mention one | The owner's choice on 13 Dec 2026. `REQUIRE_INVITE` is off by default and can be switched back on |
+| 2026-12-13 | Homepage and list copy rewritten around "Lock in today's price. Pay in four."; every figure is still computed | The owner asked for copy that sells harder. The facts, the risks and the disclosures are unchanged |

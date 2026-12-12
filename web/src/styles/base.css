@@ -82,12 +82,6 @@ a { color: inherit; }
 .input[aria-invalid='true'] { border-color: var(--danger); }
 /* The amount field: "$", the typed amount, and a note on the right. Paper sets the amount at 15px; it is 16px because
    an iPhone zooms the page when a field's text is smaller. */
-.input-box { display: flex; align-items: center; gap: var(--space-2); height: 48px; border: 1px solid var(--line-strong); border-radius: var(--radius-input); padding: 0 var(--space-4); background: var(--surface); font-family: var(--font-mono); font-weight: 500; font-size: 16px; line-height: 18px; }
-.input-box:focus-within { box-shadow: var(--focus-ring); }
-.input-box:has([aria-invalid='true']) { border-color: var(--danger); }
-.input-box input { flex: 1; min-width: 0; height: 100%; border: 0; padding: 0; background: none; font: inherit; }
-.input-box input:focus-visible { box-shadow: none; }
-.input-note { flex-shrink: 0; font-size: 15px; color: var(--muted); white-space: nowrap; }
 .field-error { color: var(--danger); font-size: var(--text-legal); line-height: 20px; margin: var(--space-2) 0 0; }
 .field-help { color: var(--graphite); font-size: var(--text-legal); line-height: 20px; margin: var(--space-2) 0 0; }
 
@@ -365,3 +359,33 @@ a { color: inherit; }
 .heading em { font-style: italic; opacity: 0.72; }
 .basket-deal { margin-top: var(--space-8); }
 @media (min-width: 1280px) { .basket-deal { margin-top: 0; } }
+
+/* The amount slider (the owner's decision of 13 Dec 2026): $50 steps. The part up to the thumb is ink; the rest of the
+   track is mid-grey (3:1 on white). The input is 44px tall, so the whole strip is the touch target. */
+.slider > * { margin: 0; }
+.slider-now { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); }
+.slider-now output { font-size: var(--text-figure-lg); line-height: 32px; }
+.slider-now span { font-size: 13px; line-height: 18px; color: var(--muted); }
+.slider input { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: var(--touch-min); margin: 0; padding: 0; background: none; cursor: pointer; }
+.slider input::-webkit-slider-runnable-track { height: 4px; border-radius: var(--radius-full); background: linear-gradient(to right, var(--ink) var(--fill), var(--faint) var(--fill)); }
+.slider input::-moz-range-track { height: 4px; border-radius: var(--radius-full); background: var(--faint); }
+.slider input::-moz-range-progress { height: 4px; border-radius: var(--radius-full); background: var(--ink); }
+.slider input::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 28px; height: 28px; margin-top: -12px; border-radius: 50%; border: 4px solid var(--surface); background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.slider input::-moz-range-thumb { box-sizing: border-box; width: 28px; height: 28px; border-radius: 50%; border: 4px solid var(--surface); background: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+.slider input:focus-visible { box-shadow: none; }
+.slider input:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 1px var(--ink), 0 0 0 3px var(--focus-inner), 0 0 0 5px var(--focus-outer); }
+.slider input:focus-visible::-moz-range-thumb { box-shadow: 0 0 0 1px var(--ink), 0 0 0 3px var(--focus-inner), 0 0 0 5px var(--focus-outer); }
+.slider input:disabled { cursor: not-allowed; }
+.slider input:disabled::-webkit-slider-thumb { background: var(--faint); box-shadow: 0 0 0 1px var(--faint); }
+.slider input:disabled::-moz-range-thumb { background: var(--faint); box-shadow: 0 0 0 1px var(--faint); }
+.slider-ends { display: flex; justify-content: space-between; font-size: var(--text-label); line-height: 16px; color: var(--graphite); }
+/* The sentence under a section's head on the list: why baskets exist. */
+.section-lede { margin: var(--space-2) 0 var(--space-1); max-width: 62ch; line-height: 23px; color: var(--graphite); }
+/* Ask for your own basket (13 Dec 2026): one column, the stock tokens as chips with their logo. */
+.request { max-width: var(--tablet-column); margin-left: auto; margin-right: auto; }
+.request > p { margin-bottom: 0; }
+.request .field { margin-top: var(--space-8); }
+.request .btn + .btn { margin-top: var(--space-3); }
+.chips-stock .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-3); }
+.chips-stock .chip:disabled { background: var(--surface-sunken); color: var(--muted); cursor: not-allowed; }
+.chips-stock .chip:disabled .disc { opacity: 0.4; }

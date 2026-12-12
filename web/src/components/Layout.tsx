@@ -155,7 +155,7 @@ export function WalletButton({ onInk = true, label = 'Connect' }: { onInk?: bool
 }
 
 const LINKS = [
-  { to: LIST_PATH, label: 'Stocks', end: true },
+  { to: LIST_PATH, label: network.basketBook ? 'Baskets' : 'Stocks', end: true },
   { to: '/plans', label: 'Your plans', end: false },
 ];
 

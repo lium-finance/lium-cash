@@ -5,12 +5,13 @@ import { useAccount, usePublicClient, useReadContract, useReadContracts } from '
 import { paymentSchedule } from '../../api/_lib/schedule';
 import { AMOUNT_CHIPS, LIST_PATH, MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { erc20Abi, planBookClientAbi } from '../lib/abi';
-import { amountError as checkAmount, amountLimits, chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT } from '../lib/amount';
-import { date, dateTime, duration, price, usd, usdCents } from '../lib/format';
+import { amountError as checkAmount, amountLimits, chipsWithin, parseCents, pickedOrStart, sliderRange, UNITS_PER_CENT } from '../lib/amount';
+import { date, dateTime, duration, price, usd } from '../lib/format';
 import { yearlyRate } from '../lib/baskets';
 import { useMarket, useMenu, useStocks } from '../lib/hooks';
 import { StockLogo, stockName } from '../lib/stocks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
+import { AmountSlider } from '../components/AmountSlider';
 import { PriceChart } from '../components/Price';
 import { feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 import { useFunded } from '../lib/plans';
@@ -47,7 +48,7 @@ export function SetPlan() {
   const periods = periodsPick !== null && lengths.includes(periodsPick) ? periodsPick : lengths[lengths.length - 1];
   const downs = useMemo(() => (stock?.terms ?? []).filter((t) => t.periods === periods).sort((a, b) => a.downBps - b.downBps), [stock, periods]);
   const term = downs.find((t) => t.downBps === downPick) ?? downs[0];
-  const [typed, setAmountText] = useState<string | null>(null);
+  const [picked, setAmountText] = useState<string | null>(null);
   const room = useReadContract({
     address: network.planBook!, abi: planBookClientAbi, functionName: 'capacityLeft', args: stock ? [stock.address] : undefined,
     query: { enabled: !!stock && !!network.planBook, refetchInterval: 60_000 },
@@ -57,8 +58,9 @@ export function SetPlan() {
     minCents: MIN_POSITION_CENTS, launchMaxCents: MAX_POSITION_CENTS, downBps: term?.downBps ?? 0,
     maxPrincipal: live?.config?.maxPrincipal, room: room.data as bigint | undefined, funded,
   });
-  // Until the buyer types, the field holds an amount a plan can start with.
-  const amountText = typed ?? startAmount(1000, AMOUNT_CHIPS, limits);
+  const range = sliderRange(limits);
+  // Until the buyer picks, the slider sits on an amount a plan can start with.
+  const amountText = pickedOrStart(picked, 1000, AMOUNT_CHIPS, limits);
   const cents = parseCents(amountText);
   const amountError = checkAmount(cents, limits);
 
@@ -220,15 +222,13 @@ export function SetPlan() {
               </button>
             ))}
           </div>
-          <label className="sr-only" htmlFor="amount">Amount in dollars</label>
-          <div className="input-box">
-            <span aria-hidden="true">$</span>
-            <input id="amount" inputMode="decimal" value={amountText}
-              aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
-              onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
-            {about && <span className="input-note">about {about} {stock.symbol}</span>}
-          </div>
-          {amountError ? <p id="amount-help" className="field-error">{amountError}</p> : <p id="amount-help" className="field-help">From {usdCents(limits.min)} up to {usdCents(limits.max)} per plan.</p>}
+          <AmountSlider value={Number(amountText)} range={range} onChange={(a) => setAmountText(String(a))}
+            note={about && `about ${about} ${stock.symbol}`} describedBy="amount-help" />
+          {amountError || !range
+            ? <p id="amount-help" className="field-error">{amountError}</p>
+            : <p id="amount-help" className="field-help">
+                {range.max === range.min ? `Only $${range.min} fits today's limit.` : `In $${range.step} steps, from $${range.min} to $${range.max.toLocaleString('en-US')}${limits.max < MAX_POSITION_CENTS ? ' today' : ''}.`}
+              </p>}
         </div>
 
         <fieldset className="field">

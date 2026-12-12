@@ -60,13 +60,12 @@ test('set your plan: chart with ranges, amount clamp, numbers from PlanBook', as
   await expect(page.locator('#deal-h + .fig')).toHaveText(await today);
   await expect(page.locator('.kv-total dd')).toHaveText(/^\$1,0\d\d\.\d\d$/);
 
+  // The amount is a slider in $50 steps: it cannot go under $50 or over the launch cap.
   const amount = page.getByLabel('Amount in dollars');
-  await amount.fill('2500');
-  await expect(page.locator('#amount-help')).toHaveText('Up to $1,000 per plan during launch.');
-  await amount.blur();
-  await expect(amount).toHaveValue('1,000');
-  await amount.fill('20');
-  await expect(page.locator('#amount-help')).toHaveText('The smallest plan is $50.');
+  await expect(amount).toHaveAttribute('min', '50');
+  await expect(amount).toHaveAttribute('max', '1000');
+  await amount.fill('500');
+  await expect(page.locator('#amount-help')).toHaveText('In $50 steps, from $50 to $1,000.');
   await amount.fill('1000');
   await axe(page);
   await shot(page, 'set-plan');

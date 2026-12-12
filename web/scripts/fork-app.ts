@@ -46,6 +46,7 @@ import menu from '../api/menu';
 import paymaster from '../api/paymaster';
 import quote from '../api/quote';
 import reminders from '../api/reminders';
+import requests from '../api/requests';
 import { basketBookClientAbi, erc20Abi } from '../src/lib/abi';
 
 const SAFE = getAddress('0x56055da65DB89Af96F996232Ab81e2b6611d9b4a');
@@ -243,7 +244,11 @@ async function main() {
   const kv = new Map<string, string>();
   function store([op, ...a]: string[]): { result?: unknown; error?: string } {
     if (op === 'GET') return { result: kv.get(a[0]) ?? null };
-    if (op === 'SET') { kv.set(a[0], a[1]); return { result: 'OK' }; }
+    if (op === 'SET') { if (a.includes('NX') && kv.has(a[0])) return { result: null }; kv.set(a[0], a[1]); return { result: 'OK' }; }
+    // The hashes of api/_lib/requests.ts, kept as "hash field" keys.
+    if (op === 'HGET') return { result: kv.get(`${a[0]} ${a[1]}`) ?? null };
+    if (op === 'HSETNX') { if (kv.has(`${a[0]} ${a[1]}`)) return { result: 0 }; kv.set(`${a[0]} ${a[1]}`, a[2]); return { result: 1 }; }
+    if (op === 'HINCRBY') { const n = Number(kv.get(`${a[0]} ${a[1]}`) ?? 0) + Number(a[2]); kv.set(`${a[0]} ${a[1]}`, String(n)); return { result: n }; }
     if (op === 'DEL') return { result: kv.delete(a[0]) ? 1 : 0 };
     return { error: `the fork's store does not know ${op}` };
   }
@@ -256,7 +261,7 @@ async function main() {
     return realFetch(input, init);
   }) as typeof fetch;
 
-  const handlers: Record<string, { fetch(r: Request): Promise<Response> }> = { access, menu, paymaster, quote, reminders };
+  const handlers: Record<string, { fetch(r: Request): Promise<Response> }> = { access, menu, paymaster, quote, reminders, requests };
   const types: Record<string, string> = {
     '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png',
     '.jpg': 'image/jpeg', '.webp': 'image/webp', '.json': 'application/json', '.woff2': 'font/woff2', '.woff': 'font/woff',
@@ -466,7 +471,7 @@ async function main() {
     const x = EXPECT[key];
     const [buyerBefore, limitBefore, sentBefore] = [await bal(USDC, buyer.address), await allowance(SAFE), sent.length];
     // A Base build has the homepage at "/" and the list of stocks and baskets at "/stocks".
-    if (first) await page.goto(`${origin}/stocks`); else await tab('Stocks').click();
+    if (first) await page.goto(`${origin}/stocks`); else await tab('Baskets').click();
     const card = page.locator('a.basket-row', { hasText: x.name });
     await card.waitFor();
     if (first) await shot('home');

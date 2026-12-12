@@ -186,10 +186,8 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
 const NO_FEED_YET = new Set(['calm-four', 'nvda-barbell']);
 const NO_FEED = 'No reference price feed yet';
 
-/** A basket's status for a list row: the short label, or the exact reason where a basket that is not open has one. */
-export function availabilityLabel(a: Availability, key: string): string {
-  return a === 'not-open' && NO_FEED_YET.has(key) ? NO_FEED : AVAILABILITY_LABEL[a];
-}
+/** True for a priced basket that cannot take plans yet. The list puts these after the baskets that can. */
+export const waitsForFeed = (key: string): boolean => NO_FEED_YET.has(key);
 
 /** Why a plan cannot start in this basket (by its key) now, for the line under the disabled button. Null when it can. */
 export function closedReason(a: Availability, key?: string): string | null {

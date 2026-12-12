@@ -4,15 +4,18 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAccount, useReadContract } from 'wagmi';
 import { network } from '../config';
 import { basketBookClientAbi, planBookClientAbi } from '../lib/abi';
-import { availabilityLabel, useOwnBaskets } from '../lib/baskets';
+import { AVAILABILITY_LABEL, useOwnBaskets, waitsForFeed } from '../lib/baskets';
 import { price } from '../lib/format';
 import { useMenu, useStocks, type MenuStock } from '../lib/hooks';
 import { feedDollars, seriesFor, usePrices } from '../lib/prices';
 import { TodayColumn } from '../components/Price';
-import { LogoStrip, StockLogo, stockName, tickerOf } from '../lib/stocks';
+import { LogoStrip, StockLogo, stockName } from '../lib/stocks';
 
 /** How many stocks the list shows before "Show N more stocks" (Paper artboard 10). */
 const FIRST_STOCKS = 4;
+
+/** Why baskets exist, in one breath. Each part is a fact of the contract: equal dollar parts, one purchase, one fee. */
+export const WHY_BASKETS = "We built baskets so you do not have to pick one company. One plan buys every stock token in the basket at once, in equal dollar parts, at today's prices, for one fee.";
 
 /** Smart landing (D3): a connected wallet with plans goes to Your plans once per visit. */
 function useSmartLanding() {
@@ -57,10 +60,12 @@ export function Home() {
   const stocks = menu.data?.stocks ?? [];
   const live = useStocks(stocks.map((s) => s.address));
   const prices = usePrices();
-  const baskets = useOwnBaskets();
+  // Baskets that can take a plan come first; the priced ones that cannot open yet follow (the order never jumps).
+  const baskets = [...useOwnBaskets()].sort((a, b) => Number(waitsForFeed(a.basket.key)) - Number(waitsForFeed(b.basket.key)));
   const marketOpen = useMarketOpen();
   const [allStocks, setAllStocks] = useState(false);
   const hidden = allStocks ? 0 : Math.max(0, stocks.length - FIRST_STOCKS);
+  const hasBaskets = !!network.basketBook;
 
   return (
     <>
@@ -68,16 +73,55 @@ export function Home() {
         <h1 className="display">
           Buy it today.
           <br />
-          <em>Pay in 3 or 6.</em>
+          <em>{hasBaskets ? 'Pay it off in parts.' : 'Pay in 3 or 6.'}</em>
         </h1>
-        <p className="intro-sub">No liquidation price. The most you can lose is what you've paid in.</p>
+        <p className="intro-sub">
+          {hasBaskets && 'Start with a basket: a quarter now, three payments after, no interest. '}
+          No liquidation price. The most you can lose is what you've paid in.
+        </p>
         {marketOpen !== undefined && (
           <p className="market" data-open={marketOpen}><i aria-hidden="true" />US market {marketOpen ? 'open' : 'closed'}</p>
         )}
       </section>
 
-      <section className="section" aria-labelledby="stocks-h">
-        <div className="section-head"><h2 id="stocks-h" className="label">Stocks</h2></div>
+      {/* LIUM cash baskets come first (the owner's decision of 13 Dec 2026), where a BasketBook is set (the fees and
+          the keep rule are that contract's terms). Every basket is listed with its fee: one that cannot be bought yet
+          says so; it is never hidden. */}
+      {hasBaskets && <section className="section" aria-labelledby="baskets-h">
+        <div className="section-head">
+          <h2 id="baskets-h" className="label">Baskets <span className="pill" aria-hidden="true">New</span></h2>
+          <span className="row-sub">25% down, 3 payments, no interest</span>
+        </div>
+        <p className="section-lede">{WHY_BASKETS}</p>
+        <ul className="rows">
+          {baskets.map(({ basket: b, price: p, state }) => (
+            <li key={b.key}>
+              <Link to={`/basket/${b.key}`} className="row basket-row">
+                <span className="disc disc-count" style={{ width: 40, height: 40 }} aria-hidden="true">{b.tickers.length}</span>
+                <span className="row-main">
+                  <span className="row-name">{b.name}</span>
+                  <LogoStrip symbols={b.tickers} />
+                </span>
+                <span className="row-end">
+                  <span className="fig">{p ? `$${p.feePer1000} per $1,000` : 'No price yet'}</span>
+                  <span className="row-sub">Fee · {AVAILABILITY_LABEL[state]}</span>
+                </span>
+                <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
+                  <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
+                </svg>
+                <span className="sr-only">Set up a {b.name} plan: {b.tickers.join(', ')}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+        <Link to="/request" className="more-link">Want a different mix? Ask for your own basket</Link>
+      </section>}
+
+      <section className={hasBaskets ? 'section section-tight' : 'section'} aria-labelledby="stocks-h">
+        <div className="section-head">
+          <h2 id="stocks-h" className="label">{hasBaskets ? 'Single stocks' : 'Stocks'}</h2>
+          {hasBaskets && <span className="row-sub">One stock, 3 or 6 payments</span>}
+        </div>
         {menu.isError && <p className="notice notice-error">Prices are updating. Try again in a few minutes.</p>}
         {menu.data?.stale && <p className="notice">Prices are updating, so new plans are paused for a moment.</p>}
         <ul className="rows">
@@ -97,12 +141,13 @@ export function Home() {
             const full = live[i]?.room !== undefined && live[i].room! * 10_000n < 50_000_000n * BigInt(10_000 - minDown);
             const other = full ? stocks.find((o, j) => j !== i && live[j]?.room !== undefined && live[j].room! > 0n) : undefined;
             if (i >= stocks.length - hidden) return null;
+            const name = stockName(s.symbol);
             return (
               <li key={s.address}>
                 <Link to={`/plan/${s.symbol}`} className="row stock-row">
                   <StockLogo symbol={s.symbol} size={40} />
                   <span className="row-main">
-                    <span className="row-name">{stockName(s.symbol)}</span>
+                    <span className="row-name">{name}</span>
                     <span className="row-sub">
                       {s.symbol} · {p !== undefined ? price(p) : '…'}
                     </span>
@@ -124,7 +169,7 @@ export function Home() {
                   <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
                     <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
                   </svg>
-                  <span className="sr-only">Start a {tickerOf(s.symbol)} plan</span>
+                  <span className="sr-only">Start {/^[AEIOU]/.test(name) ? 'an' : 'a'} {name} plan</span>
                 </Link>
               </li>
             );
@@ -136,36 +181,6 @@ export function Home() {
           </button>
         )}
       </section>
-
-      {/* LIUM cash baskets, where BasketBook version 2 is set (the fees and the keep rule are that contract's terms).
-          There every basket is listed with its fee: one that cannot be bought yet says so; it is never hidden. */}
-      {network.basketBook && <section className="section section-tight" aria-labelledby="baskets-h">
-        <div className="section-head">
-          <h2 id="baskets-h" className="label">Baskets <span className="pill" aria-hidden="true">New</span></h2>
-          <span className="row-sub">25% down, 3 payments, no interest</span>
-        </div>
-        <ul className="rows">
-          {baskets.map(({ basket: b, price: p, state }) => (
-            <li key={b.key}>
-              <Link to={`/basket/${b.key}`} className="row basket-row">
-                <span className="disc disc-count" style={{ width: 40, height: 40 }} aria-hidden="true">{b.tickers.length}</span>
-                <span className="row-main">
-                  <span className="row-name">{b.name}</span>
-                  <LogoStrip symbols={b.tickers} />
-                </span>
-                <span className="row-end">
-                  <span className="fig">{p ? `$${p.feePer1000} per $1,000` : 'No price yet'}</span>
-                  <span className="row-sub">Fee · {availabilityLabel(state, b.key)}</span>
-                </span>
-                <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true">
-                  <path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" />
-                </svg>
-                <span className="sr-only">Set up a {b.name} plan: {b.tickers.join(', ')}</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </section>}
     </>
   );
 }
