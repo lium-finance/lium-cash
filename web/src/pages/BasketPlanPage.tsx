@@ -38,6 +38,7 @@ export function BasketPlanPage() {
   const [error, setError] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [feeAsk, setFeeAsk] = useState<Action | null>(null);
+  const [paidNow, setPaidNow] = useState(false);
 
   if (!book) return <section className="section"><p>Basket plans are not open yet.</p><Link to="/plans">Your plans</Link></section>;
   if (isLoading) return <p className="section skeleton">Loading…</p>;
@@ -89,6 +90,7 @@ export function BasketPlanPage() {
       await tx.send(calls, setBusy, { sponsor });
       setSheet(false);
       await Promise.all([refetch(), owed.refetch(), allowance.refetch()]);
+      if (a.fn === 'pay') setPaidNow(true);
       // The result shows at the head of the page; "Pay everything" and "Stop" are near its foot.
       if (a.fn !== 'claim') window.scrollTo(0, 0);
     } catch (e) {
@@ -122,11 +124,12 @@ export function BasketPlanPage() {
 
       {active ? (
         <>
-          {started && (
+          {(started || paidNow) && (
             <div className="ink-card stack" role="status">
-              <p className="notice-title"><span className="check-mark" aria-hidden="true">✓</span>Plan started</p>
+              {/* By the plan's own count, so the banner never says "started" over a plan that has taken a payment. */}
+              <p className="notice-title"><span className="check-mark" aria-hidden="true">✓</span>{p.paid > 0 ? 'Payment received' : 'Plan started'}</p>
               <p className="muted" style={{ marginBottom: 0 }}>
-                You paid {usd(paid)}. {percent}% of each stock token is yours.{next ? ` Next payment ${usd(next.amount)} on ${date(next.dueAt)}.` : ''}
+                {p.paid > 0 ? `You've paid ${usd(paid)} so far.` : `You paid ${usd(paid)}.`} {percent}% of each stock token is yours.{next ? ` Next payment ${usd(next.amount)} on ${date(next.dueAt)}.` : ''}
               </p>
             </div>
           )}
@@ -290,7 +293,7 @@ export function BasketPlanPage() {
               <span className="fig" style={{ color: 'var(--graphite)' }}>{usd(paid)}</span>
             </div>
           </div>
-          <p className="legal">You owe nothing more: the {usd(stop.unpaid)} left is not collected. This can't be undone.</p>
+          <p>You owe nothing more: the {usd(stop.unpaid)} left is not collected. The {usd(p.fee)} fee you paid is not returned. This can't be undone.</p>
           {status}
           <div className="sheet-actions">
             <button className="btn btn-primary" data-autofocus onClick={() => setSheet(false)}>Keep my plan</button>
