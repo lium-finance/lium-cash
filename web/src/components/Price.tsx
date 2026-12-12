@@ -10,30 +10,11 @@ const dir = (up: boolean) => (up ? 'var(--up)' : 'var(--down)');
 const nowSec = () => Math.floor(Date.now() / 1000);
 const dollars = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
-function Triangle({ up, color }: { up: boolean; color: string }) {
-  return (
-    <svg width="7" height="6" viewBox="0 0 7 6" aria-hidden="true" style={{ flexShrink: 0 }}>
-      <path d={up ? 'M3.5 0L7 6H0Z' : 'M0 0H7L3.5 6Z'} fill={color} />
-    </svg>
-  );
-}
-
 export function MovePill({ pct, small }: { pct: number; small?: boolean }) {
   const up = pct >= 0;
   return (
     <span className={`move-pill${small ? ' move-pill-sm' : ''}`} style={{ background: dir(up) }}>
       {signedPct(pct)}
-    </span>
-  );
-}
-
-/** "▼ −$25.41 today" on a plan card. */
-export function MoveToday({ change, word }: { change: number; word: string }) {
-  const up = change >= 0;
-  return (
-    <span className="move-today" style={{ color: dir(up) }}>
-      <Triangle up={up} color="currentColor" />
-      {signedUsd(change)} {word}
     </span>
   );
 }

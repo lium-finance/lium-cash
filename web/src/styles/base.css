@@ -200,7 +200,6 @@ a { color: inherit; }
 .today { width: 60px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .move-pill { display: inline-flex; align-items: center; flex-shrink: 0; height: 20px; border-radius: 4px; padding: 0 6px; color: var(--on-move); font-family: var(--font-mono); font-weight: 600; font-size: 12px; line-height: 16px; white-space: nowrap; }
 .move-pill-sm { height: 18px; }
-.move-today { display: inline-flex; align-items: center; gap: 4px; font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 16px; white-space: nowrap; }
 
 .chart { display: flex; flex-direction: column; gap: 12px; }
 .chart-head { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-3); }
@@ -331,10 +330,11 @@ a { color: inherit; }
 .chain-row { display: flex; justify-content: space-between; gap: var(--space-4); font-family: var(--font-mono); font-weight: 500; font-size: 13px; line-height: 28px; }
 
 /* ---------------------------------------------------------------- reminders (D10, DT9) */
-.remind-row { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-5); font-size: 14px; line-height: 20px; color: var(--graphite); }
-.remind-row > svg { color: var(--ink); }
-.remind-row .link-btn { position: relative; flex-shrink: 0; color: var(--ink); font-weight: 500; line-height: 18px; text-decoration: underline 1px; text-underline-position: from-font; }
-.remind-row .link-btn::after { content: ''; position: absolute; inset: -13px -8px; } /* a 44 px tall touch target (DT11) */
+/* The reminders sheet opens inside the row and inherits its 13/18 text, so the row's own text and link are styled as direct children. */
+.remind-row { display: flex; align-items: center; gap: var(--space-3); padding-top: var(--space-5); font-size: 13px; line-height: 18px; }
+.remind-row > p { font-size: 14px; line-height: 20px; color: var(--graphite); }
+.remind-row > .link-btn { position: relative; flex-shrink: 0; font-size: 14px; font-weight: 500; line-height: 18px; text-decoration: underline 1px; text-underline-position: from-font; }
+.remind-row > .link-btn::after { content: ''; position: absolute; inset: -13px -8px; } /* a 44 px tall touch target (DT11) */
 .remind-channel { border-top: 1px solid var(--hairline); padding-top: var(--space-3); }
 .remind-channel > * + * { margin-top: var(--space-2); }
 .remind-on { display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 14px; }

@@ -4,7 +4,7 @@ import type { Address } from 'viem';
 import { useAccount, usePublicClient, useReadContract, useReadContracts } from 'wagmi';
 import { network } from '../config';
 import { erc20Abi, planBookClientAbi, STATUS } from '../lib/abi';
-import { date, dateTime, duration, price, short, timeLeft, units, usd } from '../lib/format';
+import { date, dateTime, duration, price, short, units, usd } from '../lib/format';
 import { useMenu } from '../lib/hooks';
 import { isFinalPayment, leftToPay, nextPayment, paidIn, payoffAmount, useFeedPrice, usePlans, walkAwaySplit, type PlanView } from '../lib/plans';
 import { signedPct } from '../lib/prices';
@@ -177,7 +177,7 @@ export function PlanPage() {
 
           <div className="card stack" style={{ marginTop: 'var(--space-3)' }}>
             <div className="card-head">
-              <h2 className="label">{!inGrace ? 'Next payment' : p.defaultAt > now ? `Late: ${timeLeft(Number(p.defaultAt - now))} to pay` : 'Late: the grace has ended'}</h2>
+              <h2 className="label">{inGrace ? 'Payment late' : 'Next payment'}</h2>
               <span className="fig fig-lg">{usd(due)}</span>
             </div>
             <p className={inGrace ? 'danger-text' : undefined} style={inGrace ? undefined : { color: 'var(--graphite)' }}>
