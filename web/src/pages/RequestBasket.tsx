@@ -22,7 +22,7 @@ const RANGE = { min: Number(MIN_POSITION_CENTS / 100n), max: Number(MAX_POSITION
 
 /**
  * Ask for a basket of your own (the owner's decision of 13 Dec 2026). The buyer picks 2 to 7 of the stock tokens a
- * LIUM cash basket can hold and about how much they would put in; the request goes to /api/requests and waits for the
+ * LIUM cash basket can hold and about how much they would put in; the request goes to POST /api/menu and waits for the
  * team's review. Nothing is bought and nothing is paid on this page, and no wallet is needed.
  */
 export function RequestBasket() {
@@ -39,7 +39,7 @@ export function RequestBasket() {
   async function send() {
     setStep({ kind: 'busy' });
     try {
-      const res = await fetch('/api/requests', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tickers: picked, amountUsd: amount }) });
+      const res = await fetch('/api/menu', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ tickers: picked, amountUsd: amount }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) return setStep({ kind: 'error', text: `${body.message ?? 'We could not send your request.'} Nothing was sent.` });
       setStep({ kind: 'sent', mix: picked, state: body.state as RequestState });

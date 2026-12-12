@@ -124,7 +124,7 @@ Three functions let a calendar or an AI agent read a wallet's plans. They read P
 - **Amounts** come from `paymentSchedule` in `web/api/_lib/schedule.ts`, the same code the app and the keeper use.
 - **Settings:** none of their own. They use `QUOTE_CHAIN_ID`, `QUOTE_RPC_URL` and `PLANBOOK_ADDRESS` from the table below, and build links from the address the request came in on.
 - **Name:** agents and calendars see the product as `BRAND` in `web/api/_lib/plans.ts` (LIUM cash). Calendar event ids carry the contract address, not the name.
-- **Function count:** the build has 12 functions under `api/` plus the middleware since `api/requests.ts` (13 Dec 2026). The Hobby plan allows 12 functions, so this is the limit: the next one needs a paid plan or has to share a file, as basket quotes share `api/quote.ts`. Vercel built and deployed the set of 11 as a preview; the set of 12 has not been built on Vercel yet.
+- **Function count:** the build has 11 functions under `api/` plus the middleware, and that is the Hobby plan's limit of 12: the middleware counts. On 13 Dec 2026 a twelfth file, `api/requests.ts`, made Vercel refuse the preview deployment (`exceeded_serverless_functions_per_deployment`). So a new route shares a file: basket quotes share `api/quote.ts`, and basket requests share `api/menu.ts`.
 - **Smoke test (Base Sepolia only):** `FAUCET_KEY_FILE=…/keys/SEPOLIA_FAUCET.json npx vite-node scripts/agent-smoke.ts` opens a test plan and pays one payment with exactly what `prepare_payment` returned.
 
 ## Refusals
@@ -230,7 +230,7 @@ The reminder settings are pushed by `web/scripts/reminders-setup.sh`, which also
 
 ## Basket requests
 
-`POST /api/requests` takes `{ "tickers": ["AAPL", "NVDA", "TSLA"], "amountUsd": 250 }` from the "Build your own basket" page (`/request`): 2 to 7 of the ten stock tokens a basket can hold, each once, and an amount from $50 to $1,000 in $50 steps. It answers `{ ok, mix, state }`, where `state` is `pending` until the team decides. It needs only the store; it reads no chain and signs nothing.
+`POST /api/menu` takes `{ "tickers": ["AAPL", "NVDA", "TSLA"], "amountUsd": 250 }` from the "Build your own basket" page (`/request`): 2 to 7 of the ten stock tokens a basket can hold, each once, and an amount from $50 to $1,000 in $50 steps. It answers `{ ok, mix, state }`, where `state` is `pending` until the team decides. It needs only the store; it reads no chain and signs nothing.
 
 - **400** a mix that cannot be considered. **409** a mix that is already a basket. **429** more than one request a minute from one caller. **503** no store.
 - A caller counts once per mix in 30 days. The caller's address is hashed before it is used as a key; the store never holds it.

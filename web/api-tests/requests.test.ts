@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Redis } from '../api/_lib/redis.js';
 import { existingBasket, handleRequest, parseRequest, REQUEST_TICKERS } from '../api/_lib/requests.js';
-import requestsHandler from '../api/requests.js';
+import menuHandler from '../api/menu.js';
 
 /** Upstash's commands that the requests use, over maps. */
 function store() {
@@ -89,20 +89,20 @@ describe('basket requests', () => {
   });
 });
 
-describe('POST /api/requests handler', () => {
+describe('POST /api/menu: the request route, served by the menu function', () => {
   afterEach(() => vi.unstubAllEnvs());
-  const post = (body: string) => new Request('https://lium.cash/api/requests', { method: 'POST', body, headers: { 'content-type': 'application/json' } });
+  const post = (body: string) => new Request('https://lium.cash/api/menu', { method: 'POST', body, headers: { 'content-type': 'application/json' } });
 
-  it('answers 405 to GET, and 503 while no store is set', async () => {
+  it('answers 405 to PUT, and 503 to POST while no store is set', async () => {
     for (const k of ['UPSTASH_REDIS_REST_URL', 'UPSTASH_REDIS_REST_TOKEN', 'KV_REST_API_URL', 'KV_REST_API_TOKEN']) vi.stubEnv(k, '');
-    expect((await requestsHandler.fetch(new Request('https://lium.cash/api/requests'))).status).toBe(405);
-    expect((await requestsHandler.fetch(post(JSON.stringify(MIX)))).status).toBe(503);
+    expect((await menuHandler.fetch(new Request('https://lium.cash/api/menu', { method: 'PUT' }))).status).toBe(405);
+    expect((await menuHandler.fetch(post(JSON.stringify(MIX)))).status).toBe(503);
   });
 
   it('answers 400 to bad JSON and 413 to a large body', async () => {
     vi.stubEnv('UPSTASH_REDIS_REST_URL', 'https://redis.example');
     vi.stubEnv('UPSTASH_REDIS_REST_TOKEN', 'test-token');
-    expect((await requestsHandler.fetch(post('{nope'))).status).toBe(400);
-    expect((await requestsHandler.fetch(post('x'.repeat(2000)))).status).toBe(413);
+    expect((await menuHandler.fetch(post('{nope'))).status).toBe(400);
+    expect((await menuHandler.fetch(post('x'.repeat(2000)))).status).toBe(413);
   });
 });

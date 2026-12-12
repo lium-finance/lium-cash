@@ -13,7 +13,10 @@ import type { Redis } from './redis.js';
  *   basket-request-status             hash  mix -> "pending" | "approved" | "declined"
  *   basket-request-rate:<who>         "1"   one request a minute per caller
  *   basket-request-seen:<who>:<mix>   "1"   a caller counts once per mix in 30 days
- * `who` is a hash of the caller's address, made by the handler: the store never holds the address itself.
+ * `who` is a hash of the caller's address, made by `requestRoute` (request-route.ts): the store never holds the address itself.
+ *
+ * The request page in the browser imports this file for the tickers and the limits, so nothing here may import server-only
+ * code (node:crypto, @vercel/functions). The route that does is in request-route.ts.
  * There are under a thousand possible mixes, so the hashes cannot grow without limit.
  */
 export const REQUEST_TICKERS: string[] = Object.keys(OWN_TOKENS[8453]);
