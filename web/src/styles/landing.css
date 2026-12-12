@@ -118,6 +118,11 @@
 .lp-facts dl div:last-child { border-bottom: 1px solid var(--hairline); }
 .lp-facts dt { font-weight: 600; line-height: 23px; }
 .lp-facts dd { line-height: 23px; color: var(--graphite); }
+.lp-faq dl div { display: flex; flex-direction: column; gap: 2px; padding: 14px 0; border-top: 1px solid var(--hairline); }
+.lp-faq dl div:last-child { border-bottom: 1px solid var(--hairline); }
+.lp-faq dt { font-weight: 600; line-height: 23px; }
+.lp-faq dd { line-height: 23px; color: var(--graphite); }
+.lp-notes a { color: inherit; }
 .lp-other, .lp-other > div:first-child { display: flex; flex-direction: column; gap: var(--space-3); }
 .lp-other { padding: var(--space-4); }
 .lp-contract { display: flex; align-items: center; justify-content: space-between; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }

@@ -1,10 +1,19 @@
 # LIUM cash
 
-LIUM cash is buy now, pay later for stock tokens on Base. A person buys a basket of stock tokens, or one stock, with
-a plan: part is paid at the start and the rest in scheduled payments. Payments are never taken automatically.
+LIUM cash is buy now, pay later for a basket of tokenized stocks on Base. Pay 25% plus a one-time fee in USDC. The
+whole basket is bought at today's price on day one. Then 3 equal payments on days 35, 70 and 98. A basket plan has no
+interest. A stock plan is separate and charges 12% APR. Stop any time, keep the tokens you've paid for, and owe
+nothing more. There is no liquidation. Payments are never taken automatically.
+
+Baskets you can open: Big-Tech Five and Mag 7. A $100 Big-Tech Five plan is $29.90 today, then 3 x $25.00, $104.90
+in all. Not available in the United States or the United Kingdom. You can lose money. Stock tokens are not shares.
+
+Live: https://lium.cash
+Docs: https://docs.lium.cash
+Contract (BasketBook v3, Base mainnet): 0xA8Ad952978e3F5a960Cd20523be843829E7d0037
 
 An AI agent can read a wallet's plans here, remind the person, and prepare a payment for the person to approve.
-Everything below is public chain data. There is no sign-in and no key.
+LIUM cash never signs, sends or holds a transaction. Everything below is public chain data. There is no sign-in and no key.
 
 ## Read a wallet's plans
 

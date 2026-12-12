@@ -101,6 +101,7 @@ export function Landing() {
             <nav aria-label="Main">
               <a href="#how" className="lp-wide">How it works</a>
               <a href="#baskets" className="lp-wide">Baskets</a>
+              <a href="#faq" className="lp-wide">FAQ</a>
               <Link to="/plans" className="lp-wide">Your plans</Link>
               <a href={DOCS_URL} className="lp-wide">Docs</a>
               <Link to={LIST_PATH} className="lp-btn lp-btn-sm">Start a plan</Link>
@@ -110,15 +111,16 @@ export function Landing() {
           </div>
           <div className="lp-hero-body">
             <div className="lp-hero-text">
-              <p className="lp-badge"><i aria-hidden="true" />Live on Base · Pay in USDC</p>
-              <h1 className="lp-display">Buy stock tokens at today's price. <em>Pay in four.</em></h1>
+              <p className="lp-badge"><i aria-hidden="true" />Live on Base mainnet · Pay in USDC</p>
+              <h1 className="lp-display">Lock today's price. <em>Pay in four.</em></h1>
               <p className="lp-lead">
-                Pay {downPct}% and a one-time fee today, and the whole basket is bought at once. Then {days.length} payments with no interest. Stop any time and keep the tokens you've paid for.
+                Buy now, pay later for a basket of tokenized stocks on Base. Pay {downPct}% and a one-time fee in USDC. The whole basket is bought today. Then {days.length} payments. A basket plan has no interest.
               </p>
               <div className="lp-cta">
                 <Link to={LIST_PATH} className="lp-btn">Start a plan</Link>
                 <Link to="/plans" className="lp-link">Have a plan? Manage it</Link>
               </div>
+              <p className="lp-lead">You can lose money. Not available in the United States or the United Kingdom.</p>
             </div>
             <div className="lp-card lp-plan">
               <div className="lp-plan-head">
@@ -133,7 +135,7 @@ export function Landing() {
                   <p className="lp-label">You pay today</p>
                   <p className="lp-plan-fig">{money(t.payTodayCents)}</p>
                 </div>
-                <p className="lp-plan-then">then {days.length} × {money(t.instalmentCents[0])}<br />no interest</p>
+                <p className="lp-plan-then">then {days.length} × {money(t.instalmentCents[0])}<br />no interest on a basket</p>
               </div>
               <ol className="lp-bar">
                 {whens.map((w, i) => <li key={w} className={i === 0 ? 'on' : undefined}>{w}</li>)}
@@ -153,10 +155,9 @@ export function Landing() {
             </div>
             <ol className="lp-steps">
               {[
-                ['Pick a basket', `Big-Tech Five or Mag 7. Choose how much to buy, from ${usdCents(MIN_POSITION_CENTS)} up to today's limit, in $${SLIDER_STEP} steps.`],
-                [`Pay ${downPct}% and the fee`, `In USDC, on Base. A funder (today, LIUM itself) pays the other ${100 - downPct}%. Every stock token in the basket is bought at once, at today's prices.`],
-                ['Make three payments', `On days ${list(days)}. No interest. Each one makes another ${partPct}% of every token yours.`],
-                ['Take your tokens', "Send the tokens you've paid for to your own wallet whenever you like. Paying the rest early costs nothing extra."],
+                ['Pay today', `Pick Big-Tech Five or Mag 7, from ${usdCents(MIN_POSITION_CENTS)} up to today's limit, in $${SLIDER_STEP} steps. Pay ${downPct}% and a one-time fee in USDC. A funder (today, LIUM itself) pays the other ${100 - downPct}%. Every stock token is bought at once, at today's price.`],
+                ['Make three payments', `On days ${list(days)}. A basket plan has no interest. Each one makes another ${partPct}% of every token yours. You send each payment yourself.`],
+                ['Stop any time', "Keep the tokens you've paid for, and owe nothing more. Or send them to your wallet. Paying the rest early costs nothing extra."],
               ].map(([title, text], i) => (
                 <li key={title}>
                   <span className="lp-num" aria-hidden="true">{i + 1}</span>
@@ -170,13 +171,44 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec lp-plain lp-follow">
+        <section className="lp-sec lp-ink">
+          <div className="lp-wrap lp-split lp-stop">
+            <div className="lp-head">
+              <p className="lp-label">If you stop</p>
+              <h2 className="lp-display lp-display-sm">Stop any time. <em>Keep what you paid for.</em></h2>
+              <p className="lp-lead">There is no liquidation. The tokens you've paid for stay yours. The unpaid ones go back to the funder, and you owe nothing more. Nothing is sold and no price is checked.</p>
+            </div>
+            <div>
+              <div className="lp-keep" role="table" aria-label="What you keep if you stop">
+                <div className="lp-row lp-row-head" role="row">
+                  <span role="columnheader" className="when"><span className="lp-wide">{usdCents(EXAMPLE_CENTS)} plan · </span>You stop</span>
+                  <span role="columnheader" className="num">You paid</span>
+                  <span role="columnheader" className="num">You keep</span>
+                </div>
+                {steps.slice(0, -1).map((s, i) => (
+                  <div className="lp-row" role="row" key={i}>
+                    <span role="rowheader" className="when">{i === 0 ? "After today's payment" : `After payment ${i}`}</span>
+                    <span role="cell" className="num fig">{money(s.paid)}</span>
+                    <span role="cell" className="num fig">{s.owned}%<span className="lp-wide"> of tokens</span></span>
+                  </div>
+                ))}
+              </div>
+              <p className="lp-small lp-wide">What those tokens are worth depends on the price that day. It can be less than you paid.</p>
+            </div>
+            <p className="lp-small">
+              <span className="lp-narrow">"You keep" is the share of the tokens, not a dollar value. What they are worth depends on the price that day and can be less than you paid. </span>
+              The fee is not returned. A payment still unpaid after its last day to pay ends the plan the same way. The app shows that day before you pay.
+            </p>
+          </div>
+        </section>
+
+        <section className="lp-sec lp-plain">
           <div className="lp-wrap lp-split lp-worked">
             <div className="lp-head">
               <p className="lp-label">A {usdCents(EXAMPLE_CENTS)} plan</p>
               <h2 className="lp-h2">{usdCents(EXAMPLE_CENTS)} of stock tokens costs <em>{money(total)}.</em></h2>
               <p className="lp-body">
-                {usdCents(EXAMPLE_CENTS)} of {t.price.basket.name} is about {usdCents(EXAMPLE_CENTS / BigInt(count))} of each of its {count} stock tokens. The amounts and dates are fixed when the plan opens. You send each payment yourself: nothing is taken from your wallet automatically.
+                {money(t.payTodayCents)} today, then {days.length} × {money(t.instalmentCents[0])}. {money(total)} in all, with the one-time fee. {usdCents(EXAMPLE_CENTS)} of {t.price.basket.name} is about {usdCents(EXAMPLE_CENTS / BigInt(count))} of each of its {count} stock tokens. The dates are fixed when the plan opens. Nothing is taken from your wallet automatically.
               </p>
             </div>
             <div className="lp-card lp-sched" role="table" aria-label={`Payments of a ${usdCents(EXAMPLE_CENTS)} plan`}>
@@ -206,45 +238,14 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="lp-sec lp-ink">
-          <div className="lp-wrap lp-split lp-stop">
-            <div className="lp-head">
-              <p className="lp-label">If you stop</p>
-              <h2 className="lp-display lp-display-sm">Stop any time. <em>Keep what you paid for.</em></h2>
-              <p className="lp-lead">The tokens you've paid for stay yours. The unpaid ones go back to the funder, and you owe nothing more. Nothing is sold and no price is checked.</p>
-            </div>
-            <div>
-              <div className="lp-keep" role="table" aria-label="What you keep if you stop">
-                <div className="lp-row lp-row-head" role="row">
-                  <span role="columnheader" className="when"><span className="lp-wide">{usdCents(EXAMPLE_CENTS)} plan · </span>You stop</span>
-                  <span role="columnheader" className="num">You paid</span>
-                  <span role="columnheader" className="num">You keep</span>
-                </div>
-                {steps.slice(0, -1).map((s, i) => (
-                  <div className="lp-row" role="row" key={i}>
-                    <span role="rowheader" className="when">{i === 0 ? "After today's payment" : `After payment ${i}`}</span>
-                    <span role="cell" className="num fig">{money(s.paid)}</span>
-                    <span role="cell" className="num fig">{s.owned}%<span className="lp-wide"> of tokens</span></span>
-                  </div>
-                ))}
-              </div>
-              <p className="lp-small lp-wide">What those tokens are worth depends on the price that day. It can be less than you paid.</p>
-            </div>
-            <p className="lp-small">
-              <span className="lp-narrow">"You keep" is the share of the tokens, not a dollar value. What they are worth depends on the price that day and can be less than you paid. </span>
-              The fee is not returned. A payment still unpaid after its last day to pay ends the plan the same way. The app shows that day before you pay.
-            </p>
-          </div>
-        </section>
-
         <section id="baskets" className="lp-sec">
           <div className="lp-wrap lp-stack">
             <div className="lp-head lp-head-split">
               <div>
                 <p className="lp-label">The baskets</p>
-                <h2 className="lp-h2">Big Tech, <em>in one plan.</em></h2>
+                <h2 className="lp-h2">Big Tech, <em>in four payments.</em></h2>
               </div>
-              <p className="lp-body">{WHY_BASKETS} <Lium /> cash uses Coinbase's tokenised stocks on Base. The fee is the only charge: there is no interest.</p>
+              <p className="lp-body">{WHY_BASKETS} <Lium /> cash buys Coinbase's tokenized stocks on Base. On a basket, the one-time fee is the only <Lium /> cash charge, and there is no interest. A single-stock plan is separate and charges 12% APR. A network fee in ETH is separate.</p>
             </div>
             <div className="lp-baskets">
               {SHOWN.map(({ key, tickers }) => {
@@ -319,6 +320,64 @@ export function Landing() {
           </div>
         </section>
 
+        <section id="trust" className="lp-sec lp-lined">
+          <div className="lp-wrap lp-stack">
+            <div className="lp-head">
+              <p className="lp-label">On Base</p>
+              <h2 className="lp-h2">Live on mainnet. <em>Read the contract.</em></h2>
+            </div>
+            <dl className="lp-notes">
+              <div>
+                <dt>Base mainnet</dt>
+                <dd>Chain {network.chain.id}. You pay in USDC. New plans are live.</dd>
+              </div>
+              <div>
+                <dt>The contract</dt>
+                <dd>BasketBook v3{book && bookUrl ? <> · <a href={bookUrl}>{book}</a></> : null}. Source is on BaseScan.</dd>
+              </div>
+              <div>
+                <dt>Coinbase tokens</dt>
+                <dd>Stock tokens bought through Aerodrome. Not shares, and not a Coinbase product.</dd>
+              </div>
+              <div>
+                <dt>Chainlink prices</dt>
+                <dd>A plan opens only while each token trades within 1% of its Chainlink price.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
+        <section id="faq" className="lp-sec">
+          <div className="lp-wrap lp-stack">
+            <div className="lp-head">
+              <p className="lp-label">FAQ</p>
+              <h2 className="lp-h2">The short version.</h2>
+            </div>
+            <dl className="lp-faq">
+              <div>
+                <dt>Is there interest on a basket?</dt>
+                <dd>No. On a basket plan you pay one fee, once, on day one. A single-stock plan is separate and charges 12% APR. A network fee in ETH is separate: about $0.01 when your wallet pays it.</dd>
+              </div>
+              <div>
+                <dt>What if I stop?</dt>
+                <dd>You keep the tokens you've paid for and owe nothing more. The unpaid tokens go to the funder. The fee is not returned. There is no liquidation.</dd>
+              </div>
+              <div>
+                <dt>Are these shares?</dt>
+                <dd>No. Stock tokens are not shares. They give no vote and no rights in the company.</dd>
+              </div>
+              <div>
+                <dt>Who sends the payments?</dt>
+                <dd>You do. Nothing is taken from your wallet automatically. A late payment lets anyone end the plan. You keep what you paid for.</dd>
+              </div>
+              <div>
+                <dt>Where can I open a plan?</dt>
+                <dd>Not in the United States or the United Kingdom. You can lose money.</dd>
+              </div>
+            </dl>
+          </div>
+        </section>
+
         <section className="lp-sec lp-lined">
           <div className="lp-wrap lp-stack">
             <div className="lp-head">
@@ -364,6 +423,7 @@ export function Landing() {
               <Brand />
               <nav aria-label="Footer">
                 <Link to={LIST_PATH}>Baskets</Link>
+                <a href="#faq">FAQ</a>
                 <Link to="/plans">Your plans</Link>
                 <a href={DOCS_URL} className="lp-docs">{new URL(DOCS_URL).host}</a>
                 {bookUrl && <a href={bookUrl}>Contract on BaseScan</a>}
@@ -381,7 +441,7 @@ export function Landing() {
             <div className="lp-foot-bottom">
               <p className="lp-chain"><i aria-hidden="true" />Base mainnet · chain {network.chain.id}</p>
               <p className="lp-small">
-                Stock tokens are not shares and give no shareholder rights. Prices move and you can lose money. Not offered in the United States or the United Kingdom. This is not financial advice. Formerly <Lium /> Own.
+                Stock tokens are not shares and give no shareholder rights. Prices move and you can lose money. Not available in the United States or the United Kingdom. This is not financial advice. Built for Base Stocks Maxxing. Formerly <Lium /> Own.
               </p>
             </div>
           </div>
@@ -394,6 +454,7 @@ export function Landing() {
           <nav className="lp-menu" aria-label="Menu">
             <a href="#how" onClick={jump('how')}>How it works</a>
             <a href="#baskets" onClick={jump('baskets')}>Baskets</a>
+            <a href="#faq" onClick={jump('faq')}>FAQ</a>
             <Link to="/plans">Your plans</Link>
             <a href={DOCS_URL}>Docs</a>
           </nav>

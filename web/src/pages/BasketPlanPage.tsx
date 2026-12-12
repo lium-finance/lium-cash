@@ -111,7 +111,7 @@ export function BasketPlanPage() {
       {error && <p className="notice notice-error">{error}</p>}
       {feeAsk && (
         <div className="notice stack" role="alert">
-          <p style={{ margin: 0 }}>Free network fees aren't available right now. You can pay the fee yourself: about $0.01 in ETH. Nothing has changed yet.</p>
+          <p style={{ margin: 0 }}>LIUM cash can't cover the network fee right now. You can pay it yourself: about $0.01 in ETH. Nothing has changed yet.</p>
           <button className="btn btn-outline btn-sm" onClick={() => run(feeAsk, false)}>Pay the fee and continue</button>
         </div>
       )}
