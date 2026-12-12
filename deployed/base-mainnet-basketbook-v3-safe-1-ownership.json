@@ -1,0 +1,48 @@
+{
+  "version": "1.0",
+  "chainId": "8453",
+  "createdAt": 1797086273000,
+  "meta": {
+    "name": "BasketBook version 3, step 1 of 2: take ownership, remove the allowance of version 2",
+    "description": "1. BasketBook.acceptOwnership(). 2. USDC.approve(BasketBook version 2, 0). No USDC is approved to the new contract here. Safe 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a.",
+    "createdFromSafeAddress": "0x56055da65DB89Af96F996232Ab81e2b6611d9b4a"
+  },
+  "transactions": [
+    {
+      "to": "0xA8Ad952978e3F5a960Cd20523be843829E7d0037",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [],
+        "name": "acceptOwnership",
+        "payable": false
+      },
+      "contractInputsValues": {}
+    },
+    {
+      "to": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "value": "0",
+      "data": null,
+      "contractMethod": {
+        "inputs": [
+          {
+            "internalType": "address",
+            "name": "spender",
+            "type": "address"
+          },
+          {
+            "internalType": "uint256",
+            "name": "amount",
+            "type": "uint256"
+          }
+        ],
+        "name": "approve",
+        "payable": false
+      },
+      "contractInputsValues": {
+        "spender": "0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235",
+        "amount": "0"
+      }
+    }
+  ]
+}

@@ -1,14 +1,14 @@
 import { getAddress, isAddress, type Address } from 'viem';
 
 /**
- * Where Lium Own's basket contract (BasketBook version 2) lives, per chain id. It is filled in after the owner
+ * Where Lium Own's basket contract (BasketBook version 3) lives, per chain id. It is filled in after the owner
  * deploys the contract and confirms its address; the deploy script records it in
- * deployed/base-mainnet-basketbook-v2.json. Null: every basket shows its price and "Not open yet".
+ * deployed/base-mainnet-basketbook-v3.json. Null: every basket shows its price and "Not open yet".
  * The settings OWN_BASKET_BOOK_ADDRESS (quote service) and VITE_OWN_BASKET_BOOK (app) override it.
  * The keeper reads the same address from `books` in keeper/baskets.json.
  */
 export const OWN_BASKET_BOOK: Record<number, Address | null> = {
-  8453: '0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235', // deployed/base-mainnet-basketbook-v2.json
+  8453: '0xA8Ad952978e3F5a960Cd20523be843829E7d0037', // deployed/base-mainnet-basketbook-v3.json
 };
 
 /**
