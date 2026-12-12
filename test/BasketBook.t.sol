@@ -103,6 +103,7 @@ contract WalletSigner {
 ///      three instalments due 35, 70 and 98 days after the start, and a coupon for each of them.
 abstract contract BasketBookBase is Test {
     uint256 internal constant WEDNESDAY_1500 = 1795618800; // 2026-11-25 15:00 UTC
+    uint256 internal constant FRIDAY_2000 = 1795809600; // 2026-11-27 20:00 UTC: the last prices before the weekend
     uint256 internal constant SATURDAY_1200 = 1795867200; // 2026-11-28 12:00 UTC
     uint256 internal constant MONDAY_0030 = 1795998600; // 2026-11-30 00:30 UTC
     uint256 internal constant SIGNER_KEY = 0xA11CE;
@@ -1081,35 +1082,127 @@ contract BasketBookMarketTest is BasketBookBase {
 
     // ------------------------------------------------------------------ market checks at open
 
-    function test_market_closedAtTheWeekend() public {
+    /// @dev The feeds last published on Friday at 20:00 UTC. A plan opens at every closed hour of the weekend
+    ///      against that price, although by then it is older than the basket's 25 hours.
+    function test_market_opensAtTheWeekend() public {
         uint256 saturday0000 = SATURDAY_1200 - 12 hours;
+        vm.warp(FRIDAY_2000);
+        _refreshFeeds();
         uint256[5] memory closed =
             [saturday0000, SATURDAY_1200, SATURDAY_1200 + 1 days, MONDAY_0030, MONDAY_0030 + 30 minutes - 1];
         for (uint256 i; i < 5; ++i) {
+            uint256 snapshot = vm.snapshotState();
             vm.warp(closed[i]);
-            _refreshFeeds();
-            _expectOpenRevert(_quote(), BasketBook.MarketClosed.selector);
+            assertTrue(book.marketClosed(closed[i]));
+            _assertStatus(_open(), BasketBook.Status.Active);
+            vm.revertToState(snapshot);
         }
+    }
 
-        vm.warp(MONDAY_0030 + 30 minutes); // Monday 01:00 UTC
+    /// @dev Monday 01:00 UTC: the market counts as open again, so the basket's own 25 hours apply. Friday's price
+    ///      is refused until the feeds publish a new one.
+    function test_market_mondayReopening_needsANewPrice() public {
+        vm.warp(FRIDAY_2000);
         _refreshFeeds();
+        vm.warp(MONDAY_0030 + 30 minutes - 1); // Monday 00:59:59: still closed, Friday's price is 53 hours old
+        uint256 snapshot = vm.snapshotState();
         _open();
-        vm.warp(saturday0000 + 7 days - 1); // the next Friday, 23:59:59
+        vm.revertToState(snapshot);
+
+        vm.warp(MONDAY_0030 + 30 minutes); // Monday 01:00:00
+        assertFalse(book.marketClosed(vm.getBlockTimestamp()));
+        _expectOpenRevert(_quote(), abi.encodeWithSelector(BasketBook.StalePrice.selector, FRIDAY_2000));
         _refreshFeeds();
         _open();
     }
 
-    function test_market_closedOnAListedClosure() public {
+    /// @dev A closure listed in the calendar works like the weekend: a plan opens, and a price older than the
+    ///      basket's 25 hours is accepted until the closure ends.
+    function test_market_opensDuringAListedClosure() public {
         OneClosure calendar = new OneClosure();
         BasketBook b = _newBook(address(0), address(calendar), funder, treasury);
         assertEq(address(b.calendar()), address(calendar));
-        calendar.set(WEDNESDAY_1500, WEDNESDAY_1500 + 1 hours);
+        calendar.set(WEDNESDAY_1500, WEDNESDAY_1500 + 2 days);
         assertTrue(b.marketClosed(WEDNESDAY_1500));
-        assertFalse(b.marketClosed(WEDNESDAY_1500 + 1 hours));
-        _expectOpenRevertOn(b, _quote(), abi.encodeWithSelector(BasketBook.MarketClosed.selector));
+        assertFalse(b.marketClosed(WEDNESDAY_1500 + 2 days));
 
-        vm.warp(WEDNESDAY_1500 + 1 hours); // the closure is over
+        vm.warp(WEDNESDAY_1500 + 26 hours);
+        uint256 snapshot = vm.snapshotState();
         _openOn(b, _quote());
+        vm.revertToState(snapshot);
+
+        vm.warp(WEDNESDAY_1500 + 2 days); // the closure is over: the 25 hours apply again
+        _expectOpenRevertOn(b, _quote(), abi.encodeWithSelector(BasketBook.StalePrice.selector, WEDNESDAY_1500));
+        _refreshFeeds();
+        _openOn(b, _quote());
+    }
+
+    /// @dev While the market is closed a price is accepted until it is CLOSED_FEED_AGE old, and no longer: a feed
+    ///      that stopped publishing still stops new plans. A closure of ten days shows it.
+    function test_market_closedHours_priceOlderThanFiveDaysIsRefused() public {
+        OneClosure calendar = new OneClosure();
+        BasketBook b = _newBook(address(0), address(calendar), funder, treasury);
+        calendar.set(WEDNESDAY_1500, WEDNESDAY_1500 + 10 days);
+        assertEq(b.CLOSED_FEED_AGE(), 5 days);
+        bytes memory stale = abi.encodeWithSelector(BasketBook.StalePrice.selector, WEDNESDAY_1500);
+
+        vm.warp(WEDNESDAY_1500 + 5 days); // exactly five days old is still good
+        assertTrue(b.marketClosed(vm.getBlockTimestamp()));
+        uint256 snapshot = vm.snapshotState();
+        _openOn(b, _quote());
+        vm.revertToState(snapshot);
+
+        vm.warp(WEDNESDAY_1500 + 5 days + 1);
+        _expectOpenRevertOn(b, _quote(), stale);
+
+        // one stale feed is enough, whichever stock it is
+        for (uint256 i; i < 3; ++i) {
+            snapshot = vm.snapshotState();
+            for (uint256 j; j < 3; ++j) {
+                if (j != i) _setPrice(j, prices[j]);
+            }
+            _expectOpenRevertOn(b, _quote(), stale);
+            vm.revertToState(snapshot);
+        }
+        _refreshFeeds();
+        _openOn(b, _quote());
+    }
+
+    /// @dev The price band is the same while the market is closed. On a Saturday the test market sells the
+    ///      second stock above Friday's official price: just outside the 1% band it refuses, just inside the
+    ///      plan opens.
+    function test_market_closedHours_dearerThanTheBandIsRefused() public {
+        vm.warp(FRIDAY_2000);
+        _refreshFeeds();
+        TestFeed dear = new TestFeed("dear", admin);
+        vm.startPrank(admin);
+        market.list(address(stocks[1]), address(dear));
+        dear.setAnswer(404.05e8);
+        vm.stopPrank();
+        vm.warp(SATURDAY_1200);
+        assertTrue(book.marketClosed(vm.getBlockTimestamp()));
+
+        uint256 got = uint256(300e6) * 1e10 / 404.05e8;
+        _expectOpenRevert(_quote(), abi.encodeWithSelector(OracleMarket.ShortOut.selector, got, 74_250_000));
+
+        vm.prank(admin);
+        dear.setAnswer(404.04e8); // just inside the band
+        uint256 id = _open();
+        assertEq(book.getPlan(id).units[1], 74_250_074);
+    }
+
+    /// @dev And the book's own check on what was delivered holds on a Saturday too.
+    function test_market_closedHours_shortUnits() public {
+        (LooseMarket loose, uint32 id) = _looseBasket();
+        vm.warp(FRIDAY_2000);
+        _refreshFeeds();
+        vm.warp(SATURDAY_1200);
+        BasketBook.Quote memory q = _quote();
+        q.basket = id;
+        loose.set(9_899, 10_000);
+        _expectOpenRevert(q, BasketBook.ShortUnits.selector);
+        loose.set(9_900, 10_000);
+        _openQuote(q);
     }
 
     /// @dev Every feed was last set at WEDNESDAY_1500 and the basket allows 25 hours.
@@ -1734,8 +1827,7 @@ contract BasketBookStopTest is BasketBookBase {
     function test_stop_onASaturday() public {
         uint256 id = _open();
         vm.warp(SATURDAY_1200);
-        _refreshFeeds();
-        _expectOpenRevert(_quote(), BasketBook.MarketClosed.selector);
+        assertTrue(book.marketClosed(vm.getBlockTimestamp()));
         vm.prank(buyer);
         book.stop(id);
         _assertKeepRule(id, 0);

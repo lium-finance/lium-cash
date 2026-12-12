@@ -12,9 +12,9 @@ const same = (a: string | null | undefined) => (a ? getAddress(a) : null);
 it('names one basket contract on Base in the app, the keeper and the deploy record', () => {
   const app = same(OWN_BASKET_BOOK[8453]);
   expect(same((read('../../keeper/baskets.json') as { books?: Record<string, string> }).books?.['8453'])).toBe(app);
-  // The deploy script writes this record when the owner broadcasts. Until it is committed, nothing is open.
-  const record = '../../deployed/base-mainnet-basketbook-v2.json';
-  if (existsSync(new URL(record, import.meta.url))) expect(app).toBe(same((read(record) as { BasketBook: string }).BasketBook));
+  // The deploy script writes a record when the owner broadcasts: version 3's once it is there, until then version 2's.
+  const record = ['v3', 'v2'].map((v) => `../../deployed/base-mainnet-basketbook-${v}.json`).find((path) => existsSync(new URL(path, import.meta.url)));
+  if (record) expect(app).toBe(same((read(record) as { BasketBook: string }).BasketBook));
   else expect(app).toBeNull();
 });
 

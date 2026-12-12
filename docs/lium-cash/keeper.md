@@ -109,7 +109,7 @@ The keeper no longer prices baskets. `menu.json` holds stocks only.
 - **`keeper/baskets.json`** now holds two things:
   - `books`: the version-2 BasketBook per chain id, used when `OWN_BASKET_BOOK_ADDRESS` is not set. It is empty until version 2 is deployed.
   - the three Lium Own baskets on Base, equal weights, for reference: Calm Four (BRK.B, KO, MCD, AAPL), NVDA Barbell (NVDA, BRK.B, KO, MCD, AAPL) and Big-Tech Five (AAPL, MSFT, GOOGL, AMZN, META). The keeper does not read this list: it takes each basket's name and stocks from the contract.
-- **Version 2 only.** The keeper's copy of the BasketBook ABI is version 2. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
+- **Versions 2 and 3.** The keeper's copy of the BasketBook ABI is version 3's. Everything the keeper calls (`stop`, the plan reads, `claimFor`) is the same in version 2, so the same keeper serves either. Version 3 starts new plans at all hours; stopping a late plan never depended on market hours, so the keeper's work does not change. After the switch-over in [basketbook-v3-deploy.md](basketbook-v3-deploy.md), put the version 3 address in `books` or in `OWN_BASKET_BOOK_ADDRESS`. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
 - **No book, no basket work.** With no address set and none in the file, the keeper connects to PlanBook alone and says nothing about baskets.
 - **To turn basket work on** after version 2 is deployed: set `OWN_BASKET_BOOK_ADDRESS` on the keeper's Railway service, or add the address to `books` and upload the keeper.
 - **What the keeper does for basket plans:** stop, sweep, remind and report. See "What it does" above.
@@ -281,7 +281,7 @@ The suite has 86 tests (12 Dec 2026):
   - a real reminder for the last payment, and after the last sweep the book holds no USDC and no stock
 - **Loop:** pricing retries hourly, at most 4 times a day, with one alert a day and no error text that could hold a key. A dry run reports the menu as not published. BasketBook is connected only when `OWN_BASKET_BOOK_ADDRESS` or `books` names one, and the old `BASKETBOOK_ADDRESS` is ignored. `keeper/baskets.json` never lists the version-1 book.
 - **Guards:** old chains and off-target strikes are refused, and a failing source stops the run after 3 fetches.
-- **ABI:** the keeper's copies of the PlanBook and BasketBook ABIs must match `out/`. The BasketBook copy must be version 2 (`stop`, no `settle`), with the plan fields where the keeper reads them.
+- **ABI:** the keeper's copies of the PlanBook and BasketBook ABIs must match `out/`. The BasketBook copy must have the keep rule (`stop`, no `settle`), with the plan fields where the keeper reads them.
 
 **Alerts and logs:** they carry the error type only, or text with URLs, hosts and keys removed, because RPC URLs can hold API keys.
 

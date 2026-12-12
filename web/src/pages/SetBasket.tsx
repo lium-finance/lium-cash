@@ -10,10 +10,10 @@ import { Sheet } from '../components/Sheet';
 import { basketBookClientAbi, erc20Abi } from '../lib/abi';
 import { useAccess, useAcknowledged } from '../lib/access';
 import { chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT, type Limits } from '../lib/amount';
-import { basketAmountError, BUSY_TEXT, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
+import { basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
 import { date, short, usd, usdCents } from '../lib/format';
 import { StockLogo } from '../lib/stocks';
-import { contractError, feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
+import { contractError, feeLine, isAboveBand, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
 type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string; retry?: boolean };
 
@@ -129,7 +129,8 @@ export function SetBasket() {
       }
       // Try again is offered only when nothing can still land: the contract or the market refused, or the network
       // confirmed the failure. After a timeout the transaction may yet go through.
-      const refusal = openErrorText(contractError(e, basketBookClientAbi));
+      // The pool's router refuses a buy outside the price band before BasketBook does: the same words as ShortUnits.
+      const refusal = openErrorText(contractError(e, basketBookClientAbi) ?? (isAboveBand(e) ? 'ShortUnits' : null));
       setStep({
         kind: 'error',
         retry: !isRejection(e) && (refusal ? refusal.retry : isPoolBusy(e) || e instanceof TxReverted),
@@ -246,6 +247,9 @@ export function SetBasket() {
             No interest. Each payment makes more of every stock token yours. You can stop at any time: you keep the tokens you have paid for, the rest go back to the funder, and you owe nothing more.
             {terms ? ` Fees were set on ${date(Date.parse(`${terms.price.volsAsOf}T00:00:00Z`) / 1000)}.` : ''} {DISCLOSURE}
           </p>
+          {view.closedHours && view.state === 'open' && (
+            <div className="sunken" style={{ marginBottom: 'var(--space-3)' }}><p>{closedHoursNote(view.bandBps)}</p></div>
+          )}
           {blocked || isConnected ? (
             <>
               <button className="btn btn-primary" disabled={!!disabledReason} onClick={() => setSheet(access.data?.ready && ack ? 'review' : 'access')}>
