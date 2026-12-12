@@ -1,6 +1,6 @@
 # Quote service (T4)
 
-The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2) accepts. It runs as two Vercel Functions in the `web/` project:
+The LIUM Own quote API signs the EIP-712 quotes that `PlanBook.openPlan` accepts and, for basket plans, the quotes that `BasketBook.openPlan` (version 2 or 3) accepts. It runs as two Vercel Functions in the `web/` project:
 
 - `GET /api/menu`
 - `POST /api/quote`
@@ -57,7 +57,7 @@ How the amounts are worked out:
 
 ### `POST /api/quote` with a basket
 
-A body with a `basket` field asks for a Lium Own basket plan on BasketBook version 2: one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
+A body with a `basket` field asks for a Lium Own basket plan on BasketBook version 2 or 3 (same quote type and signing domain): one plan buys every stock in the basket, 25% down, three instalments on days 35, 70 and 98, no interest. The buyer pays a fee with the down payment. Code: `web/api/_lib/basket.ts`.
 
 Request:
 
@@ -171,15 +171,22 @@ A basket quote uses the same codes, statuses and order, read against BasketBook.
 | `bad_request` | 400 | Also when `basket` is not a key made of lower-case letters, digits and hyphens. A number, as version 1 took, is refused |
 | `not_offered` | 404 | The key is not in `OWN_BASKETS`. Checked before Coinbase Verifications |
 | `not_open_yet` | 409 | The basket is priced but cannot open yet. Checked after the invite and before the market. Message: "This basket is priced but not open yet." |
+| `market_closed` | 409 | Version 2 only: `marketClosed` is true now or at the quote's expiry. Version 3 does not refuse (see below) |
 | `amount_out_of_range` | 400 | Outside $50 to $1,000, or the principal is above the basket's `maxPrincipal` |
 | `corporate_action` | 409 | Coinbase's registry pause is on for any stock in the basket |
-| `price_unavailable` | 503 | The sequencer is down or came back less than an hour ago, a stock's feed is stale, zero or unreadable, or a stock's pool price is too far below its feed |
+| `price_unavailable` | 503 | The sequencer is down or came back less than an hour ago, a stock's feed is stale, zero or unreadable, or a stock's pool price is more than `QUOTE_MAX_POOL_DISCOUNT_BPS` below its feed (logged `pool_below_feed`). While the market is closed, that last case has its own message: "A stock in this basket trades more than 1% below its last official price, so a plan cannot start right now. Plans start again when the prices are closer or when the US market reopens." (the percentage is the setting) |
+| `price_above_band` | 503 | A stock's pool price is more than the basket's `bandBps` above its feed, so `openPlan` would revert: the pool's router refuses the purchase with "Too little received", and BasketBook's own check behind it is `ShortUnits`. The app puts both in the same words. Checked right after the pool-below-feed check, only while that check is on (`QUOTE_MAX_POOL_DISCOUNT_BPS` above 0). Logged `pool_above_band`. Message while the market is closed: "A stock in this basket trades more than 1% above its last official price, so a plan cannot start right now. The official price does not move until the US market reopens. Try again later." While it is open: "A stock in this basket trades more than 1% above its official price, so a plan cannot start right now. Try again in a few minutes." (the percentage is the basket's band) |
 | `stock_full` | 409 | `capacityLeft(basket)` is below the principal |
 
 `not_open_yet` covers three cases:
 - `OWN_BASKET_BOOK_ADDRESS` is unset or malformed
 - the contract at that address does not answer `QUOTE_TYPEHASH()` with version 2's type hash (version 1, or no contract)
 - the contract lists no enabled basket with exactly this basket's stock tokens, or `own-pricing.ts` lists no tokens for this chain
+
+**Market hours.** The service tells the versions apart on chain: version 3 answers `CLOSED_FEED_AGE()` (5 days), version 2 reverts. There is no setting.
+- Version 2 refuses a new plan while `marketClosed` is true now or at the quote's expiry (`market_closed`).
+- Version 3 signs at all hours. While the market is closed, `openPlan` takes each stock's last official (Chainlink) price up to `CLOSED_FEED_AGE` old. The service uses that limit for its feed check only when the market is closed now and at the quote's expiry. When it reopens before the quote expires, the purchase may land after the reopening, so the basket's own `maxFeedAge` applies.
+- The price band is the same at all hours: each stock must buy at least `(10000 - bandBps) / 10000` of the units its USDC buys at the feed price. The pool checks above refuse before the customer sends a transaction that would fail.
 
 Calm Four and NVDA Barbell answer `not_open_yet` until BasketBook lists them. They are never dropped from the price list.
 

@@ -4,7 +4,7 @@ import { ownTerms, ownTokens } from '../../api/_lib/own-pricing';
 import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import type { Limits } from './amount';
 import {
-  availability, availabilityLabel, basketAmountError, BUSY_TEXT, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
+  availability, availabilityLabel, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
   paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, setupSteps, stopNow, tickerFor, wholeDollars, yearlyRate, type OwnQuoteResponse,
 } from './baskets';
 import { amountLimits } from './amount';
@@ -153,7 +153,7 @@ describe('an open plan', () => {
 });
 
 describe('whether a basket can take a plan', () => {
-  const open = { book: true, loading: false, failed: false, listed: true, closed: false, limits: { min: 5_000n, max: 100_000n, reason: 'launch' as const } };
+  const open = { book: true, loading: false, failed: false, listed: true, closed: false, buysWhileClosed: false, limits: { min: 5_000n, max: 100_000n, reason: 'launch' as const } };
 
   it('is open only with an address, a listed basket, room and an open market', () => {
     expect(availability(open)).toBe('open');
@@ -162,6 +162,24 @@ describe('whether a basket can take a plan', () => {
     expect(availability({ ...open, loading: true })).toBe('checking');
     expect(availability({ ...open, limits: { min: 5_000n, max: 4_999n, reason: 'room' } })).toBe('full');
     expect(availability({ ...open, closed: true })).toBe('closed');
+  });
+
+  it('version 2 stays closed while the market is closed; version 3 stays open', () => {
+    expect(availability({ ...open, closed: true, buysWhileClosed: false })).toBe('closed');
+    expect(availabilityLabel('closed', 'big-tech-five')).toBe('Market closed');
+    expect(closedReason('closed')).toBe('New plans start while the US market is open, Monday to Friday.');
+    expect(availability({ ...open, closed: true, buysWhileClosed: true })).toBe('open');
+    expect(availabilityLabel('open', 'big-tech-five')).toBe('Open');
+    // Version 3 changes nothing else: a full basket is still full, a failed read still unavailable.
+    expect(availability({ ...open, closed: true, buysWhileClosed: true, limits: { min: 5_000n, max: 4_999n, reason: 'room' } })).toBe('full');
+    expect(availability({ ...open, closed: true, buysWhileClosed: true, failed: true })).toBe('unavailable');
+  });
+
+  it('notes the closed market by the pay button with the basket\'s band, or without a number', () => {
+    expect(closedHoursNote(100)).toBe('The US market is closed. Your plan starts now, at the price these stock tokens trade at on Base. It can start only while each one is within 1% of its last official price.');
+    expect(closedHoursNote(150)).toMatch(/within 1\.5% of its last official price\.$/);
+    expect(closedHoursNote(null)).toMatch(/only while each one is close to its last official price\.$/);
+    expect(closedHoursNote(100)).not.toMatch(/\u2014/);
   });
 
   it('is not open yet when this build has no BasketBook address, whatever else is true', () => {
@@ -281,9 +299,18 @@ describe("BasketBook's refusals in plain words", () => {
     }
   });
 
+  it('says what happened when a stock cost too much or an official price was too old', () => {
+    expect(openErrorText('ShortUnits')?.text).toBe(
+      'A stock token cost more than the allowed amount above its official price at that moment, so the plan did not start. No USDC was paid. Try again in a few minutes.',
+    );
+    expect(openErrorText('ShortUnits')?.text).not.toBe(BUSY_TEXT);
+    expect(openErrorText('StalePrice')?.text).toBe('The official price of a stock token was too old, so the plan did not start. No USDC was paid. Try again later.');
+    expect(openErrorText('MarketClosed')?.text).toMatch(/US market is closed/); // version 2 still reverts with it
+  });
+
   it('offers Try again only for refusals that clear on their own', () => {
     expect(openErrorText('PayTooHigh')?.retry).toBe(true);
-    expect(openErrorText('ShortUnits')).toEqual({ text: BUSY_TEXT, retry: true });
+    expect(openErrorText('ShortUnits')?.retry).toBe(true);
     expect(openErrorText('MarketClosed')?.retry).toBe(false);
     expect(openErrorText('SomethingElse')).toBeNull();
     expect(openErrorText(null)).toBeNull();

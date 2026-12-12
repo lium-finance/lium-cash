@@ -1,10 +1,10 @@
 import { Attribution } from 'ox/erc8021';
-import { concat, encodeErrorResult, encodeFunctionData, numberToHex, pad, parseAbi, type Hex } from 'viem';
+import { concat, encodeErrorResult, encodeFunctionData, getContractError, numberToHex, pad, parseAbi, RawContractError, type Hex } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createConfig, createConnector, http, type Config } from 'wagmi';
 import { connect } from 'wagmi/actions';
 import { network } from '../config';
-import { DATA_SUFFIX, builderSuffix, contractError, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
+import { DATA_SUFFIX, builderSuffix, contractError, isAboveBand, isPoolBusy, isRejection, TxReverted, txSuffix, useSend, type TxCall } from './tx';
 
 /**
  * A wallet that records what it is asked, behind the real wagmi and viem send path. Only the React hooks are replaced,
@@ -24,6 +24,8 @@ const wallet = vi.hoisted(() => {
     /** How a mined transaction ended, and what the node says when the same call is repeated against its block. */
     receipt: 'success' as 'success' | 'reverted',
     replay: undefined as Error | undefined,
+    /** What the node says when asked how much gas a call needs. Undefined: a number. */
+    estimate: undefined as Error | undefined,
     config: undefined as unknown,
   };
 });
@@ -38,6 +40,7 @@ vi.mock('wagmi', async (original) => ({
   usePublicClient: () => ({
     waitForTransactionReceipt: async () => ({ status: wallet.receipt, blockNumber: 7n }),
     simulateContract: async () => { if (wallet.replay) throw wallet.replay; },
+    estimateContractGas: async () => { if (wallet.estimate) throw wallet.estimate; return 100_000n; },
   }),
 }));
 
@@ -86,7 +89,7 @@ const TAKES_CODE = { atomic: { status: 'supported' }, dataSuffix: { supported: t
 const MARKER = '80218021802180218021802180218021'; // every ERC-8021 suffix ends with it
 
 async function connectOn(chain: number, onSwitch: typeof wallet.onSwitch, caps?: object) {
-  Object.assign(wallet, { chain, onSwitch, caps, asked: [], receipt: 'success', replay: undefined });
+  Object.assign(wallet, { chain, onSwitch, caps, asked: [], receipt: 'success', replay: undefined, estimate: undefined });
   const config = createConfig({ chains: [network.chain], connectors: [fakeWallet], transports: { [network.chain.id]: http() } }) as unknown as Config;
   wallet.config = config;
   await connect(config, { connector: config.connectors[0] });
@@ -200,6 +203,39 @@ describe('a transaction that fails on the network', () => {
     expect(isPoolBusy(new Error('PoolBusy(0xabc)'))).toBe(true);
     expect(isPoolBusy(new Error('User rejected the request.'))).toBe(false);
     expect(isPoolBusy(undefined)).toBe(false);
+  });
+
+  it('does not ask the wallet when the node already says the buy is outside the price band', async () => {
+    await connectOn(network.chain.id, 'switches');
+    wallet.estimate = Object.assign(new Error('The contract function "approve" reverted.'), { cause: new Error('reverted with the following reason:\nToo little received') });
+    const error = await useSend().send([{ ...APPROVE, headroom: true }], () => {}).catch((e: unknown) => e);
+    expect(isAboveBand(error)).toBe(true);
+    expect(asked('eth_sendTransaction')).toHaveLength(0);
+    // A failure the app cannot name leaves the gas limit to the wallet, as before.
+    await connectOn(network.chain.id, 'switches');
+    wallet.estimate = new Error('the node is slow');
+    await useSend().send([{ ...APPROVE, headroom: true }], () => {});
+    expect(asked('eth_sendTransaction')).toHaveLength(1);
+  });
+
+  it('reads a buy outside the price band from the router\'s words, their raw bytes or the adapter\'s error, at any depth', () => {
+    // What viem throws when the pool's router refuses: a plain reason, which no ABI lists.
+    const short = Object.assign(new Error('The contract function "openPlan" reverted.'), { cause: new Error('reverted with the following reason:\nToo little received') });
+    expect(isAboveBand(short)).toBe(true);
+    expect(isAboveBand(new TxReverted(short))).toBe(true);
+    // Error(string) as a wallet that does not decode it hands it over.
+    expect(isAboveBand(Object.assign(new Error('execution reverted'), { data: `0x08c379a0${'00'.repeat(31)}20${'00'.repeat(31)}13546f6f206c6974746c65207265636569766564${'00'.repeat(13)}` }))).toBe(true);
+    // The error viem itself builds from the router's revert data when it estimates gas for openPlan.
+    const reverted = getContractError(new RawContractError({ data: encodeErrorResult({ abi: [{ type: 'error', name: 'Error', inputs: [{ type: 'string' }] }], args: ['Too little received'] }) }), {
+      abi: APPROVE.abi, address: APPROVE.address, functionName: 'approve', args: APPROVE.args,
+    });
+    expect(isAboveBand(reverted)).toBe(true);
+    expect(isPoolBusy(reverted)).toBe(false);
+    expect(isAboveBand(new Error('ShortReceived(1, 2)'))).toBe(true);
+    expect(isAboveBand(Object.assign(new Error('reverted with the following signature:\n0xcf426283'), { data: '0xcf426283' }))).toBe(true);
+    expect(isAboveBand(busy)).toBe(false);
+    expect(isAboveBand(new Error('User rejected the request.'))).toBe(false);
+    expect(isAboveBand(undefined)).toBe(false);
   });
 });
 
