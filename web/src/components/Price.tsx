@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { chartGeometry } from '../lib/chart';
 import {
   liveFor, moveOver, RANGE_BASE, RANGE_WORDS, RANGES, SESSION_SECONDS, sessionOpen, sessionWord, signedPct, signedUsd,
@@ -90,7 +90,7 @@ export function pointsFor(s: Series, range: Range, liveAny: number | undefined, 
   return [...pts.slice(0, -1), [last[0], live]];
 }
 
-const H = 100;
+const H = 96;
 const shortDay = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'America/New_York' });
 const monthYear = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'America/New_York' });
 
@@ -98,13 +98,12 @@ const monthYear = (t: number) => new Date(t * 1000).toLocaleDateString('en-GB', 
 export function PriceChart({ s, live, name }: { s: Series; live?: number; name: string }) {
   const [range, setRange] = useState<Range>('1D');
   const [ref, width] = useWidth(358);
-  const gradient = useId();
   const now = nowSec();
   const m = moveOver(s, range, liveFor(s, live, now));
   const pts = pointsFor(s, range, live, now);
   const open = sessionOpen(s.session);
   const g = chartGeometry(pts, m.base, {
-    width, height: H, padTop: 7, padBottom: 7, padRight: 7, ...(range === '1D' ? { x0: open, x1: open + SESSION_SECONDS } : {}),
+    width, height: H, padTop: 4, padBottom: 4, padRight: 3, ...(range === '1D' ? { x0: open, x1: open + SESSION_SECONDS } : {}),
   });
   const word = range === '1D' ? sessionWord(s, now) : RANGE_WORDS[range];
   const label = `${name}, ${range === '1D' ? 'one day' : RANGE_WORDS[range]}: ${m.up ? 'up' : 'down'} ${signedPct(m.pct).slice(1)} from ${RANGE_BASE[range].toLowerCase()} ${dollars(m.base)}, now ${dollars(m.price)}.`;
@@ -128,29 +127,18 @@ export function PriceChart({ s, live, name }: { s: Series; live?: number; name: 
         </div>
       </div>
       <svg width={width} height={H} viewBox={`0 0 ${width} ${H}`} role="img" aria-label={label} style={{ color: dir(m.up), display: 'block' }}>
-        <defs>
-          <linearGradient id={gradient} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="currentColor" stopOpacity="0.16" />
-            <stop offset="1" stopColor="currentColor" stopOpacity="0" />
-          </linearGradient>
-        </defs>
-        {g.area && <path d={g.area} fill={`url(#${gradient})`} />}
+        {g.area && <path d={g.area} fill="currentColor" fillOpacity="0.08" />}
         <line x1="0" x2={width} y1={g.baseY} y2={g.baseY} stroke="var(--chart-baseline)" strokeDasharray="3 3" />
-        {g.line && <path d={g.line} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" />}
-        {g.end && (
-          <>
-            <circle cx={g.end.x} cy={g.end.y} r="6.5" fill="currentColor" fillOpacity="0.12" />
-            <circle cx={g.end.x} cy={g.end.y} r="3.5" fill="currentColor" />
-          </>
-        )}
+        {g.line && <path d={g.line} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />}
+        {g.end && <circle cx={g.end.x} cy={g.end.y} r="3" fill="currentColor" />}
         {pts.length === 0 && (
           <text x={width / 2} y={H / 2 - 8} textAnchor="middle" className="chart-empty">The day chart starts at the next open, 9:30 ET</text>
         )}
       </svg>
       <div className="chart-axis">
-        <span className="fig">{range === '1D' ? '9:30' : first ? (range === '1Y' ? monthYear(first) : shortDay(first)) : ''}</span>
-        <span><span className="chart-swatch" aria-hidden="true" />{RANGE_BASE[range]} <span className="fig">{dollars(m.base)}</span></span>
-        <span className="fig">{range === '1D' ? '16:00 ET' : !last ? '' : liveFor(s, live, now) !== undefined ? 'Now' : shortDay(last)}</span>
+        <span>{range === '1D' ? '9:30' : first ? (range === '1Y' ? monthYear(first) : shortDay(first)) : ''}</span>
+        <span>{RANGE_BASE[range]} {dollars(m.base)}</span>
+        <span>{range === '1D' ? '16:00 ET' : !last ? '' : liveFor(s, live, now) !== undefined ? 'Now' : shortDay(last)}</span>
       </div>
     </div>
   );

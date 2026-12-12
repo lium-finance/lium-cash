@@ -57,7 +57,7 @@ test('set your plan: chart with ranges, amount clamp, numbers from PlanBook', as
   await page.getByRole('button', { name: '1D' }).click();
 
   // $1,000 Pay in 6: the menu's share today, then the instalments PlanBook computes, and the total.
-  await expect(page.locator('#deal-h + .money')).toHaveText(await today);
+  await expect(page.locator('#deal-h + .fig')).toHaveText(await today);
   await expect(page.locator('.kv-total dd')).toHaveText(/^\$1,0\d\d\.\d\d$/);
 
   const amount = page.getByLabel('Amount in dollars');

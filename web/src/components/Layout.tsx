@@ -79,7 +79,7 @@ export function Mark() {
  * Coinbase Smart Wallet accounts cannot send on test networks (base/account-sdk#363). Base: browser wallets only,
  * Coinbase Wallet included, because the wallet itself must hold the Coinbase verifications.
  */
-export function WalletButton({ onInk = true }: { onInk?: boolean }) {
+export function WalletButton({ onInk = true, label = 'Connect' }: { onInk?: boolean; label?: string }) {
   const { address, isConnected } = useAccount();
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
@@ -106,7 +106,7 @@ export function WalletButton({ onInk = true }: { onInk?: boolean }) {
   return (
     <>
       <button className={cls} disabled={isPending} onClick={() => (options.length === 1 ? pick(options[0]) : setOpen(true))}>
-        {isPending ? 'Connecting…' : 'Connect'}
+        {isPending ? 'Connecting…' : label}
       </button>
       {open && (
         <Sheet labelledBy="connect-h" onClose={() => setOpen(false)}>
