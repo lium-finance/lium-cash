@@ -55,13 +55,25 @@ const poolAbi = parseAbi([
 
 export interface PricedStock { stock: Address; feed: Address; market: Address; stockDecimals: number; feedDecimals: number }
 
-/** The pool's spot price as a discount to the feed's, in basis points (0 when the pool is not cheaper). */
-export function discountBps(o: { tick: number; usdcIsToken0: boolean; stockDecimals: number; usdcDecimals: number; answer: bigint; feedDecimals: number }): number {
+type PoolVsFeed = { tick: number; usdcIsToken0: boolean; stockDecimals: number; usdcDecimals: number; answer: bigint; feedDecimals: number };
+
+/** The pool's spot price divided by the feed's. */
+function poolOverFeed(o: PoolVsFeed): number {
   // A Slipstream tick is log base 1.0001 of token1 per token0, in raw units.
   const usdcPerUnit = 1.0001 ** (o.usdcIsToken0 ? -o.tick : o.tick);
   const pool = usdcPerUnit * 10 ** (o.stockDecimals - o.usdcDecimals);
   const feed = Number(o.answer) / 10 ** o.feedDecimals;
-  return Math.max(0, Math.round((1 - pool / feed) * 10_000));
+  return pool / feed;
+}
+
+/** The pool's spot price as a discount to the feed's, in basis points (0 when the pool is not cheaper). */
+export function discountBps(o: PoolVsFeed): number {
+  return Math.max(0, Math.round((1 - poolOverFeed(o)) * 10_000));
+}
+
+/** The pool's spot price as a premium over the feed's, in basis points (0 when the pool is not dearer). */
+export function premiumBps(o: PoolVsFeed): number {
+  return Math.max(0, Math.round((poolOverFeed(o) - 1) * 10_000));
 }
 
 /**
@@ -69,6 +81,14 @@ export function discountBps(o: { tick: number; usdcIsToken0: boolean; stockDecim
  * walks away at once leaves LIUM selling below what it funded, so the quote service refuses past a limit.
  */
 export async function poolDiscountBps(client: PublicClient, stocks: readonly PricedStock[], usdcDecimals: number): Promise<number> {
+  return (await poolGapsBps(client, stocks, usdcDecimals)).discountBps;
+}
+
+/**
+ * The largest pool-below-feed discount and the largest pool-above-feed premium across `stocks`, from the same reads.
+ * BasketBook refuses a purchase whose pool price is more than its band above the feed (ShortUnits).
+ */
+export async function poolGapsBps(client: PublicClient, stocks: readonly PricedStock[], usdcDecimals: number): Promise<{ discountBps: number; premiumBps: number }> {
   const first = await client.multicall({
     allowFailure: false,
     contracts: stocks.flatMap((s) => [
@@ -81,10 +101,11 @@ export async function poolDiscountBps(client: PublicClient, stocks: readonly Pri
     allowFailure: false,
     contracts: routes.map((r) => ({ address: r.pool, abi: poolAbi, functionName: 'slot0' } as const)),
   });
-  return Math.max(...stocks.map((s, i) => discountBps({
+  const each: PoolVsFeed[] = stocks.map((s, i) => ({
     tick: slots[i][1], usdcIsToken0: routes[i].usdcIsToken0, stockDecimals: s.stockDecimals, usdcDecimals,
     answer: (first[2 * i + 1] as readonly [bigint, bigint, bigint, bigint, bigint])[1], feedDecimals: s.feedDecimals,
-  })));
+  }));
+  return { discountBps: Math.max(...each.map(discountBps)), premiumBps: Math.max(...each.map(premiumBps)) };
 }
 
 /** Raised when PlanBook cannot price the stock right now (stale or bad feed, sequencer down, market closed). */

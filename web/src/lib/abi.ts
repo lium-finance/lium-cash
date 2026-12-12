@@ -26,8 +26,9 @@ export const planBookClientAbi = parseAbi([
 ]);
 
 /**
- * The BasketBook (version 2) functions the app calls and the errors it puts in plain words. The app reads no events.
- * api-tests/basket.test.ts checks each function against the compiled contract.
+ * The BasketBook (version 2 and 3) functions the app calls and the errors it puts in plain words. The app reads no
+ * events. api-tests/basket.test.ts checks each function against the compiled contract. CLOSED_FEED_AGE exists on
+ * version 3 only; MarketClosed is version 2's only.
  */
 export const basketBookClientAbi = parseAbi([
   'struct Leg { address stock; uint16 weightBps; uint8 stockDecimals; uint8 feedDecimals; address feed; address market; }',
@@ -44,6 +45,7 @@ export const basketBookClientAbi = parseAbi([
   'function getBasket(uint32 id) view returns (Basket)',
   'function capacityLeft(uint32 basket) view returns (uint256)',
   'function marketClosed(uint256 t) view returns (bool)',
+  'function CLOSED_FEED_AGE() view returns (uint256)',
   'function claimable(address account, address token) view returns (uint256)',
   'function openPlan(Quote q, bytes sig, uint256 maxPay) returns (uint256 planId)',
   'function pay(uint256 planId) returns (uint256 amount)',

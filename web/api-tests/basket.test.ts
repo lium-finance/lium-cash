@@ -39,6 +39,7 @@ function bookBasket(key: string, id: number, over: Partial<BookBasket> = {}): Bo
     id,
     enabled: true,
     minDownBps: 2500,
+    bandBps: 100,
     maxFeedAge: 25 * 3600,
     maxPrincipal: 750_000_000n,
     legs: ownTokens(key, 8453)!.map((stock, i) => ({ stock: getAddress(stock), feed: feedOf(i), market: MARKET, stockDecimals: 18, feedDecimals: 8 })),
@@ -49,7 +50,7 @@ function bookBasket(key: string, id: number, over: Partial<BookBasket> = {}): Bo
 /** The envelope script/DeployBasketBookMainnet.s.sol sets. The basket limits in bookBasket are that script's too. */
 const TERMS = { minPeriods: 3, maxPeriods: 3, minGap: 28 * DAY, maxGap: 35 * DAY, minGrace: 0, maxGrace: 7 * DAY, maxFeeBps: 800, maxCouponBps: 800 };
 
-/** The book at launch: Big-Tech Five is basket 1. Calm Four and NVDA Barbell are not listed yet. */
+/** The book at launch (version 2: no CLOSED_FEED_AGE): Big-Tech Five is basket 1. Calm Four and NVDA Barbell are not listed yet. */
 function basketSnapshot(over: Partial<BasketSnapshot> = {}): BasketSnapshot {
   return {
     quoteTypehash: basketQuoteTypehash,
@@ -64,6 +65,7 @@ function basketSnapshot(over: Partial<BasketSnapshot> = {}): BasketSnapshot {
     sequencerFeed: zeroAddress,
     closedNow: false,
     closedAtExpiry: false,
+    closedFeedAge: null,
     terms: TERMS,
     baskets: [bookBasket('big-tech-five', 1)],
     ...over,
@@ -94,6 +96,7 @@ class FakeBasketBook implements BasketReader {
       treasuryBalance: 1_000_000_000n,
       feedsLive: true,
       poolDiscountBps: 0,
+      poolPremiumBps: 0,
       ...this.liveOver,
     };
   }
@@ -147,11 +150,12 @@ describe('the basket service matches the compiled BasketBook', () => {
     });
   }
 
-  // One check for the whole of the app's list (web/src/lib/abi.ts): the app keeps that file.
+  // One check for the whole of the app's list (web/src/lib/abi.ts): the app keeps that file. MarketClosed is version 2's
+  // only: the live address still reverts with it, so the app keeps it to put that refusal in plain words.
   it('app: every function and error of basketBookClientAbi exists with the same inputs and outputs', () => {
     const app = (basketBookClientAbi as Abi).filter((i): i is AbiFunction | AbiError => i.type === 'function' || i.type === 'error').map(shape);
     expect(app.length).toBeGreaterThan(0);
-    expect(app.filter((s) => !compiledShapes.has(s))).toEqual([]);
+    expect(app.filter((s) => !compiledShapes.has(s) && s !== 'error MarketClosed()')).toEqual([]);
   });
 
   const src = readFileSync(new URL('src/BasketBook.sol', root), 'utf8');
@@ -437,6 +441,7 @@ describe('basket quote refusals', () => {
     ['amount_out_of_range', ({ book }) => { book.snap = five({ maxPrincipal: PRINCIPAL - 1n }); }],
     ['price_unavailable', ({ book }) => { book.liveOver = { feedsLive: false }; }],
     ['price_unavailable', ({ book }) => { book.liveOver = { poolDiscountBps: 101 }; }, undefined, undefined, ['pool_below_feed', { discountBps: 101 }]],
+    ['price_above_band', ({ book }) => { book.liveOver = { poolPremiumBps: 101 }; }, undefined, undefined, ['pool_above_band', { premiumBps: 101, bandBps: 100, closed: false }]],
     ['stock_full', ({ book }) => { book.liveOver = { capacityLeft: PRINCIPAL - 1n }; }],
     // openPlan pulls the principal from the funder and the coupons from the treasury.
     ['quotes_unavailable', ({ book }) => { book.liveOver = { funderAllowance: PRINCIPAL - 1n }; }, undefined, undefined, ['funding_short', { oneWallet: false }]],
@@ -475,10 +480,10 @@ describe('basket quote refusals', () => {
     expect(x.book.calls.snapshot).toHaveLength(0);
   });
 
-  it('keeps the order on chain: signer, paused, market, corporate action, envelope, amount, price, room, funding', async () => {
+  it('keeps the order on chain: signer, paused, market, corporate action, envelope, amount, price, pools, room, funding', async () => {
     const x = basketDeps();
     const all = { paused: true, closedNow: true, quoteSigner: TREASURY, terms: { ...TERMS, maxFeeBps: 1 }, baskets: [bookBasket('big-tech-five', 1, { maxPrincipal: 1n })] };
-    x.book.liveOver = { registryPaused: true, feedsLive: false, poolDiscountBps: 500, capacityLeft: 0n, funderBalance: 0n };
+    x.book.liveOver = { registryPaused: true, feedsLive: false, poolDiscountBps: 500, poolPremiumBps: 500, capacityLeft: 0n, funderBalance: 0n };
     const seen: string[] = [];
     const next = async (fixed: Partial<BasketSnapshot>, live: Partial<BasketLive> = {}) => {
       Object.assign(all, fixed);
@@ -496,11 +501,12 @@ describe('basket quote refusals', () => {
     await next({ baskets: [bookBasket('big-tech-five', 1)] });
     await next({}, { feedsLive: true });
     await next({}, { poolDiscountBps: 0 });
+    await next({}, { poolPremiumBps: 0 });
     await next({}, { capacityLeft: PRINCIPAL });
     await next({}, { funderBalance: PRINCIPAL });
     expect(seen).toEqual([
       'quotes_unavailable', 'paused', 'market_closed', 'corporate_action', 'quotes_unavailable', 'amount_out_of_range',
-      'price_unavailable', 'price_unavailable', 'stock_full', 'quotes_unavailable', 'signed',
+      'price_unavailable', 'price_unavailable', 'price_above_band', 'stock_full', 'quotes_unavailable', 'signed',
     ]);
   });
 
@@ -517,9 +523,75 @@ describe('basket quote refusals', () => {
 
   it('turns the pool check off with the setting, as for stocks', async () => {
     const x = basketDeps({ ...config(), maxPoolDiscountBps: 0 });
-    x.book.liveOver = { poolDiscountBps: 5000 };
+    x.book.liveOver = { poolDiscountBps: 5000, poolPremiumBps: 5000 };
     granted(await makeBasketQuote(REQUEST, 'SG', x.d));
     expect(x.book.calls.live[0].poolCheck).toBe(false);
+  });
+});
+
+describe('basket quotes while the US market is closed', () => {
+  const WEEKEND = 432_000; // BasketBook version 3's CLOSED_FEED_AGE: five days
+  const closed = { closedNow: true, closedAtExpiry: true };
+
+  it.each([
+    ['now', { closedNow: true }],
+    ['at the quote\'s expiry', { closedAtExpiry: true }],
+  ])('version 2 (no CLOSED_FEED_AGE) still refuses market_closed when closed %s', async (_n, over) => {
+    const x = basketDeps();
+    x.book.snap = basketSnapshot({ ...over, closedFeedAge: null });
+    const r = refused(await makeBasketQuote(REQUEST, 'SG', x.d));
+    expect(r).toMatchObject({ status: 409, error: 'market_closed', message: 'New plans start while the US market is open, Monday to Friday.' });
+    expect(x.book.calls.live).toHaveLength(0);
+  });
+
+  it.each([
+    ['closed now and at expiry', closed],
+    ['closed now, open at expiry', { closedNow: true }],
+    ['open now, closed at expiry', { closedAtExpiry: true }],
+  ])('version 3 signs while the market is %s', async (_n, over) => {
+    const x = basketDeps();
+    x.book.snap = basketSnapshot({ ...over, closedFeedAge: WEEKEND });
+    expect(granted(await makeBasketQuote(REQUEST, 'SG', x.d)).quote.principal).toBe('750000000');
+  });
+
+  it('refuses a stock trading above the basket\'s band, in plain words with the band\'s percentage', async () => {
+    const x = basketDeps();
+    x.book.snap = basketSnapshot({ ...closed, closedFeedAge: WEEKEND });
+    x.book.liveOver = { poolPremiumBps: 101 };
+    expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d))).toEqual({
+      ok: false, status: 503, error: 'price_above_band',
+      message: 'A stock in this basket trades more than 1% above its last official price, so a plan cannot start right now. '
+        + 'The official price does not move until the US market reopens. Try again later.',
+    });
+    expect(x.logs.at(-1)).toEqual(['pool_above_band', { basket: 'big-tech-five', premiumBps: 101, bandBps: 100, closed: true }]);
+    // While the market is open: shorter, without the reopening sentence. The percentage is the basket's band.
+    x.book.snap = basketSnapshot({ baskets: [bookBasket('big-tech-five', 1, { bandBps: 150 })] });
+    x.book.liveOver = { poolPremiumBps: 151 };
+    expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d)).message).toBe(
+      'A stock in this basket trades more than 1.5% above its official price, so a plan cannot start right now. Try again in a few minutes.',
+    );
+  });
+
+  it('signs with a stock trading above its official price but inside the band', async () => {
+    const x = basketDeps();
+    x.book.snap = basketSnapshot({ ...closed, closedFeedAge: WEEKEND });
+    x.book.liveOver = { poolPremiumBps: 100 };
+    granted(await makeBasketQuote(REQUEST, 'SG', x.d));
+  });
+
+  it('keeps the pool-below-feed refusal at all hours, with its own words while the market is closed', async () => {
+    const x = basketDeps();
+    x.book.liveOver = { poolDiscountBps: 101 };
+    expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d))).toEqual({
+      ok: false, status: 503, error: 'price_unavailable', message: 'The prices for this basket are not live right now. Try again in a few minutes.',
+    });
+    x.book.snap = basketSnapshot({ ...closed, closedFeedAge: WEEKEND });
+    expect(refused(await makeBasketQuote(REQUEST, 'SG', x.d))).toEqual({
+      ok: false, status: 503, error: 'price_unavailable',
+      message: 'A stock in this basket trades more than 1% below its last official price, so a plan cannot start right now. '
+        + 'Plans start again when the prices are closer or when the US market reopens.',
+    });
+    expect(x.logs.at(-1)).toMatchObject(['pool_below_feed', { discountBps: 101 }]);
   });
 });
 
@@ -583,10 +655,17 @@ describe('the BasketBook reader', () => {
       maxDownBps: 9000, paused: false, sequencerFeed: SEQUENCER, closedNow: false, closedAtExpiry: true, terms: TERMS,
     });
     expect(s.baskets.map((b) => [b.id, b.enabled, b.legs.length])).toEqual([[1, false, 5], [2, true, 5]]);
-    expect(s.baskets[1]).toMatchObject({ minDownBps: 2500, maxFeedAge: 90_000, maxPrincipal: 750_000_000n });
+    expect(s.baskets[1]).toMatchObject({ minDownBps: 2500, bandBps: 100, maxFeedAge: 90_000, maxPrincipal: 750_000_000n });
+    expect(s.closedFeedAge).toBeNull(); // version 2: CLOSED_FEED_AGE() reverts
     expect(s.baskets[1].legs[0]).toEqual({ stock: legs[0].stock, feed: legs[0].feed, market: MARKET, stockDecimals: 18, feedDecimals: 8 });
     expect(asked.every((c) => c.address === BASKETBOOK)).toBe(true);
     expect(asked.filter((c) => c.functionName === 'getBasket').map((c) => c.args)).toEqual([[1], [2]]);
+  });
+
+  it('reads CLOSED_FEED_AGE from version 3', async () => {
+    const s = (await chain(v2({ CLOSED_FEED_AGE: () => 432_000n })).reader.snapshot(BigInt(NOW), BigInt(NOW + 120)))!;
+    expect(s.closedFeedAge).toBe(432_000);
+    expect(s.quoteTypehash).toBe(basketQuoteTypehash);
   });
 
   it('answers null for a contract that is not version 2, even when its other reads fail', async () => {
@@ -618,7 +697,7 @@ describe('the BasketBook reader', () => {
     expect(await figures).toEqual({
       registryPaused: false, capacityLeft: 9_000_000_000n, down: 250_000_000n,
       funderAllowance: 5_000n, funderBalance: 6_000n, treasuryAllowance: 7_000n, treasuryBalance: 8_000n,
-      feedsLive: true, poolDiscountBps: 0,
+      feedsLive: true, poolDiscountBps: 0, poolPremiumBps: 0,
     });
     expect(asked.filter((c) => c.functionName === 'allowance').map((c) => [c.address, c.args])).toEqual([[USDC, [FUNDER, BASKETBOOK]], [USDC, [TREASURY, BASKETBOOK]]]);
     expect(asked.filter((c) => c.functionName === 'latestRoundData').map((c) => c.address)).toEqual(basket.legs.map((l) => l.feed));
@@ -640,6 +719,18 @@ describe('the BasketBook reader', () => {
     const bad = basket.legs[0].feed;
     expect((await live(v2({ latestRoundData: (c) => (c.address === bad ? reverted() : fresh) })).figures).feedsLive).toBe(false);
     expect((await live(v2({ latestRoundData: () => [1n, 1n, 0n, BigInt(NOW - 90_000), 1n] })).figures).feedsLive).toBe(true);
+  });
+
+  // Version 3 takes a price up to CLOSED_FEED_AGE old while the market is closed, now and at the quote's expiry.
+  it.each([
+    ['version 3, closed now and at expiry: a 60-hour-old price', { closedNow: true, closedAtExpiry: true, closedFeedAge: 432_000 }, 60 * 3600, true],
+    ['version 3, closed now and at expiry: a 6-day-old price', { closedNow: true, closedAtExpiry: true, closedFeedAge: 432_000 }, 6 * DAY, false],
+    ['version 3, closed now but open at expiry: a 60-hour-old price', { closedNow: true, closedAtExpiry: false, closedFeedAge: 432_000 }, 60 * 3600, false],
+    ['version 3, open: a 60-hour-old price', { closedFeedAge: 432_000 }, 60 * 3600, false],
+    ['version 2, closed: a 60-hour-old price', { closedNow: true, closedAtExpiry: true, closedFeedAge: null }, 60 * 3600, false],
+  ])('feed age limit, %s', async (_n, over, age, expected) => {
+    const answer = v2({ latestRoundData: () => [1n, 25_000_000_000n, 0n, BigInt(NOW - age), 1n] });
+    expect((await live(answer, false, basketSnapshot(over as Partial<BasketSnapshot>)).figures).feedsLive).toBe(expected);
   });
 
   // BasketBook._checkLive: the sequencer must be up, and for an hour. A book without the feed skips it (above).
@@ -680,7 +771,23 @@ describe('the BasketBook reader', () => {
     const discount = (await figures).poolDiscountBps; // one pool is 2% under its feed
     expect(discount).toBeGreaterThanOrEqual(199);
     expect(discount).toBeLessThanOrEqual(201);
+    expect((await figures).poolPremiumBps).toBe(0);
     expect(asked.filter((c) => c.functionName === 'routeOf').map((c) => [c.address, c.args])).toEqual(basket.legs.map((l) => [MARKET, [l.stock]]));
+  });
+
+  it('reports the largest pool-above-feed premium from the same reads', async () => {
+    const tickFor = (usd: number) => Math.round(-Math.log(usd / 1e12) / Math.log(1.0001));
+    const pool = (i: number): Address => getAddress(`0x${(0xb00100 + i).toString(16).padStart(40, '0')}`);
+    const { figures, asked } = live(v2({
+      routeOf: (c) => ({ pool: pool(basket.legs.findIndex((l) => l.stock === c.args![0])), tickSpacing: 10, usdcIsToken0: true }),
+      slot0: (c) => [0n, tickFor(c.address === pool(1) ? 255 : c.address === pool(3) ? 245 : 250), 0, 0, 0, true],
+    }), true);
+    const f = await figures; // one pool 2% over its feed, another 2% under
+    expect(f.poolPremiumBps).toBeGreaterThanOrEqual(199);
+    expect(f.poolPremiumBps).toBeLessThanOrEqual(201);
+    expect(f.poolDiscountBps).toBeGreaterThanOrEqual(199);
+    expect(f.poolDiscountBps).toBeLessThanOrEqual(201);
+    expect(asked.filter((c) => c.functionName === 'slot0')).toHaveLength(basket.legs.length);
   });
 });
 

@@ -1,13 +1,15 @@
 import { erc20Abi, getAddress, isAddress, keccak256, parseAbi, toBytes, zeroAddress, type Address, type Hex, type PublicClient } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { poolDiscountBps, type PricedStock } from './chain.js';
+import { poolGapsBps, type PricedStock } from './chain.js';
 import { findOnchainBasket, ownBasket, ownTerms, ownTokens } from './own-pricing.js';
 import { refuse, type Granted, type QuoteDeps, type Refusal } from './quote.js';
 
 /**
- * LIUM cash basket plans on BasketBook version 2: one plan buys every stock of a basket, 25% down and the rest in
+ * LIUM cash basket plans on BasketBook version 2 or 3: one plan buys every stock of a basket, 25% down and the rest in
  * fixed instalments, no interest. The buyer pays a fee on top of the down payment; LIUM's treasury pays the funder
  * a coupon for each instalment. Every amount comes from own-pricing.ts; nothing is read from the daily menu.
+ * The two versions share the quote type and the signing domain. Version 3 also buys while the market is closed, at
+ * the last official price, and answers CLOSED_FEED_AGE(); version 2 reverts on that read.
  * api-tests/basket.test.ts checks the ABI and the signed type against the compiled contract.
  */
 export const basketBookAbi = parseAbi([
@@ -40,6 +42,7 @@ export const basketBookAbi = parseAbi([
   'function quoteDown(uint256 principal, uint256 downBps) pure returns (uint256)',
   'function hashQuote(Quote q) view returns (bytes32)',
   'function MAX_DOWN_BPS() view returns (uint256)',
+  'function CLOSED_FEED_AGE() view returns (uint256)',
 ]);
 const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256 answer, uint256 startedAt, uint256 updatedAt, uint80)']);
 /** BasketBook.SEQUENCER_GRACE: how long the sequencer must have been back up before a price is read. */
@@ -123,6 +126,8 @@ export interface BookBasket {
   id: number;
   enabled: boolean;
   minDownBps: number;
+  /** The most a purchase may fall short of the units the feed price buys, in basis points (BasketBook ShortUnits). */
+  bandBps: number;
   maxFeedAge: number;
   maxPrincipal: bigint;
   legs: readonly PricedStock[];
@@ -144,6 +149,11 @@ export interface BasketSnapshot {
   sequencerFeed: Address;
   closedNow: boolean;
   closedAtExpiry: boolean;
+  /**
+   * BasketBook.CLOSED_FEED_AGE(): the oldest feed price a purchase takes while the market is closed. Version 3 has it;
+   * null means version 2, which refuses new plans while the market is closed.
+   */
+  closedFeedAge: number | null;
   terms: BasketTerms;
   /** Every basket in the book, ids 1 to basketCount(). */
   baskets: BookBasket[];
@@ -162,6 +172,8 @@ export interface BasketLive {
   feedsLive: boolean;
   /** The largest pool-below-feed discount across the basket's stocks, in basis points; 0 when not checked. */
   poolDiscountBps: number;
+  /** The largest pool-above-feed premium across the basket's stocks, in basis points; 0 when not checked. */
+  poolPremiumBps: number;
 }
 
 export interface BasketReader {
@@ -198,6 +210,7 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
           { ...c, functionName: 'terms' },
           { ...c, functionName: 'basketCount' },
           { ...c, functionName: 'sequencerFeed' },
+          { ...c, functionName: 'CLOSED_FEED_AGE' },
         ],
       });
       // The type hash is judged first: another contract fails some of the other reads (version 1 has no treasury()).
@@ -220,11 +233,14 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
         sequencerFeed: ok(r[13]),
         closedNow: ok(r[9]),
         closedAtExpiry: ok(r[10]),
+        // Version 2 has no CLOSED_FEED_AGE(): the read reverts.
+        closedFeedAge: r[14].status === 'success' ? Number(r[14].result) : null,
         terms: { ...ok(r[11]) },
         baskets: baskets.map((b, i) => ({
           id: ids[i],
           enabled: b.enabled,
           minDownBps: b.minDownBps,
+          bandBps: b.bandBps,
           maxFeedAge: b.maxFeedAge,
           maxPrincipal: b.maxPrincipal,
           legs: b.legs.map((l) => ({ stock: l.stock, feed: l.feed, market: l.market, stockDecimals: l.stockDecimals, feedDecimals: l.feedDecimals })),
@@ -254,15 +270,21 @@ export function basketBookReader(client: PublicClient, book: Address): BasketRea
       ]);
       // BasketBook.capacityLeft reads no price, so check what openPlan will: the sequencer up for an hour
       // (_checkLive), then a positive price from every stock's feed, no older than the basket allows (_answer).
+      // Version 3 takes a price up to CLOSED_FEED_AGE old while the market is closed. That limit is used only when the
+      // market is closed now and at the quote's expiry: a purchase after the reopening gets the basket's own limit.
+      const maxAge = snap.closedFeedAge !== null && snap.closedNow && snap.closedAtExpiry ? snap.closedFeedAge : basket.maxFeedAge;
       const feedsLive = feeds.every((f, i) => {
         if (f.status === 'failure') return false;
         const [, answer, startedAt, updatedAt] = f.result;
         if (i < sequencer.length) return answer === 0n && startedAt !== 0n && now - startedAt >= SEQUENCER_GRACE;
-        return answer > 0n && updatedAt <= now + 60n && now - updatedAt <= BigInt(basket.maxFeedAge);
+        return answer > 0n && updatedAt <= now + 60n && now - updatedAt <= BigInt(maxAge);
       });
       // The pool check needs live feeds, and its answer is not used while the basket is paused.
-      const discount = poolCheck && feedsLive && !registryPaused ? await poolDiscountBps(client, basket.legs, snap.usdcDecimals) : 0;
-      return { registryPaused, capacityLeft, down, funderAllowance, funderBalance, treasuryAllowance, treasuryBalance, feedsLive, poolDiscountBps: discount };
+      const gaps = poolCheck && feedsLive && !registryPaused ? await poolGapsBps(client, basket.legs, snap.usdcDecimals) : { discountBps: 0, premiumBps: 0 };
+      return {
+        registryPaused, capacityLeft, down, funderAllowance, funderBalance, treasuryAllowance, treasuryBalance, feedsLive,
+        poolDiscountBps: gaps.discountBps, poolPremiumBps: gaps.premiumBps,
+      };
     },
   };
 }
@@ -339,12 +361,39 @@ function no(error: string): Refusal {
   return { ...r, message: BASKET_MESSAGES[r.error] ?? r.message };
 }
 
+/** Basis points as a percentage: 100 -> "1%", 150 -> "1.5%". */
+const pct = (bps: number) => `${bps / 100}%`;
+
+/** A stock's pool trades further below its official price than QUOTE_MAX_POOL_DISCOUNT_BPS allows. */
+function poolBelow(limitBps: number, closed: boolean): Refusal {
+  const r = no('price_unavailable');
+  if (!closed) return r;
+  return {
+    ...r,
+    message: `A stock in this basket trades more than ${pct(limitBps)} below its last official price, so a plan cannot start right now. `
+      + 'Plans start again when the prices are closer or when the US market reopens.',
+  };
+}
+
+/** A stock's pool trades more than the basket's band above its official price: BasketBook would revert with ShortUnits. */
+function priceAboveBand(bandBps: number, closed: boolean): Refusal {
+  return {
+    ok: false,
+    status: 503,
+    error: 'price_above_band',
+    message: closed
+      ? `A stock in this basket trades more than ${pct(bandBps)} above its last official price, so a plan cannot start right now. `
+        + 'The official price does not move until the US market reopens. Try again later.'
+      : `A stock in this basket trades more than ${pct(bandBps)} above its official price, so a plan cannot start right now. Try again in a few minutes.`,
+  };
+}
+
 /**
  * makeQuote (quote.ts) for a basket: the same refusals in the same order, then a quote signed for BasketBook.
  * Fails closed: any error reading the chain, the attestations or the invite store refuses the quote.
  * Order: request, IP country, basket key, Coinbase Verifications, invite, then the chain: the basket is open
  * (the address is set, the contract is version 2 and lists the basket's stocks), contract state, the terms
- * envelope, amount limits, live prices, room, and the funder's and the treasury's money, then sign.
+ * envelope, amount limits, live prices, pool prices against the feeds, room, and the funder's and the treasury's money, then sign.
  */
 export async function makeBasketQuote(raw: unknown, ipCountry: string | undefined, d: BasketQuoteDeps): Promise<Refusal | Granted> {
   const cfg = d.config;
@@ -416,7 +465,8 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
     return no('quotes_unavailable');
   }
   if (snap.paused) return no('paused');
-  if (snap.closedNow || snap.closedAtExpiry) return no('market_closed');
+  // Version 2 refuses a purchase while the market is closed. Version 3 buys at the last official price then.
+  if (snap.closedFeedAge === null && (snap.closedNow || snap.closedAtExpiry)) return no('market_closed');
 
   // Every amount is own-pricing's, in whole cents; BasketBook counts in USDC units.
   const principal = t.principalCents * snap.cent;
@@ -456,7 +506,12 @@ export async function makeBasketQuote(raw: unknown, ipCountry: string | undefine
   if (!live.feedsLive) return no('price_unavailable');
   if (cfg.maxPoolDiscountBps > 0 && live.poolDiscountBps > cfg.maxPoolDiscountBps) {
     log('pool_below_feed', { basket: req.basket, discountBps: live.poolDiscountBps });
-    return no('price_unavailable');
+    return poolBelow(cfg.maxPoolDiscountBps, snap.closedNow);
+  }
+  // openPlan reverts with ShortUnits when a stock costs more than the band above its feed price.
+  if (cfg.maxPoolDiscountBps > 0 && live.poolPremiumBps > onchain.bandBps) {
+    log('pool_above_band', { basket: req.basket, premiumBps: live.poolPremiumBps, bandBps: onchain.bandBps, closed: snap.closedNow });
+    return priceAboveBand(onchain.bandBps, snap.closedNow);
   }
   if (live.capacityLeft < principal) return no('stock_full');
 

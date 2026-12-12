@@ -75,6 +75,8 @@ export function BasketPlanPage() {
       await tx.send(calls, setBusy, { sponsor });
       setSheet(false);
       await Promise.all([refetch(), owed.refetch(), allowance.refetch()]);
+      // The result shows at the head of the page; "Pay everything" and "Stop" are near its foot.
+      if (a.fn !== 'claim') window.scrollTo(0, 0);
     } catch (e) {
       if (e instanceof SponsorUnavailable) setFeeAsk(a);
       else {

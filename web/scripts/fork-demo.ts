@@ -8,17 +8,25 @@
  * Before it: start anvil as a fork of Base (chain id 8453) and run script/DeployBasketBookMainnet.s.sol against it
  * with QUOTE_SIGNER = the address of this script's fork signer (`cast wallet address --private-key $(cast keccak
  * "lium own fork demo: quote signer")`) and OWNER_SAFE = the LIUM Safe.
+ * The contract is BasketBook version 3, which also starts plans while the US market is closed: the run works on a
+ * weekday and at a weekend, and says which it was.
+ * With FORK_SAFE_FILES=<path>/base-mainnet-basketbook-v3 the Safe's part is not written here: the script sends the
+ * two files the deploy script wrote for the Safe (…-safe-1-ownership.json, then …-safe-2-allowance.json), as written.
  *
  * Safety: the script refuses any RPC that is not an anvil node on this machine, so nothing can reach a real network.
  * Keys: the buyer and the quote signer are derived from the public strings below and exist only on the fork; anyone
  * can derive them, so they must never hold real money. No environment secret is read: the service's settings are
  * built here, never taken from process.env.
  * Stand-ins: the invite store, the Coinbase Verifications lookup and the caller's country. Everything else is real.
- * The script plays the Safe by impersonation (acceptOwnership, then USDC.approve for 250 USDC) and writes fork USDC
+ * The script plays the Safe by impersonation (acceptOwnership, then USDC.approve for 250 USDC; with FORK_SAFE_FILES,
+ * the calls in the two files, which also take the USDC allowance of BasketBook version 2 away) and writes fork USDC
  * into the buyer's balance. The node's clock is never moved: every payment is made early, so the fork stays on real
  * time. It leaves three plans: #1 paid in full, #2 (Mag 7) active with one payment made, #3 stopped by the buyer.
+ * Last, a trader with fork USDC buys Apple's token in its pool until it costs more than the contract's price band
+ * allows, to show the service's refusal; that part is undone with a snapshot of the node.
  * A fork can be used once: the run spends the Safe's allowance. Exits with code 1 on any failed check.
  */
+import { readFileSync } from 'node:fs';
 import {
   BaseError, ContractFunctionRevertedError, createPublicClient, createTestClient, createWalletClient, decodeErrorResult,
   encodeAbiParameters, formatUnits, getAddress, hashTypedData, http, isAddress, keccak256, pad, parseAbi, parseEther,
@@ -33,11 +41,16 @@ import { basketBookClientAbi, erc20Abi } from '../src/lib/abi';
 
 const SAFE = getAddress('0x56055da65DB89Af96F996232Ab81e2b6611d9b4a');
 const USDC = getAddress('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913');
+/** BasketBook version 2, live on Base. The Safe's first file takes its USDC allowance away. */
+const VERSION_2 = getAddress('0xA5dF5bF566685FD06a4b36F46e50cD0adf60F235');
 /** What the owner will sign: USDC.approve(BasketBook, 250 USDC). */
 const SAFE_ALLOWANCE = 250_000_000n;
 const BUYER_USDC = 500_000_000n;
 const SIGNER_KEY = keccak256(toBytes('lium own fork demo: quote signer'));
 const BUYER_KEY = keccak256(toBytes('lium own fork demo: buyer'));
+const TRADER_KEY = keccak256(toBytes('lium own fork demo: trader'));
+/** The Aero Slipstream router the pools trade through (AeroMarket.router). */
+const ROUTER = getAddress('0x9Ee35Bf1bd69a03c6F0393582030fCe8Bb93D418');
 const DAY = 86_400n;
 
 /**
@@ -70,6 +83,14 @@ const bookErrors = parseAbi([
 ]);
 const bookAbi = [...basketBookClientAbi, ...bookErrors] as const;
 const feedAbi = parseAbi(['function latestRoundData() view returns (uint80, int256 answer, uint256, uint256, uint80)']);
+const marketAbi = parseAbi([
+  'struct Route { address pool; int24 tickSpacing; bool usdcIsToken0; }',
+  'function routeOf(address stock) view returns (Route)',
+]);
+const routerAbi = parseAbi([
+  'struct ExactInputSingleParams { address tokenIn; address tokenOut; int24 tickSpacing; address recipient; uint256 deadline; uint256 amountIn; uint256 amountOutMinimum; uint160 sqrtPriceLimitX96; }',
+  'function exactInputSingle(ExactInputSingleParams params) payable returns (uint256 amountOut)',
+]);
 
 // ------------------------------------------------------------------ the log
 
@@ -136,6 +157,17 @@ function openPlanArgs(r: OwnQuoteResponse) {
   return [quote, r.signature, BigInt(r.maxPay)] as const;
 }
 
+/** A Safe Transaction Builder file, as script/DeployBasketBookMainnet.s.sol writes it. */
+interface SafeFile {
+  chainId: string;
+  meta: { name: string; createdFromSafeAddress: string };
+  transactions: {
+    to: string; value: string; data: string | null;
+    contractMethod: { name: string; payable: boolean; inputs: { name: string; type: string; internalType: string }[] };
+    contractInputsValues: Record<string, string>;
+  }[];
+}
+
 interface Opened {
   id: bigint;
   key: BasketKey;
@@ -176,21 +208,26 @@ async function main() {
 
   const buyer = privateKeyToAccount(BUYER_KEY);
   const signerAddress = privateKeyToAccount(SIGNER_KEY).address;
-  const buyerWallet = createWalletClient({ account: buyer, chain: base, transport });
-  const safeWallet = createWalletClient({ account: SAFE, chain: base, transport });
+  const trader = privateKeyToAccount(TRADER_KEY);
+  const wallets = {
+    buyer: createWalletClient({ account: buyer, chain: base, transport }),
+    safe: createWalletClient({ account: SAFE, chain: base, transport }),
+    trader: createWalletClient({ account: trader, chain: base, transport }),
+  };
+  const senders = { buyer: buyer.address, safe: SAFE, trader: trader.address };
 
   const gas: { label: string; used: bigint; estimate: bigint }[] = [];
   /** Sends one transaction to the fork and waits for it. The gas limit is the node's estimate plus half again. */
-  async function send(who: 'buyer' | 'safe', call: Call, label?: string) {
+  async function send(who: keyof typeof wallets, call: Call, label?: string) {
     let estimate: bigint;
     try {
-      estimate = await pub.estimateContractGas({ ...call, account: who === 'buyer' ? buyer.address : SAFE });
+      estimate = await pub.estimateContractGas({ ...call, account: senders[who] });
     } catch (e) {
       throw new Stop(`${call.functionName} would be refused on the fork: ${reason(e)}`);
     }
     // Headroom: sent with the bare estimate, openPlan ran out of gas on this node (see the gas table).
     const limit = (estimate * 3n) / 2n;
-    const hash = who === 'buyer' ? await buyerWallet.writeContract({ ...call, gas: limit }) : await safeWallet.writeContract({ ...call, gas: limit });
+    const hash = await wallets[who].writeContract({ ...call, gas: limit });
     // Ask for the receipt directly. viem's waitForTransactionReceipt looks again only when a new block appears, and
     // anvil mines one block per transaction, so it can wait for a block that never comes.
     let r: Awaited<ReturnType<typeof pub.getTransactionReceipt>> | null = null;
@@ -221,7 +258,7 @@ async function main() {
   out('Everything below happens on a private copy of the Base network on this computer (an anvil fork).');
   out('No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.');
   out(`Copy taken at Base block ${info.forkConfig.forkBlockNumber}; its clock reads ${date(tip.timestamp)} (${drift} seconds from this computer's clock) and is never moved.`);
-  out(`Basket contract (BasketBook version 2) on the copy: ${book}`);
+  out(`Basket contract (BasketBook version 3) on the copy: ${book}`);
   out(`The Safe (owner, funder and treasury): ${SAFE}`);
   out(`The buyer (a wallet that exists only on the copy): ${buyer.address}`);
   out(`The quote signer (a key that exists only on the copy): ${signerAddress}`);
@@ -233,9 +270,34 @@ async function main() {
   check((await pub.readContract({ address: book, abi: adminAbi, functionName: 'pendingOwner' })) === SAFE, 'The deploy script offered the contract to the Safe');
   await node.impersonateAccount({ address: SAFE });
   await node.setBalance({ address: SAFE, value: parseEther('1') });
-  await send('safe', { address: book, abi: adminAbi, functionName: 'acceptOwnership' }, 'Safe: acceptOwnership');
-  check((await pub.readContract({ address: book, abi: adminAbi, functionName: 'owner' })) === SAFE, 'The Safe accepted ownership: it now controls the contract');
-  await send('safe', { address: USDC, abi: erc20Abi, functionName: 'approve', args: [book, SAFE_ALLOWANCE] }, 'Safe: USDC.approve(250)');
+  const safeFiles = process.env.FORK_SAFE_FILES;
+  if (safeFiles) {
+    /** Sends every call of one Safe file as the Safe, exactly as the file states it. */
+    const sendFile = async (path: string) => {
+      const file = JSON.parse(readFileSync(path, 'utf8')) as SafeFile;
+      if (file.chainId !== '8453' || getAddress(file.meta.createdFromSafeAddress) !== SAFE) throw new Stop(`${path} is not for the Safe on Base`);
+      out(`  File "${file.meta.name}": ${file.transactions.length} call${file.transactions.length === 1 ? '' : 's'}.`);
+      for (const t of file.transactions) {
+        const m = t.contractMethod;
+        if (t.value !== '0' || t.data !== null || m.payable) throw new Stop(`${path}: a call that sends ETH or raw data is not expected`);
+        const abi = [{ type: 'function', name: m.name, stateMutability: 'nonpayable', inputs: m.inputs, outputs: [] }] as Abi;
+        const args = m.inputs.map((i) => (i.type === 'uint256' ? BigInt(t.contractInputsValues[i.name]) : getAddress(t.contractInputsValues[i.name])));
+        out(`      ${getAddress(t.to)}.${m.name}(${args.join(', ')})`);
+        await send('safe', { address: getAddress(t.to), abi, functionName: m.name, args }, `Safe file: ${m.name}`);
+      }
+    };
+    const toVersion2 = () => pub.readContract({ address: USDC, abi: erc20Abi, functionName: 'allowance', args: [SAFE, VERSION_2] });
+    out(`  Before: BasketBook version 2 (${VERSION_2}) may draw ${usd(await toVersion2())} of the Safe's USDC, as on Base.`);
+    await sendFile(`${safeFiles}-safe-1-ownership.json`);
+    check((await pub.readContract({ address: book, abi: adminAbi, functionName: 'owner' })) === SAFE, 'File 1: the Safe accepted ownership: it now controls the contract');
+    check((await toVersion2()) === 0n, 'File 1: BasketBook version 2 can no longer draw any of the Safe\'s USDC');
+    check((await allowance(SAFE)) === 0n, 'After file 1 the new contract can draw nothing yet');
+    await sendFile(`${safeFiles}-safe-2-allowance.json`);
+  } else {
+    await send('safe', { address: book, abi: adminAbi, functionName: 'acceptOwnership' }, 'Safe: acceptOwnership');
+    check((await pub.readContract({ address: book, abi: adminAbi, functionName: 'owner' })) === SAFE, 'The Safe accepted ownership: it now controls the contract');
+    await send('safe', { address: USDC, abi: erc20Abi, functionName: 'approve', args: [book, SAFE_ALLOWANCE] }, 'Safe: USDC.approve(250)');
+  }
   await node.stopImpersonatingAccount({ address: SAFE });
   check((await allowance(SAFE)) === SAFE_ALLOWANCE, `The Safe lets the contract draw up to ${usd(SAFE_ALLOWANCE)} of its USDC, and no more`);
   check((await bal(USDC, SAFE)) === safeStart, 'The Safe\'s USDC balance did not change');
@@ -284,14 +346,18 @@ async function main() {
   try {
     const patient = basketBookReader(pub as PublicClient, book);
     const snap = await patient.snapshot(nowSec, nowSec + 120n);
-    if (!snap) throw new Stop('The service\'s reader does not recognise the contract as BasketBook version 2 (QUOTE_TYPEHASH differs)');
+    if (!snap) throw new Stop('The service\'s reader does not recognise the contract as a BasketBook (QUOTE_TYPEHASH differs)');
     check(snap.quoteSigner === signerAddress, 'The contract trusts the signer this run uses');
     check(snap.funder === SAFE && snap.treasury === SAFE, 'The Safe is both the funder and the treasury');
-    check(!snap.paused && !snap.closedNow && !snap.closedAtExpiry, 'The contract is not paused and the US market is open');
+    check(!snap.paused, 'The contract is not paused');
+    check(snap.closedFeedAge === 5 * 86_400, 'The reader sees version 3: plans also start while the US market is closed, on official prices up to 5 days old');
+    out(`  The US market is ${snap.closedNow ? 'CLOSED' : 'open'} at the copy's time${snap.closedNow === snap.closedAtExpiry ? '' : `, and ${snap.closedAtExpiry ? 'closed' : 'open'} two minutes later`}.`);
     check(snap.baskets.length === 2 && snap.baskets[0].legs.length === 5 && snap.baskets[1].legs.length === 7, 'The reader sees two baskets: five stocks and seven stocks');
     for (const b of snap.baskets) {
       const live = await patient.live({ snap, basket: b, principal: 75_000_000n, downBps: 2500, now: nowSec, poolCheck: true });
-      check(live.feedsLive && !live.registryPaused, `Basket ${b.id}: every price is live and no stock is paused`, `pools at most ${live.poolDiscountBps / 100}% below the price feeds; down payment for $75.00 funded: ${usd(live.down)}`);
+      const oldest = Math.min(...(await Promise.all(b.legs.map((l) => pub.readContract({ address: l.feed, abi: feedAbi, functionName: 'latestRoundData' })))).map((r) => Number(r[3])));
+      check(live.feedsLive && !live.registryPaused, `Basket ${b.id}: every price is live and no stock is paused`,
+        `oldest official price: ${((Number(nowSec) - oldest) / 3600).toFixed(1)} hours; pools at most ${live.poolDiscountBps / 100}% below and ${live.poolPremiumBps / 100}% above the official prices; the contract's band is ${b.bandBps / 100}%; down payment for $75.00 funded: ${usd(live.down)}`);
     }
   } catch (e) {
     if (e instanceof Stop) throw e;
@@ -562,6 +628,58 @@ async function main() {
   const buyerPaid = BUYER_USDC - buyerEnd;
   out(`  The buyer: paid ${usd(buyerPaid)} in all (${usd(fees)} of it fees) and owns stock bought for $200.00: all of plan 1, half of plan 2, half of plan 3.`);
   check(buyerPaid === 200_000_000n + fees, `The buyer's USDC adds up: $200.00 for stock + ${usd(fees)} of fees = ${usd(buyerPaid)}`);
+
+  // ---------------------------------------------------------------- 12. a pool above the price band
+  head('12. A stock that trades above the price band (undone afterwards)');
+  {
+    const snapshotId = await node.snapshot();
+    const reader = basketBookReader(pub as PublicClient, book);
+    const t = BigInt(Math.floor(Date.now() / 1000));
+    const view = await reader.snapshot(t, t + 120n);
+    if (!view) throw new Stop('The service\'s reader no longer recognises the contract');
+    const five = view.baskets[0];
+    const apple = five.legs[0];
+    const premium = async () => (await reader.live({ snap: view, basket: five, principal: 75_000_000n, downBps: 2500, now: t, poolCheck: true })).poolPremiumBps;
+    const before = await premium();
+    out(`  The contract takes a stock at most ${five.bandBps / 100}% above its official price. Now the dearest of the five is ${before / 100}% above.`);
+    out(`  The US market is ${view.closedNow ? 'closed: the official prices are the last ones published and do not move' : 'open'}.`);
+
+    // A trader who exists only on the copy buys Apple's token through the pool's own router until it is over the band.
+    const route = await pub.readContract({ address: apple.market, abi: marketAbi, functionName: 'routeOf', args: [apple.stock] });
+    await node.setBalance({ address: trader.address, value: parseEther('1') });
+    const purse = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [trader.address, 9n]));
+    await node.setStorageAt({ address: USDC, index: purse, value: pad(toHex(4_000_000_000_000n), { size: 32 }) });
+    await send('trader', { address: USDC, abi: erc20Abi, functionName: 'approve', args: [ROUTER, 4_000_000_000_000n] });
+    let spent = 0n;
+    let after = before;
+    while (after <= five.bandBps + 50 && spent < 4_000_000_000_000n) {
+      const deadline = (await pub.getBlock()).timestamp + 600n;
+      await send('trader', {
+        address: ROUTER, abi: routerAbi, functionName: 'exactInputSingle',
+        args: [{ tokenIn: USDC, tokenOut: apple.stock, tickSpacing: route.tickSpacing, recipient: trader.address, deadline, amountIn: 100_000_000_000n, amountOutMinimum: 0n, sqrtPriceLimitX96: 0n }],
+      });
+      spent += 100_000_000_000n;
+      after = await premium();
+    }
+    out(`  A trader (fork money) buys ${usd(spent)} of AAPL in its pool. The service's reader now sees AAPL ${after / 100}% above its official price.`);
+    if (!check(after > five.bandBps, `AAPL is more than ${five.bandBps / 100}% above its official price in its pool`)) throw new Stop('Could not push the pool above the band');
+
+    for (const key of ['big-tech-five', 'mag-seven'] as const) {
+      const { result, wire, log } = await ask(key, '100');
+      out(`  The buyer asks for a $100.00 ${key === 'big-tech-five' ? 'Big-Tech Five' : 'Mag 7'} plan. The service answers: HTTP ${result.ok ? 200 : result.status} ${JSON.stringify(result.ok ? { signed: true } : wire)}`);
+      check(!result.ok && result.error === 'price_above_band' && result.status === 503, 'The service refuses before any wallet step and signs nothing');
+      check(!result.ok && result.message.includes(`${five.bandBps / 100}% above its ${view.closedNow ? 'last official price' : 'official price'}`) && result.message.includes(view.closedNow ? 'until the US market reopens' : 'in a few minutes'),
+        `The message tells the buyer why, in the words for ${view.closedNow ? 'closed' : 'open'} hours`);
+      const line = log.find((e) => e.event === 'pool_above_band');
+      check(!!line && Number(line.detail.premiumBps) === after && line.detail.bandBps === five.bandBps && line.detail.closed === view.closedNow, `The service's own log line: ${JSON.stringify(line ?? log)}`);
+    }
+
+    await node.revert({ id: snapshotId });
+    await node.mine({ blocks: 1 });
+    check((await premium()) === before && (await pub.readContract({ address: book, abi: adminAbi, functionName: 'planCount' })) === 3n, `The copy is put back: the pool is at ${before / 100}% again and the three plans are as they were`);
+    out('  Note: the contract\'s own refusal for this case ("Too little received", from the pool\'s router) is checked by the fork test');
+    out('  test_weekend_refusedWhenAPoolIsAboveTheBand, which can move the clock: the pool\'s five-minute average has to catch up first.');
+  }
 
   head('What is left on the copy (for looking at in the app)');
   out(`  RPC address: ${rpc}   (chain id 8453)`);

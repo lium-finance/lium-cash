@@ -109,7 +109,7 @@ The keeper no longer prices baskets. `menu.json` holds stocks only.
 - **`keeper/baskets.json`** now holds two things:
   - `books`: the version-2 BasketBook per chain id, used when `OWN_BASKET_BOOK_ADDRESS` is not set. It is empty until version 2 is deployed.
   - the three LIUM cash baskets on Base, equal weights, for reference: Calm Four (BRK.B, KO, MCD, AAPL), NVDA Barbell (NVDA, BRK.B, KO, MCD, AAPL) and Big-Tech Five (AAPL, MSFT, GOOGL, AMZN, META). The keeper does not read this list: it takes each basket's name and stocks from the contract.
-- **Version 2 only.** The keeper's copy of the BasketBook ABI is version 2. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
+- **Versions 2 and 3.** The keeper's copy of the BasketBook ABI is version 3's. Everything the keeper calls (`stop`, the plan reads, `claimFor`) is the same in version 2, so the same keeper serves either. Version 3 starts new plans at all hours; stopping a late plan never depended on market hours, so the keeper's work does not change. After the switch-over in [basketbook-v3-deploy.md](basketbook-v3-deploy.md), put the version 3 address in `books` or in `OWN_BASKET_BOOK_ADDRESS`. It must never be pointed at the version-1 book (`0xAA9861012eB02b5936AF987507D9FF3a236861DA` on Base), so that address is not in `books`, and the old `BASKETBOOK_ADDRESS` setting is not read. Plans on the version-1 book are not served by this keeper.
 - **No book, no basket work.** With no address set and none in the file, the keeper connects to PlanBook alone and says nothing about baskets.
 - **To turn basket work on** after version 2 is deployed: set `OWN_BASKET_BOOK_ADDRESS` on the keeper's Railway service, or add the address to `books` and upload the keeper.
 - **What the keeper does for basket plans:** stop, sweep, remind and report. See "What it does" above.
@@ -281,9 +281,39 @@ The suite has 86 tests (12 Dec 2026):
   - a real reminder for the last payment, and after the last sweep the book holds no USDC and no stock
 - **Loop:** pricing retries hourly, at most 4 times a day, with one alert a day and no error text that could hold a key. A dry run reports the menu as not published. BasketBook is connected only when `OWN_BASKET_BOOK_ADDRESS` or `books` names one, and the old `BASKETBOOK_ADDRESS` is ignored. `keeper/baskets.json` never lists the version-1 book.
 - **Guards:** old chains and off-target strikes are refused, and a failing source stops the run after 3 fetches.
-- **ABI:** the keeper's copies of the PlanBook and BasketBook ABIs must match `out/`. The BasketBook copy must be version 2 (`stop`, no `settle`), with the plan fields where the keeper reads them.
+- **ABI:** the keeper's copies of the PlanBook and BasketBook ABIs must match `out/`. The BasketBook copy must have the keep rule (`stop`, no `settle`), with the plan fields where the keeper reads them.
 
 **Alerts and logs:** they carry the error type only, or text with URLs, hosts and keys removed, because RPC URLs can hold API keys.
+
+### Rehearsal against the live BasketBook, on a private fork (12 Dec 2026)
+
+The keeper ran against BasketBook version 2 at its live address, on a local copy ("fork") of Base. Nothing was sent to the real network.
+
+```bash
+anvil --fork-url <Base RPC> --fork-block-number <a block inside US market hours> --port 8611 --chain-id 8453 --block-time 1 --auto-impersonate
+```
+Starts the fork. Leave it running.
+
+```bash
+cd web && VITE_NETWORK=base VITE_BUILDER_CODE=<the site's Builder Code> npm run build && FORK_RPC_URL=http://127.0.0.1:8611 npx tsx scripts/fork-app.ts
+```
+Clicks the web app through three plans and leaves one open and unpaid.
+
+```bash
+script/keeper-fork.sh http://127.0.0.1:8611
+```
+Runs the keeper on that fork. It needs the keeper's Python packages (`keeper/.venv`, or `python3` with `keeper/requirements.txt` installed). The dates it prints use the macOS `date` command.
+
+**Result, 12 Dec 2026:** all 18 checks passed. The output is in `docs/lium-cash/fork-run-web-app-and-keeper-2026-12-12.txt`, Part C. A keeper that ends with an error counts as a failed check.
+- **Dry run:** it lists what it would send and sends nothing.
+- **Before the payment date, sending:** it stops no plan. It sends the Safe its USDC and its tokens from a stopped plan, and sends the open plan's buyer the tokens already paid for.
+- **Two minutes before the plan can be stopped:** it does not stop it.
+- **One second after:** it stops the plan under the keep rule. The buyer keeps the quarter paid for; the Safe gets the other three quarters of each token.
+- **The Safe's USDC under $10** (the plan's coupons, $5.36) stays in the contract, as `MIN_SWEEP_USDC` says.
+- **One more pass:** it sends nothing.
+- **Report:** printed for both contracts.
+
+The script uses a keeper wallet made from a public phrase. It exists only on the fork and must never hold real money.
 
 ## Not verified yet
 
@@ -291,3 +321,4 @@ The suite has 86 tests (12 Dec 2026):
 - **Month-one volatility:** the ~30-day puts near 72% of spot have very wide spreads, and the model uses the mid of bid and ask, as the research did. This errs high, which means larger down payments, but it moves from day to day.
 - **Real services:** Telegram, Resend, Upstash and the Vercel Blob upload have not been called with real credentials. The keeper has not run against a deployed PlanBook; the first is Base Sepolia (T8).
 - **Railway:** no service has been created. Creating it needs your go-ahead.
+- **Basket plans on the real network (12 Dec 2026):** the keeper has run against BasketBook version 2 on a private fork only (see "Rehearsal against the live BasketBook" above). Railway shows the service `keeper` last uploaded on 11 Dec 2026 at 15:48 Singapore time; the keeper's support for version 2 was committed on 12 Dec at 02:11 (`23a623e`). Upload it before the first payment date of the first basket plan, which is 35 days after that plan opens. Uploading needs your go-ahead.

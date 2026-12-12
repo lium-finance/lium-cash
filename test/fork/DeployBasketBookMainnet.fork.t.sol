@@ -6,6 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {DeployBasketBookMainnet} from "../../script/DeployBasketBookMainnet.s.sol";
 import {BasketBook} from "../../src/BasketBook.sol";
 import {AeroMarket} from "../../src/AeroMarket.sol";
+import {ISlipstreamPool, ISlipstreamRouter} from "../../src/interfaces/IAero.sol";
 
 /// @dev Rehearsal of script/DeployBasketBookMainnet.s.sol (BasketBook version 2, the keep rule): runs the script
 ///      itself on a Base mainnet fork, plays the Safe's part, then opens a real $1,000 Big-Tech Five plan through
@@ -19,6 +20,10 @@ contract DeployBasketBookMainnetForkTest is Test {
 
     /// @dev Friday 11 Dec 2026, 17:22 UTC: the US market is open.
     uint256 internal constant PINNED_BLOCK = 69096752;
+    /// @dev Saturday 12 Dec 2026, 05:55 UTC: the feeds last published on Friday, the pools trade on.
+    uint256 internal constant SATURDAY_BLOCK = 69322712;
+    uint256 internal constant MONDAY_0100 = 1797210000; // 14 Dec 2026, 01:00 UTC
+    address internal constant ROUTER = 0x9Ee35Bf1bd69a03c6F0393582030fCe8Bb93D418;
     uint256 internal constant DEPLOYER_KEY = 0xD3910;
     uint256 internal constant SIGNER_KEY = 0xA11CE;
 
@@ -38,6 +43,7 @@ contract DeployBasketBookMainnetForkTest is Test {
     uint256 internal constant LIMIT = 10_000e6;
 
     BasketBook internal book;
+    DeployBasketBookMainnet internal deployScript;
     address internal safe = makeAddr("admin safe");
     /// @dev LIUM's treasury is the funder at launch: one Safe plays both parts.
     address internal treasury = makeAddr("treasury safe");
@@ -51,8 +57,13 @@ contract DeployBasketBookMainnetForkTest is Test {
             offline = true;
             return;
         }
+        _deployAt(vm.envOr("REHEARSAL_BLOCK", PINNED_BLOCK));
+    }
+
+    /// @dev Forks Base at `blockNumber` (0: the latest block), runs the deploy script there and does the Safes'
+    ///      steps. The weekend tests call it again with a Saturday block.
+    function _deployAt(uint256 blockNumber) internal {
         string memory rpc = vm.envOr("BASE_RPC_URL", string("https://mainnet.base.org"));
-        uint256 blockNumber = vm.envOr("REHEARSAL_BLOCK", PINNED_BLOCK);
         if (blockNumber == 0) vm.createSelectFork(rpc);
         else vm.createSelectFork(rpc, blockNumber);
 
@@ -63,9 +74,9 @@ contract DeployBasketBookMainnetForkTest is Test {
         vm.setEnv("FUNDER_SAFE", vm.toString(treasury));
         vm.setEnv("TREASURY_SAFE", vm.toString(treasury));
         vm.setEnv("QUOTE_SIGNER", vm.toString(vm.addr(SIGNER_KEY)));
-        DeployBasketBookMainnet script = new DeployBasketBookMainnet();
-        script.run();
-        book = script.book();
+        deployScript = new DeployBasketBookMainnet();
+        deployScript.run();
+        book = deployScript.book();
 
         vm.prank(safe);
         book.acceptOwnership();
@@ -103,6 +114,36 @@ contract DeployBasketBookMainnetForkTest is Test {
         string[7] memory tickers = ["AAPL", "MSFT", "GOOGL", "AMZN", "META", "NVDA", "TSLA"];
         _checkBasket(1, "Big-Tech Five", tickers, 5);
         _checkBasket(2, "Mag 7", tickers, 7);
+    }
+
+    /// @dev The two batches the script writes for the Safe: take ownership and take version 2's allowance away,
+    ///      then allow 250 USDC to this book. Read here field by field; web/scripts/fork-demo.ts sends them from
+    ///      the Safe on a fork.
+    function test_safeBatches() public forked {
+        address one = makeAddr("one safe"); // owner, funder and treasury at once, as on Base
+        (string memory first, string memory second) = deployScript.safeBatches(one);
+        address old = deployScript.VERSION_2();
+
+        assertEq(vm.parseJsonString(first, ".chainId"), "8453");
+        assertEq(vm.parseJsonAddress(first, ".meta.createdFromSafeAddress"), one);
+        assertEq(vm.parseJsonKeys(first, ".transactions[0].contractInputsValues").length, 0);
+        assertEq(vm.parseJsonAddress(first, ".transactions[0].to"), address(book));
+        assertEq(vm.parseJsonString(first, ".transactions[0].contractMethod.name"), "acceptOwnership");
+        assertEq(vm.parseJsonAddress(first, ".transactions[1].to"), USDC);
+        assertEq(vm.parseJsonString(first, ".transactions[1].contractMethod.name"), "approve");
+        assertEq(vm.parseJsonAddress(first, ".transactions[1].contractInputsValues.spender"), old);
+        assertEq(vm.parseJsonString(first, ".transactions[1].contractInputsValues.amount"), "0");
+        assertFalse(vm.keyExistsJson(first, ".transactions[2]"), "two calls, no more");
+
+        assertEq(vm.parseJsonAddress(second, ".meta.createdFromSafeAddress"), one);
+        assertEq(vm.parseJsonAddress(second, ".transactions[0].to"), USDC);
+        assertEq(vm.parseJsonString(second, ".transactions[0].contractMethod.name"), "approve");
+        assertEq(vm.parseJsonAddress(second, ".transactions[0].contractInputsValues.spender"), address(book));
+        assertEq(vm.parseJsonString(second, ".transactions[0].contractInputsValues.amount"), "250000000");
+        assertFalse(vm.keyExistsJson(second, ".transactions[1]"), "one call, no more");
+
+        // The address of version 2 is the one its deployment recorded.
+        assertEq(vm.parseJsonAddress(vm.readFile("deployed/base-mainnet-basketbook-v2.json"), ".BasketBook"), old);
     }
 
     /// @dev Basket `id` holds the first `n` of `tickers` at equal weights; the last one takes the rounding remainder.
@@ -303,18 +344,12 @@ contract DeployBasketBookMainnetForkTest is Test {
         assertEq(book.openPrincipal(2), 0);
     }
 
-    /// @dev Stopping reads no price: the buyer can stop on a Saturday, when the feeds are frozen and no plan can open.
-    function test_stopAtTheWeekend_openRefused() public forked {
+    /// @dev Stopping reads no price: the buyer can stop on a Saturday, when the feeds are frozen.
+    function test_stopAtTheWeekend() public forked {
         if (_closed()) return;
         uint256 planId = _open();
         vm.warp(1797076800); // Saturday 12 Dec 2026, 12:00 UTC
         assertTrue(book.marketClosed(block.timestamp));
-
-        BasketBook.Quote memory q = _quote();
-        bytes memory sig = _sign(q);
-        vm.prank(buyer);
-        vm.expectRevert(BasketBook.MarketClosed.selector);
-        book.openPlan(q, sig, type(uint256).max);
 
         vm.prank(buyer);
         book.stop(planId);
@@ -326,6 +361,106 @@ contract DeployBasketBookMainnetForkTest is Test {
         }
         // Stopped in the first period: its coupon is paid, the other two go back.
         assertEq(book.claimable(treasury, USDC), FEE + COUPONS);
+    }
+
+    // ------------------------------------------------------------------ closed hours, on a real Saturday block
+
+    /// @dev A plan opens on a Saturday through the real pools, against the price each feed published on Friday.
+    ///      Every stock arrives within the 1% band of that price. On Sunday at noon those prices are older than
+    ///      the basket's 25 hours, and a plan still opens.
+    function test_weekend_planOpensThroughTheRealPools() public forked {
+        _deployAt(SATURDAY_BLOCK);
+        assertTrue(book.marketClosed(vm.getBlockTimestamp()));
+        uint256 treasuryBefore = IERC20(USDC).balanceOf(treasury);
+        uint256 planId = _open();
+        assertEq(treasuryBefore - IERC20(USDC).balanceOf(treasury), PRINCIPAL + COUPONS);
+        assertEq(IERC20(USDC).balanceOf(address(book)), FEE + COUPONS, "all of the position was spent on stock");
+
+        BasketBook.Basket memory b = book.getBasket(1);
+        uint128[] memory units = book.getPlan(planId).units;
+        for (uint256 i; i < 5; ++i) {
+            (, int256 answer,, uint256 updatedAt,) = b.legs[i].feed.latestRoundData();
+            uint256 value = uint256(units[i]) * uint256(answer) / 1e10;
+            console2.log(
+                IERC20Symbol(b.legs[i].stock).symbol(),
+                "official price, seconds old:",
+                vm.getBlockTimestamp() - updatedAt
+            );
+            console2.log("  the 200 USDC put into it, valued at that price:", value);
+            assertGe(value, 198e6 - 1, "inside the band");
+            assertEq(book.claimable(buyer, b.legs[i].stock), uint256(units[i]) / 4);
+        }
+
+        vm.warp(1797076800 + 1 days); // Sunday 13 Dec 2026, 12:00 UTC
+        for (uint256 i; i < 5; ++i) {
+            (,,, uint256 updatedAt,) = b.legs[i].feed.latestRoundData();
+            assertGt(vm.getBlockTimestamp() - updatedAt, 25 hours);
+        }
+        assertEq(uint8(book.getPlan(_open()).status), uint8(BasketBook.Status.Active));
+    }
+
+    /// @dev The price band holds on a Saturday. Somebody buys Apple in its pool until it costs over 1% more than
+    ///      on Friday and keeps it there for five minutes, so the pool's own average no longer shows the jump and
+    ///      the adapter's check passes. The plan is still refused: the purchase would bring less than 99% of
+    ///      what Friday's official price gives.
+    function test_weekend_refusedWhenAPoolIsAboveTheBand() public forked {
+        _deployAt(SATURDAY_BLOCK);
+        BasketBook.Leg memory apple = book.getBasket(1).legs[0];
+        AeroMarket.Route memory r = AeroMarket(address(apple.market)).routeOf(apple.stock);
+        (, int24 before,,,,) = ISlipstreamPool(r.pool).slot0();
+
+        address whale = makeAddr("whale");
+        int256 dearerBy;
+        for (uint256 i; i < 40 && dearerBy < 200; ++i) {
+            deal(USDC, whale, 100_000e6);
+            vm.startPrank(whale);
+            IERC20(USDC).approve(ROUTER, 100_000e6);
+            ISlipstreamRouter(ROUTER)
+                .exactInputSingle(
+                    ISlipstreamRouter.ExactInputSingleParams({
+                        tokenIn: USDC,
+                        tokenOut: apple.stock,
+                        tickSpacing: r.tickSpacing,
+                        recipient: whale,
+                        deadline: vm.getBlockTimestamp(),
+                        amountIn: 100_000e6,
+                        amountOutMinimum: 0,
+                        sqrtPriceLimitX96: 0
+                    })
+                );
+            vm.stopPrank();
+            (, int24 spot,,,,) = ISlipstreamPool(r.pool).slot0();
+            dearerBy = r.usdcIsToken0 ? int256(before) - int256(spot) : int256(spot) - int256(before);
+        }
+        assertGe(dearerBy, 200, "Apple is about 2% dearer in its pool");
+        vm.warp(vm.getBlockTimestamp() + 301);
+        vm.roll(block.number + 1505);
+        AeroMarket(address(apple.market)).checkBuy(apple.stock); // the adapter alone would let the purchase through
+
+        BasketBook.Quote memory q = _quote();
+        bytes memory sig = _sign(q);
+        vm.prank(buyer);
+        vm.expectRevert(bytes("Too little received")); // the pool's router, asked for 99% of the official amount
+        book.openPlan(q, sig, DOWN + FEE);
+        assertEq(book.planCount(), 0);
+    }
+
+    /// @dev Monday 01:00 UTC: the market counts as open again and the basket's 25 hours apply. Friday's prices are
+    ///      refused until each feed publishes a new one. One second earlier a plan still opens.
+    function test_weekend_mondayReopening_needsANewPrice() public forked {
+        _deployAt(SATURDAY_BLOCK);
+        (,,, uint256 updatedAt,) = book.getBasket(1).legs[0].feed.latestRoundData();
+        vm.warp(MONDAY_0100 - 2);
+        _open(); // Monday 00:59:59
+        assertTrue(book.marketClosed(vm.getBlockTimestamp()));
+
+        vm.warp(MONDAY_0100);
+        assertFalse(book.marketClosed(vm.getBlockTimestamp()));
+        BasketBook.Quote memory q = _quote();
+        bytes memory sig = _sign(q);
+        vm.prank(buyer);
+        vm.expectRevert(abi.encodeWithSelector(BasketBook.StalePrice.selector, updatedAt));
+        book.openPlan(q, sig, DOWN + FEE);
     }
 
     function _closed() internal view returns (bool closed) {
