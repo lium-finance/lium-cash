@@ -69,7 +69,7 @@ a { color: inherit; }
 .btn-reason { margin: var(--space-2) 0 0; font-size: var(--text-legal); color: var(--graphite); text-align: center; }
 .btn-sm { min-height: var(--touch-min); width: auto; padding: 0 var(--space-4); font-size: 14px; }
 
-.wallet-chip { min-height: 36px; border-radius: var(--radius-full); border: 1px solid var(--graphite); background: transparent; color: var(--on-ink); padding: 0 var(--space-4); font-family: var(--font-mono); font-size: 13px; line-height: 16px; font-weight: 500; cursor: pointer; }
+.wallet-chip { position: relative; min-height: 36px; border-radius: var(--radius-full); border: 1px solid var(--graphite); background: transparent; color: var(--on-ink); padding: 0 var(--space-4); font-family: var(--font-mono); font-size: 13px; line-height: 16px; font-weight: 500; cursor: pointer; }
 
 .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .chip { min-height: var(--touch-min); padding: 0 var(--space-4); border-radius: var(--radius-full); border: 1px solid var(--line); background: var(--surface); font-family: var(--font-mono); font-weight: 500; font-size: 15px; line-height: 18px; cursor: pointer; }
@@ -389,3 +389,4 @@ a { color: inherit; }
 .chips-stock .chip { display: inline-flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-4) 0 var(--space-3); }
 .chips-stock .chip:disabled { background: var(--surface-sunken); color: var(--muted); cursor: not-allowed; }
 .chips-stock .chip:disabled .disc { opacity: 0.4; }
+.wallet-chip::after { content: ''; position: absolute; inset: -4px 0; } /* a 44 px tall touch target (DT11) */

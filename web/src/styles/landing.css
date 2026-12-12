@@ -36,8 +36,8 @@
 
 /* ---------------------------------------------------------------- controls */
 .lp-btn { display: inline-flex; align-items: center; justify-content: center; height: var(--button-height); padding: 0 var(--space-8); border-radius: var(--radius-full); background: var(--surface); color: var(--ink); font-weight: 600; font-size: var(--text-body); line-height: 18px; text-decoration: none; }
-.lp-btn-sm { height: 36px; padding: 0 var(--space-4); font-size: var(--text-legal); line-height: 16px; }
-.lp-link { color: var(--on-ink-muted); font-size: var(--text-legal); font-weight: 500; line-height: 18px; text-align: center; text-decoration: underline 1px; }
+.lp-btn-sm { position: relative; height: 36px; padding: 0 var(--space-4); font-size: var(--text-legal); line-height: 16px; }
+.lp-link { position: relative; color: var(--on-ink-muted); font-size: var(--text-legal); font-weight: 500; line-height: 18px; text-align: center; text-decoration: underline 1px; }
 .lp-cta { display: flex; flex-direction: column; gap: var(--space-5); }
 .lp-card { background: var(--card-wash); background-origin: border-box; border: 1px solid var(--hairline); border-radius: var(--radius-card); color: var(--ink); }
 .lp-card .lp-label { color: var(--muted); }
@@ -46,7 +46,7 @@
 .lp-hero { padding: 0 0 var(--space-10); }
 .lp-nav { display: flex; align-items: center; justify-content: space-between; padding: var(--space-2) 0; }
 .lp-nav nav { display: flex; align-items: center; gap: var(--space-8); }
-.lp-nav nav a:not(.lp-btn) { color: var(--on-ink-muted); font-size: var(--text-body); line-height: 18px; text-decoration: none; }
+.lp-nav nav a:not(.lp-btn) { position: relative; color: var(--on-ink-muted); font-size: var(--text-body); line-height: 18px; text-decoration: none; }
 .lp-hero-body, .lp-hero-text { display: flex; flex-direction: column; gap: var(--space-5); }
 .lp-hero-body { padding-top: var(--space-8); }
 .lp-badge { display: flex; align-items: center; gap: var(--space-2); width: fit-content; height: 28px; padding: 0 var(--space-3); border: 1px solid var(--on-ink-line); border-radius: var(--radius-full); font-family: var(--font-mono); font-weight: 600; font-size: 11px; line-height: 14px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--on-ink-muted); }
@@ -121,7 +121,7 @@
 .lp-other { padding: var(--space-4); }
 .lp-contract { display: flex; align-items: center; justify-content: space-between; padding-top: var(--space-3); border-top: 1px solid var(--hairline); }
 .lp-contract .fig { font-size: var(--text-legal); }
-.lp-contract a { font-size: var(--text-legal); font-weight: 500; line-height: 20px; text-decoration: underline 1px; }
+.lp-contract a { position: relative; font-size: var(--text-legal); font-weight: 500; line-height: 20px; text-decoration: underline 1px; }
 
 /* ---------------------------------------------------------------- closing and footer */
 .lp-end { padding: var(--space-14) 0 var(--space-8); }
@@ -131,8 +131,8 @@
 .lp-foot, .lp-foot-bottom { display: flex; flex-direction: column; gap: var(--space-5); }
 .lp-foot { padding-top: var(--space-6); border-top: 1px solid var(--on-ink-line); }
 .lp-foot-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; row-gap: var(--space-5); }
-.lp-foot nav { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; column-gap: var(--space-6); row-gap: var(--space-3); }
-.lp-foot nav a { color: var(--on-ink-muted); font-size: var(--text-body); line-height: 18px; text-decoration: none; }
+.lp-foot nav { order: 3; flex-basis: 100%; display: flex; flex-wrap: wrap; column-gap: var(--space-6); }
+.lp-foot nav a { color: var(--on-ink-muted); font-size: var(--text-body); line-height: var(--touch-min); text-decoration: none; }
 .lp-foot nav a.lp-docs { color: var(--on-ink); text-decoration: underline 1px; }
 .lp-by { display: flex; align-items: center; gap: var(--space-2); font-size: var(--text-legal); line-height: 18px; color: var(--on-ink-muted); }
 .lp-by .lp-lium { font-size: 16px; color: var(--on-ink); }
@@ -241,3 +241,7 @@
 .lp-btn-ink { align-self: flex-start; background: var(--ink-gradient); color: var(--on-ink); }
 .lp-btn-ink:hover { background: var(--ink-hover-gradient); }
 @media (min-width: 1280px) { .lp-ask { flex-direction: row; align-items: center; gap: var(--space-8); } .lp-ask > div { flex-shrink: 0; } .lp-ask .lp-body { flex: 1; } .lp-btn-ink { align-self: center; flex-shrink: 0; } }
+/* Touch targets of at least 44 px (DT11): the drawn size stays, the area that takes the tap grows. */
+.lp-btn-sm::after { content: ''; position: absolute; inset: -4px 0; }
+.lp-link::after, .lp-nav nav a:not(.lp-btn)::after { content: ''; position: absolute; inset: -13px -8px; }
+.lp-contract a::after { content: ''; position: absolute; inset: -12px -8px; }
