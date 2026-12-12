@@ -65,7 +65,7 @@ keeper() {
 lines() { echo "$OUT" | grep -c "$1"; }
 
 [ "$(num "$B" 'planCount()(uint256)')" = 3 ] || { echo "Refused: this fork does not hold the three plans web/scripts/fork-app.ts leaves. Run that first."; exit 1; }
-echo "LIUM OWN: THE KEEPER AGAINST BASKETBOOK VERSION 2, ON A LOCAL COPY OF BASE"
+echo "LIUM cash: THE KEEPER AGAINST BASKETBOOK VERSION 2, ON A LOCAL COPY OF BASE"
 echo "Everything below happens on a private copy of the Base network on this computer (an anvil fork): the copy that"
 echo "web/scripts/fork-app.ts has just used. No real money moves and nothing is sent to the real network."
 echo "The keeper is the repository's own code (keeper/lium_keeper), run as 'python -m lium_keeper once' and '... report',"

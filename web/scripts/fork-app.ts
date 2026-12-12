@@ -1,5 +1,5 @@
 /**
- * Lium Own in a real browser, on a local copy ("fork") of Base mainnet. The built web app is clicked through with
+ * LIUM cash in a real browser, on a local copy ("fork") of Base mainnet. The built web app is clicked through with
  * an injected test wallet. It is served next to the real API functions (api/quote.ts, access.ts, menu.ts,
  * paymaster.ts, reminders.ts) and talks to the live BasketBook contract as it stood at the fork block.
  *
@@ -185,7 +185,7 @@ async function main() {
   const owed = (who: Address, token: Address) => pub.readContract({ ...read, functionName: 'claimable', args: [who, token] });
   const planOf = (id: bigint) => pub.readContract({ ...read, functionName: 'getPlan', args: [id] });
 
-  out('LIUM OWN: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE');
+  out('LIUM cash: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE');
   out('Everything below happens on a private copy of the Base network on this computer (an anvil fork).');
   out('No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.');
   out(`Copy taken at Base block ${info.forkConfig.forkBlockNumber}. Its clock reads ${utc(now())}; this script and the page use that clock (${Math.round(-offset / 360_000) / 10} hours behind this computer).`);
@@ -453,7 +453,8 @@ async function main() {
     }
     check(y === 0, `After ${after} the page is back at its top, where the result shows${y === 0 ? '' : ` (it is ${y} points down)`}`);
   }
-  const connectButton = page.locator('main').getByRole('button', { name: 'Connect', exact: true });
+  // "Connect to continue" on a basket page, "Connect" on Your plans.
+  const connectButton = page.locator('main').getByRole('button', { name: /^Connect( to continue)?$/ });
   /** With one wallet in the browser the app connects at once; with more it asks which. */
   async function connectWallet() {
     await connectButton.click();
@@ -477,7 +478,8 @@ async function main() {
   async function openInApp(key: BasketKey, first: boolean) {
     const x = EXPECT[key];
     const [buyerBefore, limitBefore, sentBefore] = [await bal(USDC, buyer.address), await allowance(SAFE), sent.length];
-    if (first) await page.goto(`${origin}/`); else await tab('Stocks').click();
+    // A Base build has the homepage at "/" and the list of stocks and baskets at "/stocks".
+    if (first) await page.goto(`${origin}/stocks`); else await tab('Stocks').click();
     const card = page.locator('a.basket-row', { hasText: x.name });
     await card.waitFor();
     if (first) await shot('home');

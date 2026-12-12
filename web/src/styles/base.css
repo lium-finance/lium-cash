@@ -303,6 +303,7 @@ a { color: inherit; }
 .kv-tall dt { color: var(--ink); }
 .kv-sheet { margin: 0; border-top: 1px solid var(--hairline); }
 .kv-sheet .kv { min-height: 52px; align-items: center; gap: var(--space-3); padding: var(--space-2) 0; line-height: 18px; }
+.kv-sheet dt { flex-shrink: 0; } /* a long value wraps; the label stays on one line */
 .kv-sheet dd { font-size: 14px; }
 .kv-sheet dd strong, .kv-sheet .kv-total dd { font-size: 15px; font-weight: 600; }
 .kv-sheet a { text-decoration: underline 1px; text-underline-position: from-font; }
