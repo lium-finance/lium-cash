@@ -331,7 +331,7 @@ Every interactive component has these states:
 
 **Outline and danger buttons:**
 - Two-line buttons put the amount on a 12px Geist Mono second line: "Pay off / $656.41 today".
-- Walk away is `button-danger-outline` on Your plan. It becomes `button-danger` only inside the walk-away sheet, at the moment of commitment.
+- Walk away is `button-danger-outline` on Your plan and inside the walk-away sheet, as the Paper sheet (artboard 22) draws it: "Keep my plan" comes first as `button-primary`, and the red outline comes last. Until 12 Dec 2026 the sheet used a filled `button-danger` first.
 
 **Chips** (amount):
 - At least 44px tall, figures in Geist Mono.

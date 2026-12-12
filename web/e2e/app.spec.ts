@@ -85,7 +85,7 @@ test.describe('with the test buyer wallet', () => {
     await axe(page);
     await shot(page, 'your-plans');
     await card.click();
-    await expect(page.locator('.card .money').first()).toContainText('tNVDAc');
+    await expect(page.locator('.plan-hero .money')).toContainText('tNVDAc');
     await axe(page);
     await shot(page, 'your-plan');
   });
@@ -209,7 +209,7 @@ test.describe('with the test buyer wallet', () => {
     }
     await expect(page).toHaveURL(/\/plans\/\d+$/, { timeout: 180_000 });
     expect(w.sent.length).toBeGreaterThanOrEqual(1);
-    await expect(page.locator('.card .label').first()).toHaveText('Locked for you');
+    await expect(page.locator('.plan-hero .label')).toHaveText('Locked for you');
     await shot(page, 'plan-opened');
   });
 });
