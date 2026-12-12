@@ -52,10 +52,11 @@ export const network: Network = {
 export const BUILDER_CODE = ((import.meta.env.VITE_BUILDER_CODE as string | undefined) ?? '').trim();
 export const DOCS_URL = 'https://docs.lium.cash';
 /**
- * The lium.cash homepage (pages/Landing.tsx) takes "/" when VITE_HOMEPAGE is "on", and the list of stocks and baskets
- * moves to "/stocks". Off by default: "/" stays the list. Base only: the homepage states Base mainnet facts.
+ * The lium.cash homepage (pages/Landing.tsx) takes "/" on the Base build, and the list of stocks and baskets is at
+ * "/stocks". VITE_HOMEPAGE=off puts the list back on "/". Base only: the homepage states Base mainnet facts, so on
+ * the test network "/" is always the list.
  */
-export const HOMEPAGE = !network.testnet && import.meta.env.VITE_HOMEPAGE === 'on';
+export const HOMEPAGE = !network.testnet && import.meta.env.VITE_HOMEPAGE !== 'off';
 export const LIST_PATH = HOMEPAGE ? '/stocks' : '/';
 /**
  * Passkey sign-in (Privy) spike: on when this is set. The App ID is public (it ships in the page). The default is
