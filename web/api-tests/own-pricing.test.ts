@@ -85,6 +85,10 @@ describe('LIUM cash pricing line', () => {
     expect(priceBasket('calm-four', { ...OWN_SETTINGS, vols })).toBeNull();
   });
 
+  it('lists Big-Tech Five and Mag 7 first: the home page shows the baskets in this order', () => {
+    expect(OWN_BASKETS.map((b) => b.key)).toEqual(['big-tech-five', 'mag-seven', 'calm-four', 'nvda-barbell']);
+  });
+
   it('finds the basket BasketBook lists by its tokens, whatever their order', () => {
     const tokens = ownTokens('big-tech-five', 8453)!;
     expect(tokens).toHaveLength(5);
