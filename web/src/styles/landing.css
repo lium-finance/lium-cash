@@ -19,10 +19,10 @@
 .lp-head, .lp-head-split > div { display: flex; flex-direction: column; gap: var(--space-3); }
 
 /* ---------------------------------------------------------------- type */
-.lp-display { font-family: var(--font-display); font-weight: 400; font-size: var(--text-display-phone); line-height: 46px; letter-spacing: -0.01em; }
+.lp-display { text-wrap: balance; font-family: var(--font-display); font-weight: 400; font-size: var(--text-display-phone); line-height: 46px; letter-spacing: -0.01em; }
 .lp-display em { display: block; font-style: italic; opacity: 0.72; }
 .lp-display-sm { font-size: 36px; line-height: 40px; }
-.lp-h2 { font-family: var(--font-display); font-weight: 400; font-size: 32px; line-height: 36px; letter-spacing: -0.01em; }
+.lp-h2 { text-wrap: balance; font-family: var(--font-display); font-weight: 400; font-size: 32px; line-height: 36px; letter-spacing: -0.01em; }
 .lp-h2 em { font-style: italic; }
 .lp-h3 { font-weight: 600; font-size: var(--text-body-lg); line-height: 24px; }
 .lp-label { font-family: var(--font-mono); font-weight: 600; font-size: var(--text-label); line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
