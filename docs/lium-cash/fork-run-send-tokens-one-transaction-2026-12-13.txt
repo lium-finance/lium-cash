@@ -7,6 +7,8 @@ Nothing was sent to the real network.
 RESULT
   The web app built from this change (for Base, with the live site's Builder Code), clicked through in a
   phone-sized browser with a wallet that sends one call at a time: all 44 checks passed.
+  Run again from 01:32 to 01:33 with the final code (the page builds the calls inside its own error
+  handling): 44 of 44 again, with the same gas for both sends. The run printed below is the first one.
 
 WHAT CHANGED SINCE THE RUN OF 12 DECEMBER ON THE SAME BLOCK (fork-run-live-v3-2026-12-12.txt, Part A)
   - "Send my tokens to my wallet" asked that wallet once per stock token. It now asks once: one transaction to

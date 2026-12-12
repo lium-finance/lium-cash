@@ -69,19 +69,20 @@ export function BasketPlanPage() {
       calls.push({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [book, a.amount] });
     }
     // Sending tokens never rides with a payment or a stop: one token paused for transfers would undo them with it.
-    if (a.fn === 'claim') {
-      setBusy('Getting your tokens ready…');
-      calls.push(...(await sendTokensCalls({
-        book,
-        account: address,
-        tokens: waiting.map((c) => ({ stock: legs[c.i].stock, ticker: ticker(c.i) })),
-        batches: tx.batches,
-        multicall3: network.chain.contracts?.multicall3?.address,
-        // The same call, run on the network's current state. Nothing is sent and the wallet is not asked.
-        passes: (c) => client.simulateContract({ account: address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args } as never).then(() => true, () => false),
-      })));
-    } else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p.id] });
+    if (a.fn !== 'claim') calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p.id] });
     try {
+      if (a.fn === 'claim') {
+        setBusy('Getting your tokens ready…');
+        calls.push(...(await sendTokensCalls({
+          book,
+          account: address,
+          tokens: waiting.map((c) => ({ stock: legs[c.i].stock, ticker: ticker(c.i) })),
+          batches: tx.batches,
+          multicall3: network.chain.contracts?.multicall3?.address,
+          // The same call, run on the network's current state. Nothing is sent and the wallet is not asked.
+          passes: (c) => client.simulateContract({ account: address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args } as never).then(() => true, () => false),
+        })));
+      }
       await tx.send(calls, setBusy, { sponsor });
       setSheet(false);
       await Promise.all([refetch(), owed.refetch(), allowance.refetch()]);
