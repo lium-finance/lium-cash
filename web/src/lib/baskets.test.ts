@@ -5,9 +5,9 @@ import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import type { Limits } from './amount';
 import {
   availability, AVAILABILITY_LABEL, basketAmountError, BUSY_TEXT, closedHoursNote, closedReason, fundedPrincipal, lowestRate, openErrorText, openPlanArgs, ownBasketOf, ownedPercent,
-  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, sendTokensCalls, setupSteps, stopNow, tickerFor, waitsForFeed, wholeDollars, yearlyRate, type OwnQuoteResponse,
+  paidSoFar, planErrorText, planPercent, planSchedule, quoteProblem, sendTokensCalls, sendTokensLine, setupSteps, stopNow, tickerFor, waitsForFeed, wholeDollars, yearlyRate, type OwnQuoteResponse,
 } from './baskets';
-import type { TxCall } from './tx';
+import { feeLine, type TxCall } from './tx';
 import { amountLimits } from './amount';
 
 const U = 1_000_000n; // one USDC
@@ -369,5 +369,46 @@ describe('"Send my tokens to my wallet"', () => {
     const o = { ...plainWallet, ...change };
     expect(await sendTokensCalls({ ...o, passes })).toEqual(onePerToken.slice(0, o.tokens.length));
     expect(tried).toHaveLength(0);
+  });
+
+  describe('the line under the button', () => {
+    const plain = { batches: false, sponsored: false };
+    const once = 'One confirmation in your wallet. Network fee about $0.01, paid by you in ETH.';
+
+    it('says one confirmation for a wallet that confirms several calls at once, and for a single token', () => {
+      expect(sendTokensLine({ batches: true, sponsored: false }, 5, MULTICALL3)).toBe(once);
+      expect(sendTokensLine(plain, 1, MULTICALL3)).toBe(once);
+    });
+
+    it('names both outcomes for a wallet that sends one call at a time: one confirmation through Multicall3, or one per token', () => {
+      expect(sendTokensLine(plain, 5, MULTICALL3)).toBe(
+        'One confirmation in your wallet for all 5 tokens, through the Multicall3 helper contract (0xcA11…CA11), or one per token if that cannot go through. Network fee about $0.01, paid by you in ETH.');
+    });
+
+    it('shows the helper contract as the wallet and BaseScan show it, whatever the letter case the network definition uses', () => {
+      // viem's definition of Base spells the address in lower case; MetaMask shows 0xcA11b...6CA11.
+      expect(sendTokensLine(plain, 5, '0xca11bde05977b3631167028862be2a173976ca11')).toContain('(0xcA11…CA11)');
+    });
+
+    it('says one confirmation per token on a network with no Multicall3', () => {
+      expect(sendTokensLine(plain, 5, undefined)).toBe('5 confirmations in your wallet. Network fee about $0.01, paid by you in ETH.');
+    });
+
+    it('never promises fewer confirmations than the wallet is asked for, whatever the wallet, the tokens and the network', async () => {
+      for (const batches of [true, false]) {
+        for (const n of [1, 2, 5]) {
+          for (const multicall3 of [MULTICALL3, undefined]) {
+            const o = { ...plainWallet, batches, tokens: tokens.slice(0, n), multicall3 };
+            // A wallet that batches confirms once whatever the calls; any other is asked once per call.
+            const asked = async (goesThrough: boolean) => (batches ? 1 : (await sendTokensCalls({ ...o, passes: trial(goesThrough).passes })).length);
+            const [fewest, most] = [await asked(true), await asked(false)];
+            const line = sendTokensLine({ batches, sponsored: false }, n, multicall3);
+            const which = `batches ${batches}, ${n} tokens, Multicall3 ${multicall3 ? 'there' : 'missing'}`;
+            if (fewest === most) expect(line, which).toBe(feeLine(plain, most));
+            else expect(line, which).toMatch(new RegExp(`^One confirmation in your wallet for all ${most} tokens, .*, or one per token if that cannot go through\\.`));
+          }
+        }
+      }
+    });
   });
 });

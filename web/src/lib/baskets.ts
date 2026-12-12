@@ -1,13 +1,14 @@
 import { keepPreviousData } from '@tanstack/react-query';
-import { encodeFunctionData, multicall3Abi, type Address, type Hex } from 'viem';
+import { encodeFunctionData, getAddress, multicall3Abi, type Address, type Hex } from 'viem';
 import { useAccount, useReadContract, useReadContracts } from 'wagmi';
 import { findOnchainBasket, OWN_BASKETS, OWN_TOKENS, priceBasket, type OnchainBasket, type OwnBasket, type OwnPrice, type OwnTerms } from '../../api/_lib/own-pricing';
 import { MAX_POSITION_CENTS, MIN_POSITION_CENTS, network } from '../config';
 import { BASKET_STATUS, basketBookClientAbi } from './abi';
 import { amountError, amountLimits, UNITS_PER_CENT, type Limits } from './amount';
+import { short } from './format';
 import type { MenuTerm } from './hooks';
 import { useFunded } from './plans';
-import type { TxCall } from './tx';
+import { feeLine, feeText, type TxCall } from './tx';
 
 /**
  * LIUM cash baskets (BasketBook version 2 or 3): 25% down, three fixed payments, no interest, a fee on top of the down
@@ -459,4 +460,14 @@ export function useBasketPlans(ids: readonly bigint[]) {
     });
   });
   return { plans, isLoading: q.isLoading, isError: q.isError, refetch: q.refetch };
+}
+
+/**
+ * The line under "Send my tokens to my wallet": how often the wallet will ask and what it costs, said before the tap.
+ * It follows sendTokensCalls. The page cannot know before the tap whether the one transaction through Multicall3
+ * would go through, so for a wallet that sends one call at a time the line names both outcomes.
+ */
+export function sendTokensLine(w: { batches: boolean; sponsored: boolean }, tokens: number, multicall3: Address | undefined): string {
+  if (w.batches || tokens < 2 || !multicall3) return feeLine(w, tokens);
+  return `One confirmation in your wallet for all ${tokens} tokens, through the Multicall3 helper contract (${short(getAddress(multicall3))}), or one per token if that cannot go through. ${feeText(w)}`;
 }

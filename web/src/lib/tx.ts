@@ -206,7 +206,11 @@ export function useSend() {
 
 /** The line under a pay button (D7): who pays the network fee, and how many confirmations to expect. */
 export function feeLine(w: { batches: boolean; sponsored: boolean }, calls: number): string {
-  const fee = w.sponsored ? 'No network fee: LIUM cash pays it.' : 'Network fee about $0.01, paid by you in ETH.';
   const confirms = w.batches || calls <= 1 ? 'One confirmation in your wallet.' : `${calls} confirmations in your wallet.`;
-  return `${confirms} ${fee}`;
+  return `${confirms} ${feeText(w)}`;
+}
+
+/** Who pays the network fee, as one sentence. */
+export function feeText(w: { sponsored: boolean }): string {
+  return w.sponsored ? 'No network fee: LIUM cash pays it.' : 'Network fee about $0.01, paid by you in ETH.';
 }

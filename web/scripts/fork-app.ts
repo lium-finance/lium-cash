@@ -532,6 +532,8 @@ async function main() {
     const before = await Promise.all(p.stocks.map((s) => bal(s, buyer.address)));
     const due = await Promise.all(p.stocks.map((s) => owed(buyer.address, s)));
     const signed = sent.length;
+    // The line under the button says, before the tap, how often the wallet will ask.
+    const line = (await page.locator('button:has-text("Send my tokens to my wallet") + p').first().innerText()).replace(/\s+/g, ' ').trim();
     await button('Send my tokens to my wallet').first().click();
     await until('the tokens to reach the wallet', () => Promise.all(p.stocks.map((s) => owed(buyer.address, s))), (xs) => xs.every((v) => v === 0n), 300);
     const got = (await Promise.all(p.stocks.map((s) => bal(s, buyer.address)))).map((b, i) => b - before[i]);
@@ -539,6 +541,8 @@ async function main() {
     const asked = sent.slice(signed);
     check(asked.length === 1 && same(asked[0].to, MULTICALL3), `The wallet was asked once for all ${p.stocks.length} tokens: one transaction, sent to Multicall3`,
       asked.length === 1 ? `${(await pub.getTransactionReceipt({ hash: asked[0].hash })).gasUsed.toLocaleString('en-US')} gas` : `${asked.length} transactions`);
+    check(line.startsWith(`One confirmation in your wallet for all ${p.stocks.length} tokens, through the Multicall3 helper contract (0xcA11…CA11)`) && says(line, 'or one per token if that cannot go through') && asked.length === 1,
+      `Before the tap the page said how often the wallet would ask, and it asked no more often: "${line}"`);
     return { due, got };
   }
 
@@ -546,8 +550,13 @@ async function main() {
   const p1 = await openInApp('big-tech-five', true);
 
   head('4. The first payment, from the plan page');
+  // The line under the pay button says, before the tap, how often the wallet will ask.
+  const payLine = (await page.locator('button:has-text("Pay $25.00 now") + p').innerText()).replace(/\s+/g, ' ').trim();
+  const signedBeforePaying = sent.length;
   await button('Pay $25.00 now').click();
   await until('the payment to arrive', () => planOf(p1.id), (p) => p.paid === 1);
+  check(sent.length - signedBeforePaying === 2 && payLine.startsWith('2 confirmations in your wallet.'),
+    `Before the tap the page said how often the wallet would ask to pay, and it asked that often: "${payLine}"`, `${sent.length - signedBeforePaying} transactions: allow USDC, then pay`);
   await until('the page to show $50.00 left to pay', pageText, (t) => says(t, 'Left to pay $50.00'), 60);
   await atTop('the payment');
   await shot('after-first-payment');
