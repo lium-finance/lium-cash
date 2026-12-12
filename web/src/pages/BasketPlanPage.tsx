@@ -89,7 +89,7 @@ export function BasketPlanPage() {
   const sendTokens = () => run({ label: 'send tokens', amount: null, fn: 'claim' });
   const status = (
     <div aria-live="polite" className="stack">
-      {busy && <p className="notice">{busy}</p>}
+      {busy && <p className="notice notice-busy">{busy}</p>}
       {error && <p className="notice notice-error">{error}</p>}
       {feeAsk && (
         <div className="notice stack" role="alert">

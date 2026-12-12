@@ -88,7 +88,7 @@ export function WalletButton({ onInk = true, label = 'Connect' }: { onInk?: bool
   if (isConnected && address) {
     return (
       <button className={cls} onClick={() => disconnect()} title="Disconnect">
-        {short(address)}
+        {onInk && <span aria-hidden="true">■ </span>}{short(address)}
       </button>
     );
   }
@@ -110,23 +110,44 @@ export function WalletButton({ onInk = true, label = 'Connect' }: { onInk?: bool
       </button>
       {open && (
         <Sheet labelledBy="connect-h" onClose={() => setOpen(false)}>
-          <h2 id="connect-h" className="heading">Connect a wallet</h2>
-          {options.map((c, i) => (
-            <button key={c.uid} className={i === 0 ? 'btn btn-primary' : 'btn btn-outline'} onClick={() => pick(c)}>
-              {c.id === 'privy' ? 'Email or passkey' : c.id === 'injected' ? 'Browser wallet' : c.name}
-              <small>
-                {c.id === 'privy'
-                  ? 'No wallet app needed. One confirmation per plan, no network fee.'
-                  : 'You pay the network fee in ETH'}
-              </small>
-            </button>
-          ))}
-          {options.length === 0 && (
-            <>
-              <p className="row-sub">No wallet found in this browser. Open LIUM cash inside your wallet app, or in a browser with a wallet extension.</p>
-              <button className="btn btn-outline" onClick={() => setOpen(false)}>Close</button>
-            </>
-          )}
+          <div className="connect">
+            <div className="sheet-head">
+              <h2 id="connect-h" className="heading">Connect a wallet</h2>
+              <p>You pay in USDC on {network.chain.name}. Connecting only shows your address. Nothing is paid until you confirm a plan.</p>
+            </div>
+            <div className="options">
+              {options.map((c) => (
+                <button key={c.uid} className="option" onClick={() => pick(c)}>
+                  <span className="disc" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.5">
+                      {c.id === 'privy'
+                        ? <><circle cx="7" cy="10" r="3.5" /><path d="M10.5 10H18M15 10V13M17.5 10V12.5" /></>
+                        : <><rect x="2.5" y="5" width="15" height="11" rx="2.5" /><path d="M13 10.5H17.5" /></>}
+                    </svg>
+                  </span>
+                  <span className="option-text">
+                    <span className="option-title">
+                      {c.id === 'privy' ? 'Email or passkey' : c.id === 'injected' ? 'Browser wallet' : c.name}
+                      {c.id === 'privy' && <span className="pill">Easiest</span>}
+                    </span>
+                    <span className="option-sub">
+                      {c.id === 'privy'
+                        ? 'No wallet app needed. One confirmation per plan, no network fee.'
+                        : 'Use the wallet in this browser. You pay the network fee in ETH, about $0.01.'}
+                    </span>
+                  </span>
+                  <svg className="chev" width="8" height="14" viewBox="0 0 8 14" aria-hidden="true"><path d="M1 1L7 7L1 13" fill="none" stroke="currentColor" strokeWidth="1.5" /></svg>
+                </button>
+              ))}
+            </div>
+            {options.length === 0 && (
+              <>
+                <p className="row-sub">No wallet found in this browser. Open LIUM cash inside your wallet app, or in a browser with a wallet extension.</p>
+                <button className="btn btn-outline" onClick={() => setOpen(false)}>Close</button>
+              </>
+            )}
+            <p className="net-line"><i aria-hidden="true" />{network.chain.name}{network.testnet ? '' : ' mainnet'}</p>
+          </div>
         </Sheet>
       )}
     </>

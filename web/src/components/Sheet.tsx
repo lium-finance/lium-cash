@@ -44,7 +44,8 @@ export function Sheet({ labelledBy, onClose, children }: { labelledBy: string; o
   }, []);
   return (
     <div className="backdrop" onMouseDown={(e) => e.target === e.currentTarget && close.current()}>
-      <div className="sheet stack" role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={ref} tabIndex={-1}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-labelledby={labelledBy} ref={ref} tabIndex={-1}>
+        <span className="sheet-grab" aria-hidden="true" />
         {children}
       </div>
     </div>

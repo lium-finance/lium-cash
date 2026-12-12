@@ -12,7 +12,7 @@ import { useAccess, useAcknowledged } from '../lib/access';
 import { chipsWithin, clampCents, parseCents, startAmount, UNITS_PER_CENT, type Limits } from '../lib/amount';
 import { basketAmountError, BUSY_TEXT, closedReason, DISCLOSURE, openErrorText, openPlanArgs, quoteProblem, setupSteps, useOwnBaskets, type OwnQuoteResponse } from '../lib/baskets';
 import { date, short, usd, usdCents } from '../lib/format';
-import { StockLogo } from '../lib/stocks';
+import { hasLogo, StockLogo } from '../lib/stocks';
 import { contractError, feeLine, isPoolBusy, isRejection, SponsorUnavailable, TxReverted, useSend, type TxCall } from '../lib/tx';
 
 type Step = { kind: 'idle' } | { kind: 'busy'; text: string } | { kind: 'error'; text: string; retry?: boolean };
@@ -152,9 +152,11 @@ export function SetBasket() {
   const count = terms?.instalmentCents.length ?? 0;
   const equal = !!terms && terms.instalmentCents.every((c) => c === terms.instalmentCents[0]);
   const total = terms ? terms.positionCents + terms.feeCents : 0n;
+  // Paper draws the basket as a row of logos. A stock with no drawn logo is two letters, so its ticker stays under it.
+  const named = !basket.tickers.every(hasLogo);
   const status = (
     <div aria-live="polite" className="stack">
-      {step.kind === 'busy' && <p className="notice">{step.text}</p>}
+      {step.kind === 'busy' && <p className="notice notice-busy">{step.text}</p>}
       {step.kind === 'error' && <p className="notice notice-error">{step.text}</p>}
       {step.kind === 'error' && step.retry && <button className="btn btn-outline btn-sm" disabled={!!disabledReason} onClick={() => start()}>Try again</button>}
       {feeAsk && (
@@ -181,7 +183,7 @@ export function SetBasket() {
           {basket.tickers.map((t) => (
             <li key={t}>
               <StockLogo symbol={t} size={44} />
-              <span className="row-sub fig">{t}</span>
+              <span className={named ? 'row-sub fig' : 'sr-only'}>{t}</span>
             </li>
           ))}
         </ul>
@@ -189,9 +191,9 @@ export function SetBasket() {
           {basket.blurb} These are Coinbase stock tokens on Base.{terms ? ` About ${money(terms.positionCents / BigInt(n))} of each, bought together at today's prices.` : ''}
         </p>
 
-        <div style={{ marginTop: 'var(--space-8)' }}>
+        <div className="field" style={{ marginTop: 'var(--space-8)' }}>
           <h2 className="label" id="amount-h">How much to buy</h2>
-          <div className="chips" role="group" aria-labelledby="amount-h" style={{ marginTop: 'var(--space-3)' }}>
+          <div className="chips chips-fill" role="group" aria-labelledby="amount-h">
             {chipsWithin(AMOUNT_CHIPS, limits).map((a) => (
               <button key={a} className="chip" aria-pressed={cents === BigInt(a) * 100n} onClick={() => setAmountText(String(a))}>
                 ${a.toLocaleString('en-US')}
@@ -199,9 +201,12 @@ export function SetBasket() {
             ))}
           </div>
           <label className="sr-only" htmlFor="amount">Amount in dollars</label>
-          <input id="amount" className="input" inputMode="numeric" style={{ marginTop: 'var(--space-3)' }} value={amountText}
-            aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
-            onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
+          <div className="input-box">
+            <span aria-hidden="true">$</span>
+            <input id="amount" inputMode="numeric" value={amountText}
+              aria-invalid={!!amountError} aria-describedby="amount-help" onChange={(e) => setAmountText(e.target.value)}
+              onBlur={() => { const c = clampCents(cents, limits); if (c !== null && c !== cents) setAmountText(usdCents(c).slice(1)); }} />
+          </div>
           {amountError
             ? <p id="amount-help" className="field-error">{amountError}</p>
             : <p id="amount-help" className="field-help">Whole dollars, from {usdCents(limits.min)} up to {usdCents(limits.max)} per plan, split equally across the {n} stock tokens.</p>}
@@ -254,7 +259,7 @@ export function SetBasket() {
               {disabledReason && <p className="btn-reason">{disabledReason}</p>}
             </>
           ) : (
-            <WalletButton onInk={false} />
+            <WalletButton onInk={false} label="Connect to continue" />
           )}
           {sheet !== 'review' && <div style={{ marginTop: 'var(--space-3)' }}>{status}</div>}
         </div>
@@ -282,7 +287,7 @@ export function SetBasket() {
             <div className="kv"><dt>Held in</dt><dd><a href={`${network.explorer}/address/${book}`} target="_blank" rel="noreferrer">BasketBook {short(book)} ↗</a></dd></div>
             <div className="kv"><dt>Network fee</dt><dd>{tx.sponsored ? 'None: LIUM cash pays it' : `${network.chain.name} · about $0.01 in ETH`}</dd></div>
           </dl>
-          <div className="sunken stack">
+          <div className="sunken">
             <p className="label">Your wallet will ask {asks === 1 ? 'once' : 'twice'}</p>
             {asks === 2 && <p>1. Allow USDC: {money(terms.payTodayCents)}, for this plan only.</p>}
             <p>{asks === 2 ? '2. ' : ''}Start plan: pays {money(terms.payTodayCents)} and buys the {n} stock tokens.</p>

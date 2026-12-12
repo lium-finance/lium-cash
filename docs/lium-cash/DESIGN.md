@@ -147,7 +147,7 @@ components:
     rounded: "{rounded.full}"
   button-disabled:
     backgroundColor: "{colors.hairline}"
-    textColor: "{colors.faint}"
+    textColor: "{colors.muted}"
   chip:
     borderColor: "{colors.line}"
     backgroundColor: "{colors.surface}"
@@ -350,7 +350,7 @@ Every interactive component has these states:
 - Every number comes from contract reads, never from multiplying the displayed instalment.
 
 **Notices:**
-- **Pending:** surface, a spinner and the step text ("Step 1 of 2: allow USDC").
+- **Pending:** the sunken surface with no border, an 8px ink dot and the step text ("Step 1 of 2: allow USDC"), as Paper artboards 15 and 16 draw it. Until 12 Dec 2026 this was white with a spinner.
 - **Success:** ink. It lands on Your plan rather than staying as a toast.
 - **Error:** danger outline, always saying whether money moved ("Nothing was paid").
 - **Market closed:** sunken surface, with the reopen time in UTC.

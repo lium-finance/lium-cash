@@ -172,7 +172,7 @@ export function PlanPage() {
       {series && <div className="section"><PriceChart s={series} live={feedDollars(feed?.price, p.feedDecimals)} name={stockName(symbol)} /></div>}
 
       <div aria-live="polite">
-        {busy && <p className="notice section">{busy.text}</p>}
+        {busy && <p className="notice notice-busy section">{busy.text}</p>}
         {error && <p className="notice notice-error section">{error}</p>}
         {feeAsk && (
           <div className="notice stack section" role="alert">
