@@ -1,0 +1,315 @@
+LIUM OWN: THE WEB APP AND THE KEEPER AGAINST THE LIVE BASKETBOOK VERSION 3, ON A PRIVATE COPY OF BASE
+Run on 12 December 2026, 23:14 to 23:19 Singapore time, on an anvil fork of Base taken at block 69490399
+(Saturday 12 December 2026, while the US market was closed).
+The contract is the one deployed on Base: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037 (same address, same code),
+as the Safe's two files left it: the Safe owns it and lets it draw up to 250 USDC. The copy adds nothing to that.
+Nothing was sent to the real network. No plan has been opened on the real contract by these runs.
+
+RESULT
+  Part A  The web app built from this change (the address committed in web/api/_lib/own-deployed.ts, built for
+          Base with the live site's Builder Code), clicked through in a phone-sized browser with a wallet:
+          all 42 checks passed.
+  Part B  The keeper, reading the address from keeper/baskets.json, run against the copy Part A left behind:
+          all 18 checks passed.
+
+WHAT THE RUNS DID
+  Part A (web/scripts/fork-app.ts, with no address given to it: it uses the committed one): the production build of
+  the web app, served on this computer next to the real API functions. A wallet in the page connects, enters an
+  invite code and ticks the keep-rule box. Then it opens a $100 Big-Tech Five plan, pays one instalment, opens a
+  $100 Mag 7 plan, stops it, sends the kept tokens to the wallet, pays the first plan off early and sends its tokens.
+  After each step the contract is read and compared with what the page says. Last, a second wallet opens a third
+  plan that nobody pays again. All three plans start while the US market is closed, at the pools' prices on Base at
+  that block, each within the 1% band of the last official price.
+  Part B (script/keeper-fork.sh): the keeper as it runs in production ("python -m lium_keeper once" and "report"),
+  as a dry run and with sending on, before and after the time the unpaid plan can be stopped.
+
+STAND-INS THAT EXIST ONLY ON THE COPY
+  - The Safe is played by impersonation, once: it makes the copy's own key the contract's quote signer. The real
+    signer's key is never read or used.
+  - The buyer, the second buyer and the keeper's wallet are made from public phrases. Their USDC and ETH are written
+    into the copy. On the real network these addresses hold nothing.
+  - The invite store (in memory, the rules of web/api/_lib/invites.ts), the menu (the live site's, re-dated) and the
+    caller's country (SG).
+  - The wallet is a plain wallet injected into the page: one transaction per step, fees paid in ETH.
+  - The Coinbase check is off, as on the live site.
+
+NOT COVERED
+  - A plan opened on the real network. None has been opened on version 3.
+  - The live site and the live quote service: they still pointed at version 2 when this ran.
+  - The real quote signer, sponsored network fees, and smart wallets that confirm several steps at once.
+  - The keeper on the real network. Railway shows the service "keeper" last uploaded on 11 December 2026 at 15:48
+    Singapore time. Reminders, alerts and the report channel were not called here.
+
+NOTES ON READING THE OUTPUTS
+  - Videos and screenshots of the run go to web/test-results/fork-app/. They are not kept in the repository.
+  - Part B, "2 of 3 payments made" on a plan that is paid in full: the contract counts an early pay-off as one payment.
+
+
+================================================================================================================
+PART A. THE WEB APP AGAINST THE LIVE VERSION 3 ADDRESS. 23:14 to 23:18 Singapore time.
+================================================================================================================
+
+LIUM OWN: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork).
+No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.
+Copy taken at Base block 69490399. Its clock reads 2026-12-12 15:14:17 UTC; this script and the page use that clock (0 hours behind this computer).
+Basket contract (BasketBook version 3), the live address: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037
+The US market is closed at that time. The price feeds hold the last official prices.
+The Safe (owner, funder and treasury): 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+The buyer (a wallet that exists only on the copy): 0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+
+1. Getting the copy ready
+-------------------------
+  As on Base at that block: the Safe owns the contract, holds $425.00 and lets the contract draw up to $250.00. The script adds nothing to either.
+  [ok] On the copy only, the contract now trusts a signer whose key this script holds
+  [ok] The buyer is a plain wallet with $500.00 (written into the copy; not real money) and some ETH for fees
+
+2. The site and its API, on this computer
+-----------------------------------------
+  The built app (dist/) and the API functions answer at http://127.0.0.1:8612. Country: SG. Invite codes: required. Coinbase check: off, as on the live site.
+  [ok] POST /api/quote signs a $100 Big-Tech Five quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+  [ok] POST /api/quote signs a $100 Mag 7 quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+
+3. First plan: $100 of Big-Tech Five, opened in the app
+-------------------------------------------------------
+  [ok] The basket page offers a new plan: no "market closed" line
+  [ok] The basket page says the US market is closed, that the plan starts now, and that each stock must be within 1% of its last official price
+  [ok] The app opened plan #1 (Big-Tech Five) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90: the "$29.90" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.36 of coupons; its limit went down by $80.36
+  [ok] Bought 5 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 4,889,775, used 2,964,975)
+
+4. The first payment, from the plan page
+----------------------------------------
+  [ok] After the payment the page is back at its top, where the result shows
+  [ok] Plan #1: one payment made, $50.00 still to pay, and the page says so
+  [ok] Half of every stock token in the plan is now the buyer's
+
+5. Second plan: $100 of Mag 7 (no invite or tick asked again)
+-------------------------------------------------------------
+  [ok] The app opened plan #2 (Mag 7) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $5.30 fee = $30.30: the "$30.30" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.92 of coupons; its limit went down by $80.92
+  [ok] Bought 7 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 5,526,319, used 3,272,271)
+
+6. Stopping the Mag 7 plan (the keep rule)
+------------------------------------------
+  [ok] After "Stop now" the page is back at its top, where the result shows
+  [ok] Plan #2 is stopped with $75.00 unpaid; stopping cost the buyer nothing
+  [ok] The page says: "You kept 25% of each token."
+  [ok] The other 75% of every stock token is the funder's (the Safe's) to collect
+  [ok] "Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit (seven transactions; 0.010156 of the last one)
+
+7. The list of plans
+--------------------
+  [ok] After the page is loaded again the wallet is still connected
+  [ok] The list shows both plans: "you own 50%" and "you kept 25%"
+
+8. Paying the first plan off early
+----------------------------------
+  [ok] After "Pay everything" the page is back at its top, where the result shows
+  [ok] Plan #1 is paid in full for $50.00 more: no interest and no charge for paying early
+  [ok] The rest of the plan's five tokens reached the wallet
+
+9. A third plan, left running for the keeper (no browser)
+---------------------------------------------------------
+  [ok] Plan #3: $100 of Big-Tech Five for a second wallet that exists only on the copy, opened with a quote from the API sent straight to the contract
+  Nobody pays it again. Its first payment falls due on 2027-01-16 15:18:43 UTC; after that anyone, the keeper included, may stop it.
+
+Where everyone ended up
+-----------------------
+  [ok] The buyer paid $135.20 in all: $100.00 for the first plan, $25.00 down on the second, $10.20 of fees
+  [ok] The buyer's wallet holds all of plan 1's tokens and a quarter of plan 2's
+  [ok] The Safe put in $241.64 for the three plans; the contract may draw $8.36 more
+  Waiting in the contract for the Safe to collect: $101.38, and its three quarters of the stopped plan's tokens.
+
+What the wallet signed
+----------------------
+  transaction            gas limit from the app   gas used
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            4,889,775  2,964,975
+  approve (USDC)             left to the wallet     55,939
+  pay                        left to the wallet    139,124
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            5,526,319  3,272,271
+  stop                       left to the wallet    249,717
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  approve (USDC)             left to the wallet     55,939
+  payoff                     left to the wallet    226,063
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  [ok] 21 transactions in all, every one sent to the copy only
+  [ok] Every one ends with the Base Builder Code the app was built with: bc_q2ncnjca
+  API calls from the page and the warm-up: POST /api/quote 200 x5, GET /api/menu 200 x5, GET /api/paymaster 200 x2, POST /api/access 200 x2
+  Hosts the page loaded anything else from: fonts.googleapis.com, fonts.gstatic.com
+  [ok] No errors in the page's console
+
+Screenshots, the video (page@d83791a4473e03b0bf8909dec34ff1cd.webm) and the service's log are in web/test-results/fork-app/
+RESULT: all 42 checks passed.
+
+
+================================================================================================================
+PART B. THE KEEPER, ON THE COPY PART A LEFT BEHIND. 23:18 to 23:19 Singapore time.
+================================================================================================================
+
+LIUM OWN: THE KEEPER AGAINST BASKETBOOK VERSION 3, ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork): the copy that
+web/scripts/fork-app.ts has just used. No real money moves and nothing is sent to the real network.
+The keeper is the repository's own code (keeper/lium_keeper), run as 'python -m lium_keeper once' and '... report',
+with these settings only: the copy as its node, chain id 8453, the single-stock contract's address, pricing off.
+Basket contract (BasketBook version 3), the live address: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037
+The keeper's wallet exists only on the copy: 0x5A017899CF1A1d956a6CbC102Ddf75cE57Aa0001. Its key is made from a public phrase in this script.
+On the real Base network that address holds 0 wei.
+Plan 3's wallet (also only on the copy): 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964
+Run on 12 December 2026, 23:18 Singapore time. The copy's clock: Sat 12 Dec 2026 15:18:44 UTC.
+
+1. Where things stand before the keeper runs
+--------------------------------------------
+    plan 1: paid in full, 2 of 3 payments made, $0.00 left to pay
+    plan 2: stopped, 0 of 3 payments made, $75.00 left to pay
+    plan 3: active, 0 of 3 payments made, $75.00 left to pay
+    The Safe's USDC: $183.36 in its wallet, $101.38 waiting in the contract
+    token      Safe wallet   Safe waiting    plan 3 wallet   plan 3 waiting
+    AAPLc       0.09184570     0.03145258       0.00000000       0.01468374
+    MSFTc       0.00000000     0.02416290       0.00000000       0.01128052
+    GOOGLc      0.00000000     0.03939249       0.00000000       0.01839051
+    AMZNc       0.00000000     0.04217875       0.00000000       0.01969129
+    METAc       0.00000000     0.01547176       0.00000000       0.00722304
+    NVDAc       0.00000000     0.08368559       0.00000000       0.00000000
+    TSLAc       0.00000000     0.03046802       0.00000000       0.00000000
+    Plan 3 can be stopped after Sat 16 Jan 2027 15:18:43 UTC (its first payment date; the grace is 0 days).
+
+2. A dry run, 35 days before the first payment date (the keeper's default: it sends nothing)
+--------------------------------------------------------------------------------------------
+    | claimFor USDC 101380000 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor MSFTc 2416290 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor TSLAc 3046802 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor GOOGLc 3939249 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor NVDAc 8368559 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor METAc 1547176 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor AAPLc 3145258 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor AMZNc 4217875 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a [dry run: not sent]
+    | claimFor AAPLc 1468374 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 [dry run: not sent]
+    | claimFor MSFTc 1128052 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 [dry run: not sent]
+    | claimFor GOOGLc 1839051 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 [dry run: not sent]
+    | claimFor AMZNc 1969129 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 [dry run: not sent]
+    | claimFor METAc 722304 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 [dry run: not sent]
+    | exit code: 0
+  [ok] It does not stop any plan
+  [ok] It lists 13 transfers it would make: the Safe's USDC, the Safe's seven tokens from the stopped plan, plan 3's five paid-for tokens
+  [ok] Nothing moved: every amount waiting in the contract is unchanged
+
+3. The same pass with sending switched on (DRY_RUN=false)
+---------------------------------------------------------
+    | claimFor USDC 101380000 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (30f71744b14694517d707acc632f673115aff7c6e2cf65b51a204c4f61805520)
+    | claimFor MSFTc 2416290 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (40e352a061d9c79713ffb84e8207b333423bd1855eaf0d9a06e1bb56620ae07e)
+    | claimFor TSLAc 3046802 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (7ccea9cc9b41e030de21b8d1813d826eeed116c52162c566e78a5000d0a0f6d9)
+    | claimFor GOOGLc 3939249 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (dd5298721990f51322bb9692f78ce0139ba6b09d91445b8300a42db269aec8ee)
+    | claimFor NVDAc 8368559 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (c0c3d124b7175a3236a4576c3c8158665ec8c80dff5ad8bce0bce0a79505cef5)
+    | claimFor METAc 1547176 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (6153c5f72eb1771c747752f6c101e85c410887c756916d3d6bb3acf95f4ba122)
+    | claimFor AAPLc 3145258 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (74d128945ad2882e9d81baac201c57525541b0ee21f52fef5f9516d9c229d801)
+    | claimFor AMZNc 4217875 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (22e29db6204f3f36d582aec422d35ad95ce12386abdea08e4da0faf0292e6e1c)
+    | claimFor AAPLc 1468374 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 (ab9217fed97ae038ffb384a1e58ff7cf4c4675f739b1322efa9aa46b7805b509)
+    | claimFor MSFTc 1128052 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 (d0fe99d11f057dd7ac2ca8f733a291e012303e26dde28db2cd98efe3cd1c1330)
+    | claimFor GOOGLc 1839051 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 (f0dbed05252bda268f0af6c05c53086f10f81b61b87b1faa4d4f6e55b772fcd2)
+    | claimFor AMZNc 1969129 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 (22e0a865b21e08fbc567de7b687a135c8af8a57347abc16b227e9c80d589c6d9)
+    | claimFor METAc 722304 -> 0x7Cd52788291cd3C0D2C85F6d2FB89741F9434964 (e182f005fffd2aadd16afe22f36afca6f9042fe16144c4421959c7823f3154a0)
+    | exit code: 0
+    plan 1: paid in full, 2 of 3 payments made, $0.00 left to pay
+    plan 2: stopped, 0 of 3 payments made, $75.00 left to pay
+    plan 3: active, 0 of 3 payments made, $75.00 left to pay
+    The Safe's USDC: $284.74 in its wallet, $0.00 waiting in the contract
+    token      Safe wallet   Safe waiting    plan 3 wallet   plan 3 waiting
+    AAPLc       0.12329828     0.00000000       0.01468374       0.00000000
+    MSFTc       0.02416290     0.00000000       0.01128052       0.00000000
+    GOOGLc      0.03939249     0.00000000       0.01839051       0.00000000
+    AMZNc       0.04217875     0.00000000       0.01969129       0.00000000
+    METAc       0.01547176     0.00000000       0.00722304       0.00000000
+    NVDAc       0.08368559     0.00000000       0.00000000       0.00000000
+    TSLAc       0.03046802     0.00000000       0.00000000       0.00000000
+  [ok] It does not stop any plan
+  [ok] Plan 3 is still active
+  [ok] The Safe's $101.38 left the contract and reached the Safe's wallet
+  [ok] The Safe's three quarters of the stopped plan's seven tokens reached the Safe's wallet, to the last unit
+  [ok] Plan 3's buyer received the quarter of each of five tokens that the down payment paid for, while the plan is still open
+
+4. Two minutes before plan 3 can be stopped (the copy's clock is moved forward)
+-------------------------------------------------------------------------------
+    The copy's clock: Sat 16 Jan 2027 15:16:43 UTC
+    | 
+    | exit code: 0
+  [ok] It does not stop plan 3 early
+
+5. One second after the time: a dry run
+---------------------------------------
+    The copy's clock: Sat 16 Jan 2027 15:18:44 UTC
+    | stopped basket plan 3 under the keep rule [dry run: not sent]
+    | exit code: 0
+  [ok] It says it would stop plan 3 under the keep rule
+  [ok] Plan 3 is still active: the dry run sent nothing
+
+6. The same pass with sending switched on
+-----------------------------------------
+    | stopped basket plan 3 under the keep rule (1a8529c9338d1859d4bbc1cb176ec0347331210b969e054e7b9d7e0792db30e6)
+    | claimFor MSFTc 3384158 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (79b7e9be03b49aec6b47678190a6178cb9d2de4808baf733f05b82f7359f3ddc)
+    | claimFor GOOGLc 5517154 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (e15f97fa2c199ab80403dfa47ebcd1c64c99f16923bde72c49a0e9824d44fece)
+    | claimFor METAc 2166912 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (e270458131782eb61ab6b1b6d901e09a83a6c0ecd946bce33b3fcd773645c185)
+    | claimFor AAPLc 4405123 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (cebf0d7c4e9ec327784f924da148ff5bf9551e99a62fe7819a8753af8b3143bd)
+    | claimFor AMZNc 5907388 -> 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a (873e2b08f67ad82475785fe5949f83b8410ab6b6a01f6de3b9a3324895474d86)
+    | exit code: 0
+    plan 1: paid in full, 2 of 3 payments made, $0.00 left to pay
+    plan 2: stopped, 0 of 3 payments made, $75.00 left to pay
+    plan 3: stopped, 0 of 3 payments made, $75.00 left to pay
+    The Safe's USDC: $284.74 in its wallet, $5.36 waiting in the contract
+    token      Safe wallet   Safe waiting    plan 3 wallet   plan 3 waiting
+    AAPLc       0.16734951     0.00000000       0.01468374       0.00000000
+    MSFTc       0.05800448     0.00000000       0.01128052       0.00000000
+    GOOGLc      0.09456403     0.00000000       0.01839051       0.00000000
+    AMZNc       0.10125263     0.00000000       0.01969129       0.00000000
+    METAc       0.03714088     0.00000000       0.00722304       0.00000000
+    NVDAc       0.08368559     0.00000000       0.00000000       0.00000000
+    TSLAc       0.03046802     0.00000000       0.00000000       0.00000000
+  [ok] The keeper stopped plan 3
+  [ok] On the contract plan 3 is stopped, with no payment made after the down payment
+  [ok] No token is left waiting in the contract for the Safe or for plan 3's buyer
+  [ok] Keep rule: the buyer keeps the quarter paid for; the other three quarters of each of five tokens reached the Safe
+  [ok] The plan's coupons, $5.36, came back to the Safe inside the contract and wait there: the keeper sends the Safe's USDC from $10 up
+
+7. One more pass: nothing left to do
+------------------------------------
+    | 
+    | exit code: 0
+  [ok] The keeper sends nothing more
+
+8. The daily report
+-------------------
+    | LIUM Own daily report, Sat 16 Jan 2027 15:18 UTC
+    | AAPLc: 1 active, open $37.50 of $40,082.00, 0 in grace, 1 past grace
+    | Funder: claimable $6.47, wallet $284.74, allowance to PlanBook $925.00
+    | 
+    | LIUM Own daily report, basket plans, Sat 16 Jan 2027 15:18 UTC
+    | Big-Tech Five: 0 active, open $0.00 of $1,500.00, 0 in grace, 0 past grace
+    | Mag 7: 0 active, open $0.00 of $1,500.00, 0 in grace, 0 past grace
+    | Funder: claimable $5.36, wallet $284.74, allowance to BasketBook $8.36
+    | Treasury: claimable $5.36, wallet $284.74, allowance to BasketBook $8.36
+    | exit code: 0
+  [ok] The report has its part for the basket contract
+
+RESULT: all 18 checks passed.

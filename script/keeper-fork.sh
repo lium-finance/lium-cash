@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The keeper against the live BasketBook (version 2), on a local copy ("fork") of Base mainnet.
+# The keeper against the live BasketBook (version 3), on a local copy ("fork") of Base mainnet.
 # Run it on the fork that web/scripts/fork-app.ts has just finished with: plan 1 is paid in full, plan 2 was stopped
 # by its buyer, plan 3 is open and nobody pays it again. The keeper runs as it does in production
 # ("python -m lium_keeper once" and "... report"): first a dry run, then sending, before and after the time plan 3
@@ -16,7 +16,7 @@ R=${1:?usage: script/keeper-fork.sh <fork rpc url>}
 case "$R" in http://127.0.0.1:*|http://localhost:*) ;; *) echo "Refused: $R is not on this machine."; exit 1 ;; esac
 cast rpc anvil_nodeInfo --rpc-url "$R" >/dev/null 2>&1 || { echo "Refused: $R is not an anvil fork."; exit 1; }
 j() { python3 -c "import json; print(json.load(open('deployed/$1'))['$2'])"; }
-B=$(j base-mainnet-basketbook-v2.json BasketBook); SAFE=$(j base-mainnet-basketbook-v2.json funder); USDC=$(j base-mainnet-basketbook-v2.json USDC)
+B=$(j base-mainnet-basketbook-v3.json BasketBook); SAFE=$(j base-mainnet-basketbook-v3.json funder); USDC=$(j base-mainnet-basketbook-v3.json USDC)
 PB=$(j base-mainnet-planbook.json PlanBook)
 PY=.venv/bin/python; [ -x "keeper/$PY" ] || PY=python3
 SECOND=$(cast wallet address --private-key "$(cast keccak 'lium own fork app: warm-up')")   # plan 3's buyer, as in fork-app.ts
@@ -65,12 +65,12 @@ keeper() {
 lines() { echo "$OUT" | grep -c "$1"; }
 
 [ "$(num "$B" 'planCount()(uint256)')" = 3 ] || { echo "Refused: this fork does not hold the three plans web/scripts/fork-app.ts leaves. Run that first."; exit 1; }
-echo "LIUM OWN: THE KEEPER AGAINST BASKETBOOK VERSION 2, ON A LOCAL COPY OF BASE"
+echo "LIUM OWN: THE KEEPER AGAINST BASKETBOOK VERSION 3, ON A LOCAL COPY OF BASE"
 echo "Everything below happens on a private copy of the Base network on this computer (an anvil fork): the copy that"
 echo "web/scripts/fork-app.ts has just used. No real money moves and nothing is sent to the real network."
 echo "The keeper is the repository's own code (keeper/lium_keeper), run as 'python -m lium_keeper once' and '... report',"
 echo "with these settings only: the copy as its node, chain id 8453, the single-stock contract's address, pricing off."
-echo "Basket contract (BasketBook version 2), the live address: $B"
+echo "Basket contract (BasketBook version 3), the live address: $B"
 echo "The keeper's wallet exists only on the copy: $KA. Its key is made from a public phrase in this script."
 echo "On the real Base network that address holds $(cast balance "$KA" --rpc-url https://mainnet.base.org) wei."
 echo "Plan 3's wallet (also only on the copy): $SECOND"
