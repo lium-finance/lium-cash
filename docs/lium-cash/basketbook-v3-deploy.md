@@ -18,7 +18,7 @@ What the customer sees at a weekend:
 - A note on the basket page: the plan starts now, at the price the tokens trade at on Base, and only while each one is within 1% of its last official price.
 - If a stock trades more than 1% above its last official price, the quote service refuses before any wallet step (`price_above_band`). If the price moves after the quote, the page says so and no USDC is paid.
 - If a stock trades more than 1% below its last official price, the quote service refuses too (`price_unavailable`). This is the service's own limit, `QUOTE_MAX_POOL_DISCOUNT_BPS`, not the contract's.
-- On Monday from 01:00 UTC the 25-hour rule is back. New plans wait until each stock's first new official price of the week, usually minutes.
+- On Monday from 01:00 UTC the 25-hour rule is back. New plans wait until each stock's first new official price of the week. On Monday 30 November and Monday 7 December 2026 all seven feeds had published one by 01:02 UTC.
 
 ## Size and cost
 
@@ -96,9 +96,14 @@ The site and the quote service tell the versions apart by reading `CLOSED_FEED_A
 
 ## Rehearsal
 
-`docs/lium-cash/fork-run-v3-weekend-2026-12-12.txt` is the record of these steps on a private copy of Base taken on a Saturday: the deploy script, the two generated Safe files sent as written, then three plans opened through the quote service's own code and the real pools while the US market was closed.
+`docs/lium-cash/fork-run-v3-weekend-2026-12-12.txt` is the record of these steps on private copies of Base taken on a Saturday, while the US market was closed:
 
-To repeat it: start `anvil` as a fork of Base, run the deploy script against it with a throwaway key and the signer `web/scripts/fork-demo.ts` names, then run that script with `FORK_SAFE_FILES=../deployed/base-mainnet-basketbook-v3`. Afterwards delete the three `deployed/base-mainnet-basketbook-v3*.json` files and restore `broadcast/`: they hold the copy's address, not a real one.
+1. The deploy script, then the two generated Safe files sent as written.
+2. Three plans opened through the quote service's own code and the real pools.
+3. A pool pushed above the band: the service refuses both baskets before any wallet step.
+4. The web app in a real browser: the basket page shows the closed-market note, two plans start from the page, then a payment, a stop and a pay-off.
+
+To repeat 1 to 3: start `anvil` as a fork of Base, run the deploy script against it with a throwaway key and the signer `web/scripts/fork-demo.ts` names, then run that script with `FORK_SAFE_FILES=../deployed/base-mainnet-basketbook-v3`. To repeat 4: the head of `web/scripts/fork-app.ts` says how. Afterwards delete the three `deployed/base-mainnet-basketbook-v3*.json` files and restore `broadcast/`: they hold the copy's address, not a real one.
 
 ## Risks to know
 

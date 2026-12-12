@@ -1,12 +1,15 @@
-LIUM OWN: BASKETBOOK VERSION 3 AT A WEEKEND, ON A PRIVATE COPY OF BASE
-Run on Saturday 12 December 2026, 15:57 to 16:07 Singapore time, on an anvil fork of Base taken at block 69359393
-(Sat 12 Dec 2026 07:57:34 UTC). The US market was closed and the price feeds had last published on Friday.
-Version 3 is not on Base. On the copy, the repository's deploy script deployed it with a key that exists only on
+LIUM OWN: BASKETBOOK VERSION 3 AT A WEEKEND, ON PRIVATE COPIES OF BASE
+Run on Saturday 12 December 2026, 15:57 to 16:21 Singapore time, on two anvil forks of Base: one taken at block
+69359393 (Sat 12 Dec 2026 07:57:34 UTC) for Parts A and B, one at block 69364953
+(Sat 12 Dec 2026 08:16:06 UTC) for Part C. The US market was closed and the price feeds had last published on
+Friday.
+Version 3 is not on Base. On each copy, the repository's deploy script deployed it with a key that exists only on
 the copy. Nothing was sent to the real network. No plan has been opened on a real contract by this run.
 
 RESULT
   Part A  The deploy script ran against the copy and wrote the address record and the two Safe files.
   Part B  web/scripts/fork-demo.ts, with the Safe's part taken from those two files: all 106 checks passed.
+  Part C  web/scripts/fork-app.ts, the web app clicked through in a real browser: all 43 checks passed.
 
 WHAT THE RUN SHOWS
   - The two Safe files, sent exactly as the deploy script wrote them. After file 1 the Safe owns version 3,
@@ -16,29 +19,38 @@ WHAT THE RUN SHOWS
     the contract opens the plans through the real pools at the real Friday prices: $100 of Big-Tech Five, $100 of
     Mag 7, $100 of Big-Tech Five. Every stock bought was within the contract's 1% band of its official price.
   - Paying an instalment, paying off early, stopping under the keep rule and collecting, all on the Saturday.
-  - Section 12: a trader pushes Apple's pool above the band. The service refuses both baskets before any wallet
-    step, with the closed-hours message, and logs why. The copy is then put back.
+  - Section 12 of Part B: a trader pushes Apple's pool above the band. The service refuses both baskets before any
+    wallet step, with the closed-hours message, and logs why. The copy is then put back.
+  - Part C: the built web app in a phone-sized browser with a test wallet. The basket page shows the note about
+    the closed US market and lets the plan start. Two plans started from the page, then a payment, a stop, a
+    pay-off and the tokens sent to the wallet: 21 wallet transactions.
 
-STAND-INS THAT EXIST ONLY ON THE COPY
+STAND-INS THAT EXIST ONLY ON THE COPIES
   - The deployer, the quote signer, the buyer and the trader are made from public phrases. Their ETH and USDC are
     written into the copy. On the real network these addresses hold nothing.
   - The Safe is played by impersonation. Its USDC and its allowance to version 2 are the real ones at that block.
   - The invite store, the Coinbase Verifications lookup and the caller's country are stand-ins.
+  - In Part C the app was built with the copy's contract address (VITE_OWN_BASKET_BOOK), and the script sent the
+    Safe's two batches as plain calls, not from the two files.
 
 NOT COVERED BY THIS RUN
   - The contract's own refusal of a purchase outside the band, the 5-day limit on the age of a price, and the
     Monday 01:00 UTC rule. They need the clock moved; the fork tests in
     test/fork/DeployBasketBookMainnet.fork.t.sol cover them (test_weekend_*), on the copy of a Saturday block.
-  - The web app in a browser at a weekend.
+  - The page's words for a refusal above the band, in a browser. The service's answer is in Part B, section 12;
+    the page shows that message as it shows any other refusal.
+  - The keeper against version 3. Its code does not change; see docs/lium-cash/keeper.md.
   - Anything on the real network: version 3 is not deployed, and the live site still points at version 2.
 
 NOTES ON READING THE OUTPUT
-  - Paths on this computer are shortened to start at the repository. Nothing else is changed.
+  - Paths on this computer are shortened. Nothing else is changed.
   - The three files Part A wrote hold the copy's address. They were deleted after the run and are not in the
     repository; the real ones are written when the owner deploys. The broadcast record that the run overwrote
     (broadcast/DeployBasketBookMainnet.s.sol/8453/run-latest.json) was put back from the repository.
   - Part B was run twice on fresh copies the same afternoon. The first run (15:52, 98 checks) passed without
     section 12, which was added after it.
+  - The deployer made from a public phrase has sent nothing on Base, so version 3 gets the same address on every
+    copy. The real deployment will have another address.
 
 
 ================================================================================================================
@@ -481,3 +493,129 @@ Gas used (for the engineers)
   Every transaction was sent with a gas limit of one and a half times the node's estimate.
 
 RESULT: all 106 checks passed.
+
+
+================================================================================================================
+PART C. THE WEB APP IN A REAL BROWSER, WHILE THE US MARKET IS CLOSED. 16:17 to 16:21 Singapore time.
+A second copy: node: anvil/v1.9.0, block 69364953, block time Sat 12 Dec 2026 08:16:06 UTC, started 16:16:44 +08
+The deploy script ran against it as in Part A and ended with "ONCHAIN EXECUTION COMPLETE & SUCCESSFUL".
+BasketBook (version 3) on this copy: 0xd941BB66d1e5F440661b10D2892214C59e19da3B
+$ VITE_NETWORK=base VITE_BUILDER_CODE=<the site's Builder Code> VITE_OWN_BASKET_BOOK=<that address> npm run build
+$ FORK_RPC_URL=http://127.0.0.1:8611 FORK_BASKET_BOOK=<that address> npx tsx scripts/fork-app.ts
+================================================================================================================
+
+LIUM OWN: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork).
+No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.
+Copy taken at Base block 69364953. Its clock reads 2026-12-12 08:17:06 UTC; this script and the page use that clock (0 hours behind this computer).
+Basket contract (BasketBook version 3), deployed on the copy only: 0xd941BB66d1e5F440661b10D2892214C59e19da3B
+The US market is closed at that time. The price feeds hold the last official prices.
+The Safe (owner, funder and treasury): 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+The buyer (a wallet that exists only on the copy): 0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+
+1. Getting the copy ready
+-------------------------
+  [ok] On the copy the Safe made its two batches: it took the new contract over, and the live contract can draw none of its USDC
+  The Safe owns the contract and lets it draw up to $250.00. It holds $425.00, as on Base at that block.
+  [ok] On the copy only, the contract now trusts a signer whose key this script holds
+  [ok] The buyer is a plain wallet with $500.00 (written into the copy; not real money) and some ETH for fees
+
+2. The site and its API, on this computer
+-----------------------------------------
+  The built app (dist/) and the API functions answer at http://127.0.0.1:8612. Country: SG. Invite codes: required. Coinbase check: off, as on the live site.
+  [ok] POST /api/quote signs a $100 Big-Tech Five quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+  [ok] POST /api/quote signs a $100 Mag 7 quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+
+3. First plan: $100 of Big-Tech Five, opened in the app
+-------------------------------------------------------
+  [ok] The basket page offers a new plan: no "market closed" line
+  [ok] The basket page says the US market is closed, that the plan starts now, and that each stock must be within 1% of its last official price
+  [ok] The app opened plan #1 (Big-Tech Five) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90: the "$29.90" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.36 of coupons; its limit went down by $80.36
+  [ok] Bought 5 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 4,719,517, used 2,851,732)
+
+4. The first payment, from the plan page
+----------------------------------------
+  [ok] After the payment the page is back at its top, where the result shows
+  [ok] Plan #1: one payment made, $50.00 still to pay, and the page says so
+  [ok] Half of every stock token in the plan is now the buyer's
+
+5. Second plan: $100 of Mag 7 (no invite or tick asked again)
+-------------------------------------------------------------
+  [ok] The app opened plan #2 (Mag 7) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $5.30 fee = $30.30: the "$30.30" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.92 of coupons; its limit went down by $80.92
+  [ok] Bought 7 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 5,360,238, used 3,160,987)
+
+6. Stopping the Mag 7 plan (the keep rule)
+------------------------------------------
+  [ok] After "Stop now" the page is back at its top, where the result shows
+  [ok] Plan #2 is stopped with $75.00 unpaid; stopping cost the buyer nothing
+  [ok] The page says: "You kept 25% of each token."
+  [ok] The other 75% of every stock token is the funder's (the Safe's) to collect
+  [ok] "Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit (seven transactions; 0.01019115 of the last one)
+
+7. The list of plans
+--------------------
+  [ok] After the page is loaded again the wallet is still connected
+  [ok] The list shows both plans: "you own 50%" and "you kept 25%"
+
+8. Paying the first plan off early
+----------------------------------
+  [ok] After "Pay everything" the page is back at its top, where the result shows
+  [ok] Plan #1 is paid in full for $50.00 more: no interest and no charge for paying early
+  [ok] The rest of the plan's five tokens reached the wallet
+
+9. A third plan, left running for the keeper (no browser)
+---------------------------------------------------------
+  [ok] Plan #3: $100 of Big-Tech Five for a second wallet that exists only on the copy, opened with a quote from the API sent straight to the contract
+  Nobody pays it again. Its first payment falls due on 2027-01-16 08:21:32 UTC; after that anyone, the keeper included, may stop it.
+
+Where everyone ended up
+-----------------------
+  [ok] The buyer paid $135.20 in all: $100.00 for the first plan, $25.00 down on the second, $10.20 of fees
+  [ok] The buyer's wallet holds all of plan 1's tokens and a quarter of plan 2's
+  [ok] The Safe put in $241.64 for the three plans; the contract may draw $8.36 more
+  Waiting in the contract for the Safe to collect: $101.38, and its three quarters of the stopped plan's tokens.
+
+What the wallet signed
+----------------------
+  transaction            gas limit from the app   gas used
+  approve (USDC)             left to the wallet     55,951
+  openPlan                            4,719,517  2,851,732
+  approve (USDC)             left to the wallet     55,951
+  pay                        left to the wallet    139,124
+  approve (USDC)             left to the wallet     55,951
+  openPlan                            5,360,238  3,160,987
+  stop                       left to the wallet    249,717
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  claim                      left to the wallet     66,296
+  approve (USDC)             left to the wallet     55,951
+  payoff                     left to the wallet    226,063
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  claim                      left to the wallet     49,196
+  [ok] 21 transactions in all, every one sent to the copy only
+  [ok] Every one ends with the Base Builder Code the app was built with: bc_q2ncnjca
+  API calls from the page and the warm-up: POST /api/quote 200 x5, GET /api/menu 200 x5, GET /api/paymaster 200 x2, POST /api/access 200 x2
+  Hosts the page loaded anything else from: fonts.googleapis.com, fonts.gstatic.com
+  [ok] No errors in the page's console
+
+Screenshots, the video (page@04cf7996c3f1b9f72a0cbbbeacd8ccfc.webm) and the service's log are in <the output folder>
+RESULT: all 43 checks passed.
