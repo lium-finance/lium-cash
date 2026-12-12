@@ -390,3 +390,13 @@ a { color: inherit; }
 .chips-stock .chip:disabled { background: var(--surface-sunken); color: var(--muted); cursor: not-allowed; }
 .chips-stock .chip:disabled .disc { opacity: 0.4; }
 .wallet-chip::after { content: ''; position: absolute; inset: -4px 0; } /* a 44 px tall touch target (DT11) */
+/* Hover, for devices that have one. Colour only: nothing moves (DESIGN.md, Motion). */
+@media (hover: hover) {
+  a.row:hover { background: var(--surface); }
+  .chip:hover:not([aria-pressed='true']):not(:disabled) { border-color: var(--ink); }
+  .btn-outline:hover:not(:disabled) { background: var(--surface-sunken); }
+  .btn-on-ink:hover:not(:disabled) { background: var(--hairline); }
+  .header-links a:hover, .wallet-chip:hover { color: var(--on-ink); border-color: var(--on-ink); }
+  .tabbar a:hover, .back-link:hover { color: var(--ink); text-decoration: underline 1px; }
+  .more-link:hover, .link-btn:hover { text-decoration-thickness: 2px; }
+}

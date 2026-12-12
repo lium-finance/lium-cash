@@ -245,3 +245,9 @@
 .lp-btn-sm::after { content: ''; position: absolute; inset: -4px 0; }
 .lp-link::after, .lp-nav nav a:not(.lp-btn)::after { content: ''; position: absolute; inset: -13px -8px; }
 .lp-contract a::after { content: ''; position: absolute; inset: -12px -8px; }
+/* Hover, for devices that have one. Colour only. */
+@media (hover: hover) {
+  .lp-btn:not(.lp-btn-ink):hover { background: var(--hairline); }
+  .lp-nav nav a:not(.lp-btn):hover, .lp-foot nav a:hover, .lp-link:hover { color: var(--on-ink); }
+  .lp-contract a:hover { text-decoration-thickness: 2px; }
+}
