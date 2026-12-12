@@ -55,11 +55,12 @@ export interface OwnBasket {
   blurb: string;
 }
 
+/** In the order the home page lists them: the two baskets BasketBook sells come first. */
 export const OWN_BASKETS: OwnBasket[] = [
-  { key: 'calm-four', name: 'Calm Four', tickers: ['BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'Four steady names.' },
-  { key: 'nvda-barbell', name: 'NVDA Barbell', tickers: ['NVDA', 'BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'One fast name, four steady ones.' },
   { key: 'big-tech-five', name: 'Big-Tech Five', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META'], blurb: 'Five of the largest technology companies.' },
   { key: 'mag-seven', name: 'Mag 7', tickers: ['AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'NVDA', 'TSLA'], blurb: 'Big-Tech Five plus Nvidia and Tesla.' },
+  { key: 'calm-four', name: 'Calm Four', tickers: ['BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'Four steady names.' },
+  { key: 'nvda-barbell', name: 'NVDA Barbell', tickers: ['NVDA', 'BRK.B', 'KO', 'MCD', 'AAPL'], blurb: 'One fast name, four steady ones.' },
 ];
 
 /** Coinbase stock tokens per chain id, by ticker. A basket can only open on a chain that lists every one of its tickers. */

@@ -354,7 +354,7 @@ describe('the agent connector, driven by the protocol library\'s own client', ()
     expect(r.ifStopped.lium.netUsd).toBe(21.29);
     const bad = await client.callTool({ name: 'what_if', arguments: { ...args, basket: 'mag-7' } });
     expect(bad.isError).toBe(true);
-    expect(textOf(bad)).toMatch(/calm-four, nvda-barbell, big-tech-five/);
+    expect(textOf(bad)).toMatch(/big-tech-five, mag-seven, calm-four, nvda-barbell/);
     const late = await client.callTool({ name: 'what_if', arguments: { ...args, payments_made: 4 } });
     expect(late.isError).toBe(true);
   });
