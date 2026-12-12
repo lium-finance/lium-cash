@@ -4,7 +4,7 @@ import { useAccount, usePublicClient, useReadContract, useReadContracts } from '
 import { network } from '../config';
 import { Sheet } from '../components/Sheet';
 import { BASKET_STATUS, basketBookClientAbi, erc20Abi } from '../lib/abi';
-import { basketName, DISCLOSURE, paidSoFar, planErrorText, planPercent, planSchedule, stopNow, tickerFor, useBasketConfigs, useBasketPlans } from '../lib/baskets';
+import { basketName, DISCLOSURE, paidSoFar, planErrorText, planPercent, planSchedule, sendTokensCalls, stopNow, tickerFor, useBasketConfigs, useBasketPlans } from '../lib/baskets';
 import { date, dateTime, short, units, usd } from '../lib/format';
 import { StockLogo, stockName } from '../lib/stocks';
 import { contractError, isRejection, SponsorUnavailable, useSend, type TxCall } from '../lib/tx';
@@ -69,8 +69,18 @@ export function BasketPlanPage() {
       calls.push({ label: 'allow USDC', address: network.usdc, abi: erc20Abi, functionName: 'approve', args: [book, a.amount] });
     }
     // Sending tokens never rides with a payment or a stop: one token paused for transfers would undo them with it.
-    if (a.fn === 'claim') calls.push(...waiting.map((c): TxCall => ({ label: `send ${ticker(c.i)}`, address: book, abi: basketBookClientAbi, functionName: 'claim', args: [legs[c.i].stock, address] })));
-    else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p.id] });
+    if (a.fn === 'claim') {
+      setBusy('Getting your tokens ready…');
+      calls.push(...(await sendTokensCalls({
+        book,
+        account: address,
+        tokens: waiting.map((c) => ({ stock: legs[c.i].stock, ticker: ticker(c.i) })),
+        batches: tx.batches,
+        multicall3: network.chain.contracts?.multicall3?.address,
+        // The same call, run on the network's current state. Nothing is sent and the wallet is not asked.
+        passes: (c) => client.simulateContract({ account: address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args } as never).then(() => true, () => false),
+      })));
+    } else calls.push({ label: a.label, address: book, abi: basketBookClientAbi, functionName: a.fn, args: [p.id] });
     try {
       await tx.send(calls, setBusy, { sponsor });
       setSheet(false);

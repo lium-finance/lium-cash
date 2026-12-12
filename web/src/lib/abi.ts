@@ -52,6 +52,7 @@ export const basketBookClientAbi = parseAbi([
   'function payoff(uint256 planId) returns (uint256 amount)',
   'function stop(uint256 planId)',
   'function claim(address token, address to) returns (uint256 amount)',
+  'function claimFor(address account, address token) returns (uint256 amount)',
   'error MarketClosed()',
   'error StalePrice(uint256 updatedAt)',
   'error CorporateActionPause(address stock)',

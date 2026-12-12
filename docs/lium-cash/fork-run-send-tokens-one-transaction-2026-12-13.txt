@@ -1,0 +1,155 @@
+LIUM OWN: "SEND MY TOKENS TO MY WALLET" IN ONE TRANSACTION, ON A PRIVATE COPY OF BASE
+Run on 13 December 2026, 01:25 to 01:27 Singapore time, on an anvil fork of Base taken at block 69490399
+(Saturday 12 December 2026, while the US market was closed, and before any plan existed on the contract).
+The contract is the one deployed on Base: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037 (same address, same code).
+Nothing was sent to the real network.
+
+RESULT
+  The web app built from this change (for Base, with the live site's Builder Code), clicked through in a
+  phone-sized browser with a wallet that sends one call at a time: all 44 checks passed.
+
+WHAT CHANGED SINCE THE RUN OF 12 DECEMBER ON THE SAME BLOCK (fork-run-live-v3-2026-12-12.txt, Part A)
+  - "Send my tokens to my wallet" asked that wallet once per stock token. It now asks once: one transaction to
+    Multicall3 (0xcA11bde05977b3631167028862bE2a173976CA11), which asks BasketBook to send each token to its
+    owner (claimFor). BasketBook is not changed.
+      Seven tokens (Mag 7):         1 transaction, 332,395 gas. Before: 7 transactions, 464,072 gas in all.
+      Five tokens (Big-Tech Five):  1 transaction, 160,276 gas. Before: 5 transactions, 245,980 gas in all.
+  - The wallet signed 11 transactions in the whole run, where it signed 21. Every one ends with the Builder Code.
+  - Two checks are new, one per send: the wallet was asked once, and the transaction went to Multicall3.
+    44 checks, where there were 42.
+
+STAND-INS THAT EXIST ONLY ON THE COPY
+  The same as in the run of 12 December: the Safe by impersonation (once, to name the copy's quote signer), the
+  buyer and the second buyer made from public phrases, the invite store, the menu, the caller's country (SG).
+  The wallet is a plain wallet injected into the page. The Coinbase check is off, as on the live site.
+
+NOT COVERED
+  - A real wallet. MetaMask's own screens for this transaction were not seen. A MetaMask smart account can wrap a
+    call in its own contract: that the Builder Code then stays last is covered by a unit test only
+    (web/src/lib/tx.test.ts).
+  - The other path. When the one transaction would not go through (a token paused for transfers, say), the app
+    sends one claim per token, as before. That is covered by unit tests (web/src/lib/baskets.test.ts), not by
+    this run.
+  - Wallets that confirm several calls at once. They are not changed, and were not run here.
+  - The keeper. This change does not touch it, and it was not run.
+  - Whether Base's dashboard counts a transaction sent to Multicall3 for the Builder Code. The code is at the
+    end of the transaction's data, where Base reads it; the dashboard was not seen.
+
+ALSO CHECKED, ON THE REAL NETWORK'S STATE AND WITHOUT SENDING ANYTHING
+  The data the app builds for this transaction, Builder Code included (1,388 bytes), was run as a read against
+  Base at block 69514251, one block before the owner's five token transactions, from the owner's wallet: five
+  successes, with the five amounts those transactions later moved. The node's gas estimate there: 272,059
+  (the five transactions used 575,226). One block after them, with nothing waiting, the same data is refused as
+  a whole.
+
+
+================================================================================================================
+THE RUN. 01:25 to 01:27 Singapore time.
+================================================================================================================
+
+LIUM OWN: THE WEB APP, CLICKED THROUGH ON A LOCAL COPY OF BASE
+Everything below happens on a private copy of the Base network on this computer (an anvil fork).
+No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.
+Copy taken at Base block 69490399. Its clock reads 2026-12-12 15:14:15 UTC; this script and the page use that clock (2.2 hours behind this computer).
+Basket contract (BasketBook version 3), the live address: 0xA8Ad952978e3F5a960Cd20523be843829E7d0037
+The US market is closed at that time. The price feeds hold the last official prices.
+The Safe (owner, funder and treasury): 0x56055da65DB89Af96F996232Ab81e2b6611d9b4a
+The buyer (a wallet that exists only on the copy): 0x68F3A7f7E188CAAd71770a64885Ec067906e7562
+
+1. Getting the copy ready
+-------------------------
+  As on Base at that block: the Safe owns the contract, holds $425.00 and lets the contract draw up to $250.00. The script adds nothing to either.
+  [ok] On the copy only, the contract now trusts a signer whose key this script holds
+  [ok] The buyer is a plain wallet with $500.00 (written into the copy; not real money) and some ETH for fees
+
+2. The site and its API, on this computer
+-----------------------------------------
+  The built app (dist/) and the API functions answer at http://127.0.0.1:8612. Country: SG. Invite codes: required. Coinbase check: off, as on the live site.
+  [ok] POST /api/quote signs a $100 Big-Tech Five quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+  [ok] POST /api/quote signs a $100 Mag 7 quote and the contract would accept it (rehearsed, not sent) (answered on try 1)
+
+3. First plan: $100 of Big-Tech Five, opened in the app
+-------------------------------------------------------
+  [ok] The basket page offers a new plan: no "market closed" line
+  [ok] The basket page says the US market is closed, that the plan starts now, and that each stock must be within 1% of its last official price
+  [ok] The app opened plan #1 (Big-Tech Five) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $4.90 fee = $29.90: the "$29.90" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.36 of coupons; its limit went down by $80.36
+  [ok] Bought 5 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 4,852,290, used 2,939,985)
+
+4. The first payment, from the plan page
+----------------------------------------
+  [ok] After the payment the page is back at its top, where the result shows
+  [ok] Plan #1: one payment made, $50.00 still to pay, and the page says so
+  [ok] Half of every stock token in the plan is now the buyer's
+
+5. Second plan: $100 of Mag 7 (no invite or tick asked again)
+-------------------------------------------------------------
+  [ok] The app opened plan #2 (Mag 7) and shows its page; on the contract it is active and the buyer's
+  [ok] The buyer paid $25.00 down + $5.30 fee = $30.30: the "$30.30" on the button
+  [ok] The plan records $75.00 still to pay, in three payments of $25.00
+  [ok] Payments fall due 35, 70 and 98 days after the start
+  [ok] The Safe funded $75.00 and set aside $5.92 of coupons; its limit went down by $80.92
+  [ok] Bought 7 stock tokens, some of each
+  [ok] The wallet was asked for two transactions: allow USDC, then open the plan
+  [ok] The app set the gas limit for opening the plan itself, above what the transaction used (limit 5,859,273, used 3,559,508)
+
+6. Stopping the Mag 7 plan (the keep rule)
+------------------------------------------
+  [ok] After "Stop now" the page is back at its top, where the result shows
+  [ok] Plan #2 is stopped with $75.00 unpaid; stopping cost the buyer nothing
+  [ok] The page says: "You kept 25% of each token."
+  [ok] The other 75% of every stock token is the funder's (the Safe's) to collect
+  [ok] The wallet was asked once for all 7 tokens: one transaction, sent to Multicall3 (332,395 gas)
+  [ok] "Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit (one transaction; 0.010156 of the last one)
+
+7. The list of plans
+--------------------
+  [ok] After the page is loaded again the wallet is still connected
+  [ok] The list shows both plans: "you own 50%" and "you kept 25%"
+
+8. Paying the first plan off early
+----------------------------------
+  [ok] After "Pay everything" the page is back at its top, where the result shows
+  [ok] Plan #1 is paid in full for $50.00 more: no interest and no charge for paying early
+  [ok] The wallet was asked once for all 5 tokens: one transaction, sent to Multicall3 (160,276 gas)
+  [ok] The rest of the plan's five tokens reached the wallet
+
+9. A third plan, left running for the keeper (no browser)
+---------------------------------------------------------
+  [ok] Plan #3: $100 of Big-Tech Five for a second wallet that exists only on the copy, opened with a quote from the API sent straight to the contract
+  Nobody pays it again. Its first payment falls due on 2027-01-16 15:15:34 UTC; after that anyone, the keeper included, may stop it.
+
+Where everyone ended up
+-----------------------
+  [ok] The buyer paid $135.20 in all: $100.00 for the first plan, $25.00 down on the second, $10.20 of fees
+  [ok] The buyer's wallet holds all of plan 1's tokens and a quarter of plan 2's
+  [ok] The Safe put in $241.64 for the three plans; the contract may draw $8.36 more
+  Waiting in the contract for the Safe to collect: $101.38, and its three quarters of the stopped plan's tokens.
+
+What the wallet signed
+----------------------
+  transaction            gas limit from the app   gas used
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            4,852,290  2,939,985
+  approve (USDC)             left to the wallet     55,939
+  pay                        left to the wallet    139,124
+  approve (USDC)             left to the wallet     55,939
+  openPlan                            5,859,273  3,559,508
+  stop                       left to the wallet    249,717
+  aggregate3                 left to the wallet    332,395
+  approve (USDC)             left to the wallet     55,939
+  payoff                     left to the wallet    226,063
+  aggregate3                 left to the wallet    160,276
+  [ok] 11 transactions in all, every one sent to the copy only
+  [ok] Every one ends with the Base Builder Code the app was built with: bc_q2ncnjca
+  API calls from the page and the warm-up: POST /api/quote 200 x5, GET /api/menu 200 x5, GET /api/paymaster 200 x2, POST /api/access 200 x2
+  Hosts the page loaded anything else from: fonts.googleapis.com, fonts.gstatic.com
+  [ok] No errors in the page's console
+
+Screenshots, the video (page@aa191ff2f9581379afb0b41170a1297a.webm) and the service's log are in web/test-results/fork-app/
+RESULT: all 44 checks passed.

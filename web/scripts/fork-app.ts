@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import {
   BaseError, createPublicClient, createTestClient, createWalletClient, decodeFunctionData, encodeAbiParameters, formatUnits, getAddress,
-  hexToString, http, isAddress, keccak256, pad, parseAbi, parseEther, toBytes, toHex, type Abi, type Address, type Hex,
+  hexToString, http, isAddress, keccak256, multicall3Abi, pad, parseAbi, parseEther, toBytes, toHex, type Abi, type Address, type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { base } from 'viem/chains';
@@ -50,6 +50,8 @@ import { basketBookClientAbi, erc20Abi } from '../src/lib/abi';
 
 const SAFE = getAddress('0x56055da65DB89Af96F996232Ab81e2b6611d9b4a');
 const USDC = getAddress('0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913');
+/** Multicall3 on Base, as viem names it: the app sends several tokens through it in one transaction. */
+const MULTICALL3 = getAddress(base.contracts.multicall3.address);
 /** The single-stock contract on Base (deployed/base-mainnet-planbook.json). The service wants it set; this run never uses it. */
 const PLANBOOK = '0x0BC879689575e4Ec61F5236765Bbe2B332F7d53E';
 const SIGNER_KEY = keccak256(toBytes('lium own fork demo: quote signer'));
@@ -538,14 +540,18 @@ async function main() {
     return { id, key, name: x.name, units: plan.units, stocks };
   }
   type Opened = Awaited<ReturnType<typeof openInApp>>;
-  /** "Send my tokens to my wallet": one transaction per stock. Returns what was waiting and what arrived, per stock. */
+  /** "Send my tokens to my wallet": one transaction for every stock. Returns what was waiting and what arrived, per stock. */
   async function sendTokens(p: Opened) {
     const before = await Promise.all(p.stocks.map((s) => bal(s, buyer.address)));
     const due = await Promise.all(p.stocks.map((s) => owed(buyer.address, s)));
+    const signed = sent.length;
     await button('Send my tokens to my wallet').first().click();
     await until('the tokens to reach the wallet', () => Promise.all(p.stocks.map((s) => owed(buyer.address, s))), (xs) => xs.every((v) => v === 0n), 300);
     const got = (await Promise.all(p.stocks.map((s) => bal(s, buyer.address)))).map((b, i) => b - before[i]);
     await until('the page to say nothing is waiting', pageText, (t) => says(t, 'Nothing is waiting'), 60);
+    const asked = sent.slice(signed);
+    check(asked.length === 1 && same(asked[0].to, MULTICALL3), `The wallet was asked once for all ${p.stocks.length} tokens: one transaction, sent to Multicall3`,
+      asked.length === 1 ? `${(await pub.getTransactionReceipt({ hash: asked[0].hash })).gasUsed.toLocaleString('en-US')} gas` : `${asked.length} transactions`);
     return { due, got };
   }
 
@@ -589,7 +595,7 @@ async function main() {
     await shot('tokens-sent');
     // What was waiting: a quarter of every Mag 7 token, plus the half of plan 1 the buyer owns so far.
     const want = p2.stocks.map((s, i) => keep[i] + (p1.stocks.includes(s) ? (p1.units[p1.stocks.indexOf(s)] * 50n) / 100n : 0n));
-    check(got.every((g, i) => g === due[i] && g === want[i]), '"Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit', `seven transactions; ${formatUnits(got[got.length - 1], 8)} of the last one`);
+    check(got.every((g, i) => g === due[i] && g === want[i]), '"Send my tokens to my wallet" delivered seven tokens to the wallet, to the last unit', `one transaction; ${formatUnits(got[got.length - 1], 8)} of the last one`);
   }
 
   head('7. The list of plans');
@@ -662,14 +668,14 @@ async function main() {
   }
 
   head('What the wallet signed');
-  const abi = [...basketBookClientAbi, ...erc20Abi] as Abi;
+  const abi = [...basketBookClientAbi, ...erc20Abi, ...multicall3Abi] as Abi;
   out(`  ${'transaction'.padEnd(22)} ${'gas limit from the app'.padStart(22)} ${'gas used'.padStart(10)}`);
   for (const t of sent) {
     const r = await pub.getTransactionReceipt({ hash: t.hash });
     const name = `${decodeFunctionData({ abi, data: t.data }).functionName}${t.to === USDC ? ' (USDC)' : ''}`;
     out(`  ${name.padEnd(22)} ${(t.gasFromApp?.toLocaleString('en-US') ?? 'left to the wallet').padStart(22)} ${r.gasUsed.toLocaleString('en-US').padStart(10)}${r.status === 'success' ? '' : '   <- FAILED'}`);
   }
-  check(sent.length === 21, `${sent.length} transactions in all, every one sent to the copy only`);
+  check(sent.length === 11, `${sent.length} transactions in all, every one sent to the copy only`);
   const codes = [...new Set(sent.map((t) => builderCodeOf(t.data) ?? 'none'))];
   check(codes.length === 1 && codes[0] !== 'none', `Every one ends with the Base Builder Code the app was built with: ${codes.join(', ')}`);
   out(`  API calls from the page and the warm-up: ${[...new Set(apiCalls)].map((c) => `${c} x${apiCalls.filter((d) => d === c).length}`).join(', ')}`);
