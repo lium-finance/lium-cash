@@ -75,8 +75,9 @@ function dollarsToCents(env: Env, key: string, fallback: string): bigint {
 /**
  * Reads the quote service settings from the environment.
  *
- * On Base mainnet the invite check cannot be turned off, and the invite store must be configured. The Coinbase
- * Verifications check is on there unless REQUIRE_COINBASE_VERIFICATIONS is set to false.
+ * Invites are off unless REQUIRE_INVITE is set to true (13 Dec 2026: no invite is needed to buy); the invite store
+ * must be configured when they are on. On Base mainnet the Coinbase Verifications check is on unless
+ * REQUIRE_COINBASE_VERIFICATIONS is set to false, and US and GB stay blocked.
  */
 export function loadConfig(env: Env = process.env): Config {
   const chainId = int(env, 'QUOTE_CHAIN_ID', 0, 0, 1e9);
@@ -101,8 +102,7 @@ export function loadConfig(env: Env = process.env): Config {
   }
 
   const requireVerifications = flag(env, 'REQUIRE_COINBASE_VERIFICATIONS', mainnet);
-  const requireInvite = flag(env, 'REQUIRE_INVITE', mainnet);
-  if (mainnet && !requireInvite) throw new ConfigError('Invites cannot be turned off on Base mainnet');
+  const requireInvite = flag(env, 'REQUIRE_INVITE', false);
 
   // Upstash's own names first; the Vercel Upstash integration names them KV_REST_API_URL / KV_REST_API_TOKEN.
   const url = env.UPSTASH_REDIS_REST_URL?.trim() || env.KV_REST_API_URL?.trim();

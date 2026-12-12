@@ -54,7 +54,7 @@ const NOT = [
   ['Not shares', 'Stock tokens are not shares and give no shareholder rights: no vote, no seat at the company.'],
   ['Not a promise of profit', 'Nothing here says the price will rise. You can lose money.'],
   ['Not advice', 'This page is not financial advice and not an offer to buy or sell securities.'],
-  ['Not for everyone', 'New plans are not offered in the United States or the United Kingdom, and you need an invite code.'],
+  ['Not for everyone', 'New plans are not offered in the United States or the United Kingdom.'],
   ['Not a bank or a broker', 'It is a contract between wallets on Base. No deposit insurance and no investor protection scheme covers it.'],
 ];
 
@@ -96,7 +96,7 @@ export function Landing() {
           </div>
           <div className="lp-hero-body">
             <div className="lp-hero-text">
-              <p className="lp-badge"><i aria-hidden="true" />Live on Base<span className="lp-wide"> · Pay in USDC</span> · By invitation</p>
+              <p className="lp-badge"><i aria-hidden="true" />Live on Base · Pay in USDC</p>
               <h1 className="lp-display">Buy stock tokens today. <em>Pay in four parts.</em></h1>
               <p className="lp-lead">
                 Pay {downPct}% and a fee now. The whole basket is bought at once, at today's price. Three payments follow on set dates, with no interest. Stop any time and keep the tokens you have paid for.
@@ -286,8 +286,8 @@ export function Landing() {
                 <dd>Paying, paying off and stopping do not wait for the market.</dd>
               </div>
               <div>
-                <dt>By invitation</dt>
-                <dd>You need an invite code<span className="lp-wide"> to start a plan</span>. Two more baskets are priced and not open yet.</dd>
+                <dt>Two more to come</dt>
+                <dd>Calm Four and NVDA Barbell are priced and not open yet.</dd>
               </div>
             </dl>
           </div>

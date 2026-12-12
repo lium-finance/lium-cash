@@ -17,9 +17,10 @@ function Step({ done, title, children }: { done: boolean; title: string; childre
 }
 
 /**
- * The access checklist (D4, DT2): invite, Coinbase check, acknowledgement. Opens from Pay on the first plan;
- * never shown on Your plans. `onReady` continues to Pay once all three are done. On Base the Coinbase step is
- * left out while the service has that check switched off. `rule` replaces the sentences about how a plan works
+ * The access checklist (D4, DT2): Coinbase check, acknowledgement, and an invite code only while the service asks
+ * for one (off since 13 Dec 2026). Opens from Pay on the first plan; never shown on Your plans. `onReady` continues
+ * to Pay once every step shown is done. On Base the Coinbase step is left out while the service has that check
+ * switched off. `rule` replaces the sentences about how a plan works
  * (basket plans end by the keep rule, not by a split at that day's price); the country sentence stays.
  */
 export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onClose, rule }: {
@@ -65,7 +66,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
       {a?.country === 'blocked' && <p className="notice notice-error" role="alert">LIUM cash doesn't offer new plans where you are.</p>}
       {a?.country === 'unknown' && <p className="notice" role="alert">We couldn't tell where you're connecting from, so new plans can't start. Try again on another network.</p>}
       <ol className="check-list" aria-busy={checking}>
-        <Step done={inviteDone} title={a?.invite === 'off' ? 'Invite: not needed' + (network.testnet ? ' on the test network' : '') : 'Invite code'}>
+        {a && a.invite !== 'off' && <Step done={inviteDone} title="Invite code">
           {a?.invite === 'ok' && <p className="row-sub" style={{ margin: 0 }}>Accepted for this wallet.</p>}
           {a?.invite === 'pending' && !coinbaseDone && <p className="row-sub" style={{ margin: 0 }}>Checked once your Coinbase check passes.</p>}
           {a?.invite === 'unavailable' && <p className="row-sub" style={{ margin: 0 }}>We couldn't check invites right now. Try again in a few minutes.</p>}
@@ -80,7 +81,7 @@ export function AccessSheet({ wallet, access, ack, onAck, onUpdate, onReady, onC
               </p>
             </form>
           )}
-        </Step>
+        </Step>}
         {(a?.coinbase !== 'off' || network.testnet) && (
           <Step done={coinbaseDone} title={a?.coinbase === 'off' ? 'Coinbase check: not needed on the test network' : 'Coinbase Verified Account and Country'}>
             {a?.coinbase === 'ok' && <p className="row-sub" style={{ margin: 0 }}>Verified.</p>}

@@ -39,7 +39,7 @@ The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib
 | Part | Where | What it does |
 |---|---|---|
 | Contract | [`src/BasketBook.sol`](src/BasketBook.sol), version 3 | Plans, the keep rule, fee and coupons from a signed quote |
-| Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, invite), prices the plan, signs the quote |
+| Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, an invite code only when switched on), prices the plan, signs the quote |
 | Web app | [`web/src/`](web/src) | Baskets, set-up, plan, pay, stop |
 | Keeper | [`keeper/`](keeper) | Stops plans past their date, sends reminders, pushes out what people are owed |
 | Deploy | [`script/DeployBasketBookMainnet.s.sol`](script/DeployBasketBookMainnet.s.sol) | Deploys the contract with Big-Tech Five and Mag 7 and hands it to the admin Safe |

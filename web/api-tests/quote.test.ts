@@ -189,7 +189,15 @@ describe('refusals', () => {
     expect(invites.calls).toHaveLength(0);
   });
 
-  it('with the Coinbase check off on Base, the invite still decides and no attestation is read', async () => {
+  it('on Base with invites off (the default), a quote needs no invite and the store is never asked', async () => {
+    const cfg = config({ REQUIRE_INVITE: 'false' });
+    const { d, invites } = deps({ config: cfg, invites: null });
+    const { invite: _none, ...noInvite } = REQUEST;
+    granted(await makeQuote(noInvite, 'SG', d));
+    expect(invites.calls).toHaveLength(0);
+  });
+
+  it('with the Coinbase check off on Base and invites on, the invite still decides and no attestation is read', async () => {
     const cfg = config({ REQUIRE_COINBASE_VERIFICATIONS: 'false' });
     const none = deps({ config: cfg, verifier: null });
     none.invites.result = 'invite_required';
