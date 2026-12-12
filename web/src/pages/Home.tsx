@@ -80,7 +80,9 @@ export function Home() {
           No liquidation price. The most you can lose is what you've paid in.
         </p>
         {marketOpen !== undefined && (
-          <p className="market" data-open={marketOpen}><i aria-hidden="true" />US market {marketOpen ? 'open' : 'closed'}</p>
+          <p className="market" data-open={marketOpen}>
+            <i aria-hidden="true" />US market {marketOpen ? 'open' : baskets.some((b) => b.closedHours && b.state === 'open') ? 'closed · baskets open' : 'closed'}
+          </p>
         )}
       </section>
 
@@ -93,7 +95,7 @@ export function Home() {
           <span className="row-sub">25% down, 3 payments, no interest</span>
         </div>
         <p className="section-lede">{WHY_BASKETS}</p>
-        <ul className="rows">
+        <ul className="rows rows-2">
           {baskets.map(({ basket: b, price: p, state }) => (
             <li key={b.key}>
               <Link to={`/basket/${b.key}`} className="row basket-row">
@@ -124,7 +126,7 @@ export function Home() {
         </div>
         {menu.isError && <p className="notice notice-error">Prices are updating. Try again in a few minutes.</p>}
         {menu.data?.stale && <p className="notice">Prices are updating, so new plans are paused for a moment.</p>}
-        <ul className="rows">
+        <ul className="rows rows-2">
           {menu.isLoading &&
             [0, 1, 2].map((i) => (
               <li key={i} className="row" aria-hidden="true">

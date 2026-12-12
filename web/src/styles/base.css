@@ -181,6 +181,8 @@ a { color: inherit; }
   .two-col { display: grid; grid-template-columns: 1fr 400px; gap: var(--space-10); align-items: start; }
   .two-col > :last-child { position: sticky; top: var(--space-6); }
   .plans-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-4); align-items: start; }
+  /* The list: two columns of rows, so a name sits near its figure instead of 1,000px from it. */
+  .rows-2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--space-14); }
 }
 
 /* ---------------------------------------------------------------- price moves (Paper, 30 Nov 2026) */
