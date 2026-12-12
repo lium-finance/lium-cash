@@ -18,7 +18,7 @@ import {IMarketCalendar} from "./interfaces/IMarketCalendar.sol";
 import {IOracleRegistry} from "./interfaces/IAero.sol";
 
 /// @title BasketBook
-/// @notice LIUM Own: buy now, pay later for a basket of stock tokens, under the keep rule. Version 2.
+/// @notice LIUM Own: buy now, pay later for a basket of stock tokens, under the keep rule. Version 3.
 ///
 ///         A buyer opens a plan with a quote signed by `quoteSigner`: a basket, the amount the funder puts in
 ///         (principal), the down payment, a fee, the dates of the instalments and a coupon for each of them.
@@ -40,9 +40,15 @@ import {IOracleRegistry} from "./interfaces/IAero.sol";
 ///      it is added. The owner can only switch it off for new plans and change its size limits. Each plan stores
 ///      its funder and its treasury.
 ///      Version 1 (commit cdc756f) split the locked units at the oracle price and charged interest; it is replaced.
-///      Quotes are signed under this contract's own EIP-712 domain (version "2").
-///      Prices are read only when a plan opens: while the market is open and never while Coinbase's oracle
-///      registry reports any stock of the basket paused for a corporate action.
+///      Version 2 (commit 746eb70) refused new plans while the market was closed; this version does not.
+///      Quotes are signed under this contract's own EIP-712 domain. Its version stays "2": a quote has the fields
+///      it had in version 2, and the domain holds this contract's address, so a quote signed for another
+///      BasketBook is refused here.
+///      Prices are read only when a plan opens, and never while Coinbase's oracle registry reports any stock of
+///      the basket paused for a corporate action. While the market is closed (`marketClosed`) the feeds publish
+///      nothing. A plan still opens then, against the last price each feed published, under the same price band:
+///      the purchase is refused when a stock costs more than the band above that price, or when that price is
+///      older than `CLOSED_FEED_AGE`.
 contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
     using BitMaps for BitMaps.BitMap;
@@ -61,6 +67,9 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     uint256 internal constant SEQUENCER_GRACE = 1 hours;
     uint256 internal constant MONDAY_REOPEN = 1 hours;
     uint256 internal constant MAX_FEED_AGE = 25 hours;
+    /// @notice Oldest feed price a purchase accepts while `marketClosed` is true. The longest regular closure,
+    ///         a Friday holiday and the weekend, leaves a price about 90 hours old.
+    uint256 public constant CLOSED_FEED_AGE = 5 days;
     /// @notice Most stocks in one basket.
     uint256 internal constant MAX_LEGS = 16;
 
@@ -177,7 +186,6 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     error CorporateActionPause(address stock);
     error NotActive(uint256 planId);
     error NotInDefault(uint256 planId, uint256 defaultAt);
-    error MarketClosed();
     error BadPrice();
     error StalePrice(uint256 updatedAt);
     error SequencerDown();
@@ -615,7 +623,7 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     }
 
     /// @notice True when US equity feeds are frozen: from Saturday 00:00 UTC to Monday 01:00 UTC, and during any
-    ///         closure listed in the market calendar.
+    ///         closure listed in the market calendar. Plans open then too, against the last price published.
     function marketClosed(uint256 t) public view returns (bool) {
         uint256 weekday = (t / 1 days + 3) % 7; // Monday = 0; 1 Jan 1970 was a Thursday
         if (weekday == 5 || weekday == 6) return true;
@@ -700,13 +708,14 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
     }
 
     /// @dev Split `notional` by the basket's weights (the last stock takes the remainder, so every cent is spent)
-    ///      and buy each stock within the price band of its oracle price.
+    ///      and buy each stock within the price band of its oracle price. While the market is closed that price
+    ///      may be as old as `CLOSED_FEED_AGE`; while it is open, as old as the basket's own feed age.
     function _buyLegs(Plan storage p, Basket storage bk, uint256 notional) internal {
         _checkLive();
         uint256 n = bk.legs.length;
         uint256 left = notional;
         uint256 band = bk.bandBps;
-        uint256 maxAge = bk.maxFeedAge;
+        uint256 maxAge = marketClosed(block.timestamp) ? CLOSED_FEED_AGE : bk.maxFeedAge;
         for (uint256 i; i < n; ++i) {
             Leg memory l = bk.legs[i];
             if (_registryPaused(l.stock)) revert CorporateActionPause(l.stock);
@@ -834,9 +843,8 @@ contract BasketBook is Ownable2Step, Pausable, ReentrancyGuardTransient {
         if (units < minOut || units == 0) revert ShortUnits();
     }
 
-    /// @dev Market open and sequencer up: the conditions every price read needs.
+    /// @dev Sequencer up: the condition every price read needs.
     function _checkLive() internal view {
-        if (marketClosed(block.timestamp)) revert MarketClosed();
         if (address(sequencerFeed) != address(0)) {
             (, int256 down, uint256 since,,) = sequencerFeed.latestRoundData();
             if (down != 0 || since == 0 || since > block.timestamp || block.timestamp - since < SEQUENCER_GRACE) {

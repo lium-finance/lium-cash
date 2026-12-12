@@ -14,6 +14,8 @@ Built for Base's Stocks Maxxing hackathon. Not available to US persons. Stock to
 
 The customer does not pay for the right to stop. LIUM's treasury pays the funder a coupon for each period the funder holds unpaid tokens.
 
+**Hours.** Paying, paying off and stopping work at all hours. Version 3 of the contract also starts new plans at all hours, at the price the tokens trade at on Base, as long as each stock is at most 1% above its official price (outside US market hours: the last one published). Version 2, the contract live on Base until the owner switches over, starts new plans in US market hours only. The steps are in [`docs/lium-cash/basketbook-v3-deploy.md`](docs/lium-cash/basketbook-v3-deploy.md).
+
 ## Baskets and prices
 
 | Basket | Stocks (equal weights) | Fee per $1,000 | Coupons per $1,000 | On Base mainnet |
@@ -34,7 +36,7 @@ The pricing rule lives in one file, [`web/api/_lib/own-pricing.ts`](web/api/_lib
 
 | Part | Where | What it does |
 |---|---|---|
-| Contract | [`src/BasketBook.sol`](src/BasketBook.sol), version 2 | Plans, the keep rule, fee and coupons from a signed quote |
+| Contract | [`src/BasketBook.sol`](src/BasketBook.sol), version 3 | Plans, the keep rule, fee and coupons from a signed quote |
 | Quote service | [`web/api/`](web/api) | Screens the buyer (country, Coinbase verification, invite), prices the plan, signs the quote |
 | Web app | [`web/src/`](web/src) | Baskets, set-up, plan, pay, stop |
 | Keeper | [`keeper/`](keeper) | Stops plans past their date, sends reminders, pushes out what people are owed |

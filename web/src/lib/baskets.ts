@@ -9,7 +9,7 @@ import type { MenuTerm } from './hooks';
 import { useFunded } from './plans';
 
 /**
- * Lium Own baskets (BasketBook version 2): 25% down, three fixed payments, no interest, a fee on top of the down
+ * Lium Own baskets (BasketBook version 2 or 3): 25% down, three fixed payments, no interest, a fee on top of the down
  * payment. Keep rule: a buyer who stops keeps the tokens already paid for and owes nothing more.
  * Every price comes from api/_lib/own-pricing; every figure of an open plan comes from the contract.
  */
@@ -32,7 +32,7 @@ export function lowestRate(terms: MenuTerm[]): number {
 // ------------------------------------------------------------------ what BasketBook stores
 
 export interface Leg { stock: Address; weightBps: number; stockDecimals: number; feedDecimals: number; feed: Address; market: Address }
-export interface BasketConfig { enabled: boolean; minDownBps: number; maxPrincipal: bigint; maxOpen: bigint; name: string; legs: readonly Leg[] }
+export interface BasketConfig { enabled: boolean; minDownBps: number; bandBps: number; maxPrincipal: bigint; maxOpen: bigint; name: string; legs: readonly Leg[] }
 
 /** A basket plan, with what the contract says comes next. The plan's coupons are not here: buyers never see them. */
 export interface BasketPlanView {
@@ -152,15 +152,25 @@ export type Availability = 'checking' | 'unavailable' | 'not-open' | 'full' | 'c
  * Whether a basket can take a new plan now.
  * - not-open: this build has no BasketBook address, or BasketBook lists no switched-on basket with exactly these tokens.
  * - full: the room under the basket's cap, or what LIUM can fund now, cannot carry the smallest plan.
- * - closed: the US market is closed; plans open only while it trades.
+ * - closed: the US market is closed and the book is version 2, which opens plans only while it trades. Version 3
+ *   (`buysWhileClosed`: it answers CLOSED_FEED_AGE) buys at the last official price while the market is closed.
  */
-export function availability(o: { book: boolean; loading: boolean; failed: boolean; listed: boolean; closed: boolean; limits: Limits }): Availability {
+export function availability(o: { book: boolean; loading: boolean; failed: boolean; listed: boolean; closed: boolean; buysWhileClosed: boolean; limits: Limits }): Availability {
   if (!o.book) return 'not-open';
   if (o.failed) return 'unavailable';
   if (o.loading) return 'checking';
   if (!o.listed) return 'not-open';
   if (o.limits.max < o.limits.min) return 'full';
-  return o.closed ? 'closed' : 'open';
+  return o.closed && !o.buysWhileClosed ? 'closed' : 'open';
+}
+
+/**
+ * The note by the pay button while the US market is closed on a book that still opens plans (version 3).
+ * `bandBps` is the basket's band from BasketBook; without it the note gives no number.
+ */
+export function closedHoursNote(bandBps: number | null): string {
+  const within = bandBps === null ? 'close to' : `within ${bandBps / 100}% of`;
+  return `The US market is closed. Your plan starts now, at the price these stock tokens trade at on Base. It can start only while each one is ${within} its last official price.`;
 }
 
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
@@ -278,12 +288,12 @@ export const BUSY_TEXT = 'The market was busy for a moment, so the plan did not 
 /** Why BasketBook refused to open a plan, by error name (lib/tx contractError). Every text says that no money moved. */
 const OPEN_ERRORS: Record<string, string> = {
   MarketClosed: 'The US market is closed, so the plan did not start. No USDC was paid. New plans start Monday to Friday.',
-  StalePrice: 'A token price was not up to date, so the plan did not start. No USDC was paid. Try again in a few minutes.',
+  StalePrice: 'The official price of a stock token was too old, so the plan did not start. No USDC was paid. Try again later.',
   CorporateActionPause: 'A stock token in this basket is paused for a company event, so the plan did not start. No USDC was paid. Try again later.',
   CapExceeded: 'This basket is full for now, so the plan did not start. No USDC was paid. Try a smaller amount or come back later.',
   QuoteExpired: 'The price ran out of time before the plan started. No USDC was paid. Try again.',
   PayTooHigh: 'The price changed, so the plan did not start. No USDC was paid. Try again.',
-  ShortUnits: BUSY_TEXT,
+  ShortUnits: 'A stock token cost more than the allowed amount above its official price at that moment, so the plan did not start. No USDC was paid. Try again in a few minutes.',
   UnspentUsdc: BUSY_TEXT,
   BasketNotEnabled: 'This basket is not taking new plans right now. No USDC was paid.',
   BadTerms: 'This plan cannot start right now. No USDC was paid. Try again later.',
@@ -341,6 +351,10 @@ export interface OwnBasketView {
   state: Availability;
   /** The smallest and largest position a new plan can have here, in cents. */
   limits: Limits;
+  /** True while the US market is closed and BasketBook (version 3) still opens plans, at the last official price. */
+  closedHours: boolean;
+  /** The basket's price band in basis points (100 = 1%), from BasketBook; null while it is not read. */
+  bandBps: number | null;
 }
 
 /** The baskets, each with its price and whether it can take a plan now. Works with no BasketBook address. */
@@ -358,12 +372,15 @@ export function useOwnBaskets(): OwnBasketView[] {
   const minute = BigInt(Math.floor(Date.now() / 60_000) * 60);
   const live = { enabled: on && found.some(Boolean), refetchInterval: 60_000, placeholderData: keepPreviousData };
   const market = useReadContract({ address: network.basketBook ?? undefined, abi: basketBookClientAbi, functionName: 'marketClosed', args: [minute], query: live });
+  // Version 3 answers CLOSED_FEED_AGE(); version 2 reverts. A failed read means version 2, never 'unavailable'.
+  const v3 = useReadContract({ address: network.basketBook ?? undefined, abi: basketBookClientAbi, functionName: 'CLOSED_FEED_AGE', query: { enabled: on, retry: false } });
   const rooms = useReadContracts({
     contracts: found.map((f) => ({ address: book(), abi: basketBookClientAbi, functionName: 'capacityLeft' as const, args: [f?.id ?? 0] as const })),
     query: live,
   });
   const funded = useFunded(network.basketBook);
   const closed = market.data === true;
+  const buysWhileClosed = v3.isSuccess;
 
   return OWN_BASKETS.map((basket, i) => {
     const price = priceBasket(basket.key);
@@ -376,10 +393,10 @@ export function useOwnBaskets(): OwnBasketView[] {
     }));
     const state = availability({
       book: on, failed: count.isError || listed.isError || market.isError || rooms.isError,
-      loading: count.isLoading || listed.isLoading || market.isLoading || rooms.isLoading,
-      listed: !!match, closed, limits,
+      loading: count.isLoading || listed.isLoading || market.isLoading || rooms.isLoading || v3.isLoading,
+      listed: !!match, closed, buysWhileClosed, limits,
     });
-    return { basket, price, id: match?.id ?? null, state, limits };
+    return { basket, price, id: match?.id ?? null, state, limits, closedHours: closed && buysWhileClosed, bandBps: config?.bandBps ?? null };
   });
 }
 

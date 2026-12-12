@@ -73,6 +73,18 @@ export function isPoolBusy(e: unknown): boolean {
 }
 
 /**
+ * The buy was refused because a stock costs more in its pool than BasketBook's price band allows above its official
+ * price, so the pool would hand over too few tokens. The pool's router says "Too little received" (also read from the
+ * raw bytes of that text); the market adapter's own check is AeroMarket.ShortReceived (selector 0xcf426283).
+ * BasketBook's ShortUnits is in its ABI and is read by contractError. Read as isPoolBusy reads.
+ */
+export function isAboveBand(e: unknown): boolean {
+  const err = e as { message?: string; data?: unknown; cause?: unknown } | undefined;
+  if (/Too little received|546f6f206c6974746c65207265636569766564|ShortReceived|0xcf426283/i.test(`${err?.message ?? e} ${typeof err?.data === 'string' ? err.data : ''}`)) return true;
+  return err?.cause !== undefined && err.cause !== e && isAboveBand(err.cause);
+}
+
+/**
  * The name of the contract's own refusal behind a failed send ("MarketClosed"), or null when it is none of the
  * errors `abi` lists. Read as isPoolBusy reads: the decoded name, or the error's 4-byte selector when the wallet or
  * bundler did not decode it, at any depth of `cause` (a TxReverted carries the reason there).
@@ -136,7 +148,7 @@ export function useSend() {
       const estimate = await client!.estimateContractGas({ account: getAccount(config).address, address: c.address, abi: c.abi, functionName: c.functionName, args: c.args, dataSuffix: TX_SUFFIX } as never);
       return (estimate * 3n) / 2n;
     } catch (e) {
-      if (isPoolBusy(e) || contractError(e, c.abi)) throw e;
+      if (isPoolBusy(e) || isAboveBand(e) || contractError(e, c.abi)) throw e;
       return undefined;
     }
   }
@@ -163,7 +175,7 @@ export function useSend() {
       } catch (e) {
         // The contract's own refusal (the market is closed, the quote ran out) is not a sponsorship failure:
         // paying the fee would not help, so the page gets the reason.
-        if (sponsorIt && !isRejection(e) && !isPoolBusy(e) && !calls.some((c) => contractError(e, c.abi))) throw new SponsorUnavailable();
+        if (sponsorIt && !isRejection(e) && !isPoolBusy(e) && !isAboveBand(e) && !calls.some((c) => contractError(e, c.abi))) throw new SponsorUnavailable();
         throw e;
       }
       onStep('Waiting for the network…');

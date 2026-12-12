@@ -22,6 +22,12 @@
  * process's clock and the page's clock are set to the fork's. On the fork the Safe (by impersonation) makes the
  * fork signer the contract's quote signer; the live signer's key is never read.
  * A fork can be used once. Exits with code 1 on any failed check.
+ *
+ * A BasketBook that is not live yet (version 3 before its switch-over) can be rehearsed too. Deploy it on the fork
+ * with script/DeployBasketBookMainnet.s.sol, a fork-only deployer key and QUOTE_SIGNER set to the fork signer. Build
+ * the app with VITE_OWN_BASKET_BOOK=<its address> added, and run this script with FORK_BASKET_BOOK=<its address>.
+ * The script then makes the Safe's two batches first. Version 3 starts plans while the US market is closed, so its
+ * fork can be taken at any hour; at closed hours the script also checks the page's note about the closed market.
  */
 import { createServer } from 'node:http';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -30,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium, devices } from '@playwright/test';
 import {
   BaseError, createPublicClient, createTestClient, createWalletClient, decodeFunctionData, encodeAbiParameters, formatUnits, getAddress,
-  hexToString, http, keccak256, pad, parseAbi, parseEther, toBytes, toHex, type Abi, type Address, type Hex,
+  hexToString, http, isAddress, keccak256, pad, parseAbi, parseEther, toBytes, toHex, type Abi, type Address, type Hex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { base } from 'viem/chains';
@@ -73,9 +79,14 @@ const EXPECT = {
 type BasketKey = keyof typeof EXPECT;
 const PRINCIPAL = 75_000_000n;
 const DOWN = 25_000_000n;
+/** The app's closedHoursNote for a 1% band (src/lib/baskets.ts), copied: that file imports browser-only modules. */
+const CLOSED_NOTE = 'The US market is closed. Your plan starts now, at the price these stock tokens trade at on Base. It can start only while each one is within 1% of its last official price.';
 
 const adminAbi = parseAbi([
   'function owner() view returns (address)',
+  'function pendingOwner() view returns (address)',
+  'function acceptOwnership()',
+  'function CLOSED_FEED_AGE() view returns (uint256)',
   'function quoteSigner() view returns (address)',
   'function setQuoteSigner(address signer)',
   'function planCount() view returns (uint256)',
@@ -133,6 +144,8 @@ async function main() {
   const now = () => Math.floor(Date.now() / 1000);
 
   // ---------------------------------------------------------------- the service's settings (none taken from outside)
+  const forkBook = process.env.FORK_BASKET_BOOK;
+  if (forkBook !== undefined && !isAddress(forkBook)) throw new Stop('FORK_BASKET_BOOK must be the address of a BasketBook deployed on the fork');
   for (const k of Object.keys(process.env)) {
     if (/^(QUOTE|OWN|PLAN|PLANBOOK|MENU|UPSTASH|KV|CDP|REQUIRE|BLOCKED|MAX|MIN|RESEND|REMINDER|TELEGRAM|FAUCET|USDC|VITE)_/.test(k)) delete process.env[k];
   }
@@ -140,12 +153,19 @@ async function main() {
     QUOTE_CHAIN_ID: '8453', PLANBOOK_ADDRESS: PLANBOOK, QUOTE_SIGNER_KEY: SIGNER_KEY, QUOTE_RPC_URL: RPC_ALIAS, MENU_URL: MENU_ALIAS,
     REQUIRE_COINBASE_VERIFICATIONS: 'false', UPSTASH_REDIS_REST_URL: STORE_ALIAS, UPSTASH_REDIS_REST_TOKEN: 'fork-only',
   });
+  /** The BasketBook the committed code names: the live one. */
+  const liveBook = loadConfig(process.env).basketBook;
+  if (forkBook) process.env.OWN_BASKET_BOOK_ADDRESS = getAddress(forkBook);
   const book = loadConfig(process.env).basketBook;
   if (!book) throw new Stop('The service has no BasketBook address for Base');
   const read = { address: book, abi: basketBookClientAbi } as const;
-  if (!(await pub.getCode({ address: book }))) throw new Stop(`No contract at ${book} on the fork: fork a block after its deployment`);
+  if (!(await pub.getCode({ address: book }))) throw new Stop(`No contract at ${book} on the fork: ${forkBook ? 'deploy it there first' : 'fork a block after its deployment'}`);
   if ((await pub.readContract({ address: book, abi: adminAbi, functionName: 'planCount' })) !== 0n) throw new Stop('This fork already has plans. Start a fresh fork: a run cannot be repeated on a used fork.');
-  if (await pub.readContract({ address: book, abi: adminAbi, functionName: 'marketClosed', args: [BigInt(now())] })) {
+  // Version 3 answers CLOSED_FEED_AGE() and starts plans at all hours. Version 2 reverts on that read and starts them
+  // in US market hours only.
+  const allHours = await pub.readContract({ address: book, abi: adminAbi, functionName: 'CLOSED_FEED_AGE' }).then(() => true, () => false);
+  const closed = await pub.readContract({ address: book, abi: adminAbi, functionName: 'marketClosed', args: [BigInt(now())] });
+  if (closed && !allHours) {
     throw new Stop(`The fork's clock reads ${utc(now())} and the contract's market is closed then. Fork a block inside US market hours.`);
   }
 
@@ -153,7 +173,7 @@ async function main() {
   // The bundle index.html loads: other chunks are named index-….js too.
   const bundle = /assets\/(index-[\w-]+\.js)/.exec(await readFile(path.join(dist, 'index.html'), 'utf8').catch(() => ''))?.[1];
   if (!bundle || !(await readFile(path.join(dist, 'assets', bundle), 'utf8')).toLowerCase().includes(book.slice(2).toLowerCase())) {
-    throw new Stop('Build the app for Base first: VITE_NETWORK=base npm run build');
+    throw new Stop(`Build the app for Base first: VITE_NETWORK=base${forkBook ? ` VITE_OWN_BASKET_BOOK=${book}` : ''} npm run build`);
   }
   const outDir = process.env.OUT_DIR ?? fileURLToPath(new URL('../test-results/fork-app/', import.meta.url));
   await mkdir(outDir, { recursive: true });
@@ -169,7 +189,8 @@ async function main() {
   out('Everything below happens on a private copy of the Base network on this computer (an anvil fork).');
   out('No real money moves and nothing is sent to the real network. Amounts are US dollars of USDC.');
   out(`Copy taken at Base block ${info.forkConfig.forkBlockNumber}. Its clock reads ${utc(now())}; this script and the page use that clock (${Math.round(-offset / 360_000) / 10} hours behind this computer).`);
-  out(`Basket contract (BasketBook version 2), the live address: ${book}`);
+  out(`Basket contract (BasketBook version ${allHours ? 3 : 2}), ${forkBook ? 'deployed on the copy only' : 'the live address'}: ${book}`);
+  if (closed) out('The US market is closed at that time. The price feeds hold the last official prices.');
   out(`The Safe (owner, funder and treasury): ${SAFE}`);
   out(`The buyer (a wallet that exists only on the copy): ${buyer.address}`);
 
@@ -186,11 +207,23 @@ async function main() {
     const slot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [who, 9n]));
     await node.setStorageAt({ address: USDC, index: slot, value: pad(toHex(units), { size: 32 }) });
   }
+  await node.setBalance({ address: SAFE, value: parseEther('1') });
+  const handover = forkBook !== undefined && (await pub.readContract({ address: book, abi: adminAbi, functionName: 'pendingOwner' })) === SAFE;
+  if (handover) {
+    // A contract just deployed on the copy. The Safe's two batches, as the deploy script writes them: take ownership
+    // and take the live contract's allowance away; then let the new contract draw the launch limit.
+    await sendAs(SAFE, { address: book, abi: adminAbi, functionName: 'acceptOwnership' });
+    if (liveBook) await sendAs(SAFE, { address: USDC, abi: erc20Abi, functionName: 'approve', args: [liveBook, 0n] });
+    await sendAs(SAFE, { address: USDC, abi: erc20Abi, functionName: 'approve', args: [book, 250_000_000n] });
+    const liveLimit = liveBook ? await pub.readContract({ address: USDC, abi: erc20Abi, functionName: 'allowance', args: [SAFE, liveBook] }) : 0n;
+    check(liveLimit === 0n, 'On the copy the Safe made its two batches: it took the new contract over, and the live contract can draw none of its USDC');
+  }
   if ((await pub.readContract({ address: book, abi: adminAbi, functionName: 'owner' })) !== SAFE) throw new Stop('The Safe does not own the contract at this block');
   const safeUsdc = await bal(USDC, SAFE);
   const safeLimit = await allowance(SAFE);
-  out(`  As on Base at that block: the Safe owns the contract, holds ${usd(safeUsdc)} and lets the contract draw up to ${usd(safeLimit)}. The script adds nothing to either.`);
-  await node.setBalance({ address: SAFE, value: parseEther('1') });
+  out(handover
+    ? `  The Safe owns the contract and lets it draw up to ${usd(safeLimit)}. It holds ${usd(safeUsdc)}, as on Base at that block.`
+    : `  As on Base at that block: the Safe owns the contract, holds ${usd(safeUsdc)} and lets the contract draw up to ${usd(safeLimit)}. The script adds nothing to either.`);
   await sendAs(SAFE, { address: book, abi: adminAbi, functionName: 'setQuoteSigner', args: [signer] });
   check((await pub.readContract({ address: book, abi: adminAbi, functionName: 'quoteSigner' })) === signer, 'On the copy only, the contract now trusts a signer whose key this script holds');
   for (const who of [buyer.address, WARM]) {
@@ -455,6 +488,12 @@ async function main() {
     if (first) {
       await connectButton.waitFor();
       check(!says(await pageText(), 'New plans start while the US market is open'), 'The basket page offers a new plan: no "market closed" line');
+      if (closed) {
+        await until('the note about the closed US market', pageText, (t) => says(t, CLOSED_NOTE), 45);
+        check(true, 'The basket page says the US market is closed, that the plan starts now, and that each stock must be within 1% of its last official price');
+      } else {
+        check(!says(await pageText(), 'The US market is closed'), 'The basket page shows no note about a closed market');
+      }
       await shot('basket-before-connecting');
       await connectWallet();
     }
